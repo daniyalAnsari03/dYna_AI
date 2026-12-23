@@ -14,7 +14,7 @@ const FULL_SEARCHES = 3;
 const MAX_CONNECTOR_CHARS = 24_000;
 const MAX_CONNECTOR_CALL_CHARS = 6_000;
 /** Answers of the approval card, not of the server: the line of the approval says it. */
-const NOT_RUN = /^(?:The user pressed Deny|The approval timed out|The user asked for)/u;
+const NOT_RUN = /^(?:The user pressed Deny|The approval timed out|The user asked for|Error: not called:)/u;
 const MAX_SEARCH_CHARS = 4_000;
 /** The text of the newest emails stays, for "send the same to ..." or a correction. */
 const FULL_EMAILS = 2;
@@ -117,6 +117,7 @@ export function chatActionsText({ calls, approvals, files }: ChatActionRows): st
     lines.push({ at: call.created_at, text: `web search ${query}${result === "" ? "" : `, results: ${result}`}` });
   }
   if (lines.length === 0) return "";
+  const note = connectorCalls.length === 0 ? "" : "- Results of connectors below were right only at their time. Give no figure, list or state from them as today's value: call the tool again.\n";
   const newest = lines.sort((a, b) => b.at.localeCompare(a.at)).slice(0, MAX_LINES).reverse();
-  return newest.map(({ at, text }) => `- ${at.slice(0, 16).replace("T", " ")} UTC: ${text}`).join("\n");
+  return note + newest.map(({ at, text }) => `- ${at.slice(0, 16).replace("T", " ")} UTC: ${text}`).join("\n");
 }

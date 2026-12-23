@@ -90,7 +90,7 @@ export function onlyAnnounces(answer: string): boolean {
 export function placeNote(place: Place, reply: boolean): string {
   const name = JSON.stringify(place.name);
   const where = place.kind === "connector"
-    ? `This chat is working in the user's connector ${name}. Unless the current request names another place, it is about ${name}: use the tools of ${name}, not the database, not another connector and not the web.`
+    ? `This chat is working in the user's connector ${name}. Unless the current request names another place, it is about ${name}: use the tools of ${name}, not the database, not another connector and not the web. A question about figures, lists or states needs a new call now, also when this chat already shows an answer.`
     : `This chat is working in the user's database ${name}. Unless the current request names another place, it is about that database.`;
   return !reply ? where
     : `${where} The current request is the reply to your last message: go on with exactly that open step now, with everything already agreed. ` +

@@ -24,7 +24,7 @@ export const NO_WINDOW = "[dYna: no window, form, chart or dashboard opened. The
 const SPEAKS_OF_WINDOW = /\b(?:widget|dashboard|form|chart|window|panel|screen|open(?:ed)?|shown|displayed)\b/iu;
 /** The text for the page and the records, without the line of dYna for the model. */
 export const withoutWindowNote = (text: string): string =>
-  [WINDOW_SHOWN, NO_WINDOW].reduce((rest, note) => (rest.endsWith(`\n${note}`) ? rest.slice(0, -note.length - 1) : rest), text);
+  text.replace(/(?:\n\[dYna: [^\n]*\])+$/u, "");
 
 export type McpArguments = Record<string, JsonValue>;
 
@@ -53,6 +53,10 @@ export type McpToolContext = {
   place?: string | null;
   /** A result that has its own window (MCP Apps), for the page. */
   onApp?: (callId: string, app: McpAppView) => void;
+  /** Set when the user has not made a choice this call needs: the text for the model, once per message. */
+  openChoice?: (stored: McpTool, args: McpArguments) => string | null;
+  /** A line under a result that misses what was searched. */
+  missed?: (row: McpConnectionRow, stored: McpTool, args: McpArguments, result: string) => Promise<string | null>;
 };
 
 /** Everything the page needs to open the window of a tool. */
@@ -140,6 +144,9 @@ export function buildMcpTools(ctx: McpToolContext, rows: readonly McpConnectionR
   const tools: Tool[] = [];
   const asked = new Set<string>();
   const askedCalls = new Set<string>();
+  /** Calls that wait for a choice of the user; every tool is held once. */
+  const heldCalls = new Map<string, string>();
+  const heldTools = new Set<string>();
   let calls = 0;
   let writes = 0;
   const lines: string[] = [];
@@ -171,6 +178,15 @@ export function buildMcpTools(ctx: McpToolContext, rows: readonly McpConnectionR
       needsApproval: async (_context: unknown, input: unknown, callId?: string): Promise<boolean> => {
         const args = mcpArguments(input);
         if (callId !== undefined && askedCalls.has(callId)) return true;
+        // no card for a choice the user never made
+        if (callId !== undefined && !heldTools.has(name)) {
+          const choice = ctx.openChoice?.(stored, args) ?? null;
+          if (choice !== null) {
+            heldTools.add(name);
+            heldCalls.set(callId, choice);
+          }
+        }
+        if (callId !== undefined && heldCalls.has(callId)) return false;
         if (limit() !== null || tooLong(args) || !(await mustAsk())) return false;
         const hash = mcpPayloadHash(row.id, stored.name, args);
         asked.add(hash);
@@ -192,15 +208,20 @@ export function buildMcpTools(ctx: McpToolContext, rows: readonly McpConnectionR
       },
       execute: async (input: unknown, _context?: unknown, details?: { toolCall?: { callId?: string } }): Promise<string> => {
         const args = mcpArguments(input);
+        const held = heldCalls.get(details?.toolCall?.callId ?? "");
+        if (held !== undefined) return held;
         const over = limit();
         if (over !== null) return over;
         calls += 1;
         if (stored.group === "write") writes += 1;
         if (tooLong(args)) return "Error: this is too much text for one call. Send less at once.";
-        return executeMcpTool(ctx, row.id, stored.name, args, {
+        const result = await executeMcpTool(ctx, row.id, stored.name, args, {
           approved: asked.has(mcpPayloadHash(row.id, stored.name, args)),
           ...(ctx.onApp === undefined ? {} : { onApp: (app: McpAppView) => { if (details?.toolCall?.callId !== undefined) ctx.onApp!(details.toolCall.callId, app); } }),
         });
+        if (stored.group !== "read" || result.startsWith("Error:")) return result;
+        const note = await ctx.missed?.(row, stored, args, result).catch(() => null);
+        return note == null ? result : `${result}\n${note}`;
       },
       errorFunction: () => "Error: the connector tool could not run.",
     } as never) as Tool);
@@ -228,13 +249,16 @@ function connectorsRule(lines: readonly string[]): string {
     "- When the request is about something a connector holds or does, use its tools now; do not offer to do it and do not ask for permission in words. A card asks the user before a tool runs, unless they allowed it always. " +
     "Before the call write ONE short sentence in the user's language about what you do (for example \"My Shop m price update kar raha hoon.\").\n" +
     "- Choose the tool by its description: take the one that answers exactly this question. When no tool fits, or the question names no item, ask one short question instead of running a tool that has nothing to do with it.\n" +
+    "- Figures, lists, prices and states change at any time, also through the user or another person: for every new question about them call the read tool again now, even when this chat shows a value or the same question was asked before. The records give you ids, confirm tokens and what was done, not today's figures.\n" +
+    "- A choice with fixed options that the user did not name (a plan, a role, a state) is theirs: ask one short question that names every option with its price or difference, and call the tool after the answer. Never choose one yourself.\n" +
+    "- A search that finds nothing is no proof: before you say that something named by the user is missing, look in this chat's records and in one other read tool that lists such items. When a value is not kept in this connector at all (no tool and no result has it, for example stock), say exactly that in one sentence and give the values it does have; never mix it up with \"the product was not found\".\n" +
     "- One connector at a time: work that was started in one connector (a draft, an import, an order, a plan) is finished there, with its tools. Its ids, drafts and orders do not exist in the user's database or in another connector.\n" +
     "- An order, customer, product or anything else that these records do not show was never looked up: look it up before you say that it exists or does not exist. Never write that you looked, opened, sent or are checking something without a call in this message.\n" +
     "- Confirmation asked by the server: some tools answer \"Error:\" with a request for confirmation. Nothing was done yet, and this is no failure. Call the tool first and let the server ask; never make up a confirm word yourself. Tell the user what will happen and the exact word the server asks for. When the user has typed it, call the same tool again with the same values, the word exactly as typed and the token of that answer (it stands in the records of this chat). When the token is no longer accepted, start the same step again and say so.\n" +
     "- When the user already said yes to exactly these values, do not ask again: call the tool, the card is the last check. A yes counts for the step you asked about, whatever words they use.\n" +
     "- A window, form, chart or dashboard is on the screen only when the result says so in a line of dYna. Otherwise write the numbers, rows or questions in the chat: a table for a table, and for a form ask for the missing details.\n" +
     "- A link in a result (a payment page, a report) is given to the user in full, as the server wrote it.\n" +
-    "- Every amount carries its currency, taken from a result or from this chat. When neither shows it and a read tool of this connector tells the currency, read it once together with the numbers.\n" +
+    "- Every amount carries its currency, taken from a result or from this chat. When neither shows it and a read tool of this connector tells the currency (for example company settings), read it in the same step as the numbers. Do not write that the currency is unknown before you tried that.\n" +
     "- Before a change, read the item first when a read tool can find it, so the id and the current value are right; when this chat already shows both, make the change at once. Never guess an id, a name or a value: look it up or ask one short question.\n" +
     "- Change only what the user asked for, one call per change. Say that something is done only when the result says so. After a result with \"Error:\" say what did not work, why (the reason the server gave, in the user's words) and what the user can do next; try again once at most, and only for a reason the error names.\n" +
     "- When the user pressed Deny, it was the user: do not try again in this message, and say in one short sentence that nothing was changed. When a later message asks for it again, do it: a new card asks them.\n" +

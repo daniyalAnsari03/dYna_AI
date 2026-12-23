@@ -136,7 +136,7 @@ import {
   type TavilySearch,
 } from "../tools/webSearch.js";
 import type { TaskEvent, TaskEventBus } from "./events.js";
-import { chatActionsText } from "./chatActions.js";
+import { chatActionsText, searchText } from "./chatActions.js";
 import {
   englishRule,
   urduRule,
@@ -188,6 +188,7 @@ import { asksWhatDatabaseHolds,
 } from "../connectors/databaseOperator.js";
 import { fileRowCheck } from "../connectors/fileRows.js";
 import { MCP_CALL, buildMcpTools, isMcpApprovalPayload, mcpArguments, mcpOffRule, namesConnector, withoutWindowNote, type McpAppView, type McpChatTools, type McpToolInfo } from "../mcp/chatTools.js";
+import { missedNote, openChoice, repeatsOldFigures, withKnownLinks, type Seen } from "../mcp/fresh.js";
 import { isReply, onlyAnnounces, placeNote, unseenCodes, workingPlace, type Place } from "../mcp/place.js";
 import type { McpService } from "../mcp/service.js";
 import { wantedCards } from "../connectors/dataCard.js";
@@ -502,6 +503,10 @@ const CONNECTOR_NUDGE =
   "an order, a customer or another thing nobody looked up yet), call the right tool now with the values of this chat. " +
   "Never say that something exists, does not exist, was opened, checked or done without a result. " +
   "When the request really needs no tool, or a detail is missing that only the user knows, write your whole answer once more for the user. Nothing about this note.";
+const OLD_FIGURES_NUDGE =
+  "Check before the user reads your answer: its figures come from an earlier message, and they may have changed since. Call the read tool of the connector now, " +
+  "with the values this request needs, and write the answer from the new result. Only when the request is about the earlier answer itself " +
+  "(translate, shorten or explain it), write your whole answer once more for the user. Nothing about this note.";
 const ANNOUNCED_NUDGE =
   "You only said what you will do, and nothing was done. Do it now: call the tool, without another sentence before it, and write the answer from its result. " +
   "When it cannot be done, say so and why in one or two sentences. Nothing about this note.";
@@ -1052,7 +1057,7 @@ class TaskRun {
   /** This message is a short reply that goes on with a step in a connector. */
   private continues = false;
   /** An answer without a tool is looked at once before the user gets it. */
-  private toolCheck: "open" | "off" = "off";
+  private toolCheck: "open" | "figures" | "off" = "off";
   private announcedChecked = false;
   private currentAgent = MANAGER_AGENT_NAME;
   private teamContext = "";
@@ -1450,6 +1455,13 @@ class TaskRun {
       this.connectorTools = buildMcpTools({
         place: placeRow?.name ?? null,
         onApp: (callId, app) => this.appByCallId.set(callId, app),
+        openChoice: (stored, args) => openChoice(
+          stored, args,
+          [...(this.continues ? (this.input.chatGoals ?? []).slice(-2) : []), this.input.goal].join("\n"),
+          this.continues ? this.input.lastAnswer ?? "" : "",
+        ),
+        missed: async (row, stored, args, result) =>
+          missedNote(stored, args, result, this.input.goal, await this.seenIn(row.name, row.tools.filter((entry) => entry.ui != null).map((entry) => entry.name))),
         service: mcp,
         userId: this.input.userId,
         taskId: this.input.taskId,
@@ -1467,6 +1479,21 @@ class TaskRun {
     return this.connectorTools;
   }
 
+  /** What a connector answered earlier in this chat, newest first; the data of its windows holds more than the text. */
+  private async seenIn(connection: string, withWindow: readonly string[]): Promise<Seen[]> {
+    const calls = this.earlierCalls.flatMap((call) => {
+      const input = toolInputObject(call.input);
+      return call.tool_name === MCP_CALL && call.status === "ok" && input?.connection === connection && typeof input.tool === "string"
+        ? [{ call, tool: input.tool }] : [];
+    }).sort((a, b) => b.call.created_at.localeCompare(a.call.created_at));
+    const windows = await Promise.all(calls.filter(({ tool }) => withWindow.includes(tool)).slice(0, 3).map(async ({ call, tool }) => {
+      const saved = await this.deps.repo.getToolCall(call.task_id, call.id).catch(() => null);
+      const data = (saved?.output as { app?: { result?: { structuredContent?: unknown } } } | null | undefined)?.app?.result?.structuredContent;
+      return data === undefined ? [] : [{ tool, text: JSON.stringify(data) }];
+    }));
+    return [...windows.flat(), ...calls.map(({ call, tool }) => ({ tool, text: searchText(call) }))];
+  }
+
   private findPlace(connectors: readonly string[], database: string | null): void {
     const { goal, lastAnswer, earlierTaskIds = [], chatGoals = [] } = this.input;
     const earlier = earlierTaskIds.map((id, index) => ({ id, goal: chatGoals[index] ?? "" }));
@@ -1475,6 +1502,7 @@ class TaskRun {
     this.continues = isReply(goal, lastAnswer);
     const known = [this.input.conversationContext ?? "", this.chatData].join("\n");
     if ((this.continues && !ENDS_STEP.test(goal)) || unseenCodes(goal, known, connectors).length > 0) this.toolCheck = "open";
+    else if (!ENDS_STEP.test(goal)) this.toolCheck = "figures";
   }
 
   /** Names of the user's connected databases; undefined when that is not known. */
@@ -2861,16 +2889,18 @@ class TaskRun {
     if (this.stopped || this.teamRan || state === undefined || this.connectorTools == null) return false;
     const answer = this.text.trim() || (typeof finalOutput === "string" ? finalOutput : "");
     const unchecked = this.toolCheck === "open" && this.outcomes.length === 0;
-    const announced = !unchecked && !this.announcedChecked && this.place?.kind === "connector" && onlyAnnounces(answer);
+    const old = this.toolCheck === "figures" && this.outcomes.length === 0 &&
+      repeatsOldFigures(answer, this.input.goal, this.earlierCalls.filter((call) => call.tool_name === MCP_CALL).map(searchText));
+    const announced = !unchecked && !old && !this.announcedChecked && this.place?.kind === "connector" && onlyAnnounces(answer);
     this.toolCheck = "off";
-    if (!unchecked && !announced) return false;
+    if (!unchecked && !announced && !old) return false;
     // a question back to the user is an answer
     if (unchecked && !announced && /[?؟][*_\s]*$/u.test(answer) && !this.continues) return false;
     this.announcedChecked = true;
     state._currentStep = { type: "next_step_run_again" };
-    state.addInput(unchecked ? CONNECTOR_NUDGE : ANNOUNCED_NUDGE);
+    state.addInput(unchecked ? CONNECTOR_NUDGE : old ? OLD_FIGURES_NUDGE : ANNOUNCED_NUDGE);
     // an announcement was already read; it stays as the line above the step
-    this.text = unchecked ? "" : `${answer}\n\n`;
+    this.text = unchecked || old ? "" : `${answer}\n\n`;
     this.unsentText = "";
     await this.execute();
     return true;
@@ -2947,7 +2977,7 @@ class TaskRun {
         if ((event.name === "tool_started" || event.name === "tool_finished") && event.data.tool_name === SAVE_NOTE_TOOL_NAME) {
           continue;
         }
-        if (event.name === "text_delta" && (this.emailOpen() || this.toolCheck === "open")) {
+        if (event.name === "text_delta" && (this.emailOpen() || this.toolCheck !== "off")) {
           // An answer that asks "should I send it?" may be replaced by the
           // approval card, so it is not shown before that is decided.
           if (!this.routingTextDropped) {
@@ -3589,9 +3619,10 @@ class TaskRun {
     const cleanFinalText = this.teamRan
       ? stripHandoffBlock(withoutPreviews)
       : withoutPreviews;
-    const linkedText = this.sanitizeFinalText
+    // this run first: its link is the newest
+    const linkedText = withKnownLinks(this.sanitizeFinalText
       ? sanitizeFinalFileLinks(cleanFinalText)
-      : cleanFinalText;
+      : cleanFinalText, [...this.outcomes.map(({ output }) => output), ...this.earlierCalls.map(searchText)]);
     // an address of a database row keeps the spelling of the row
     const addressedText = this.lastDatabaseAnswer !== null
       ? linkedText
@@ -3611,8 +3642,8 @@ class TaskRun {
       reviewedSummary,
       this.webSearchIsOff() &&
         needsResearch(this.input.goal) &&
-        // A database chat answers from the user's own data, not general knowledge.
-        !this.databaseToolCache,
+        // A database or connector chat answers from the user's own data, not general knowledge.
+        !this.databaseToolCache && this.place?.kind !== "connector",
     );
     const finishedAt = nowIso();
     await this.deps.repo.updateStep(stepId, {
