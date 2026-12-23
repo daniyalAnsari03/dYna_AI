@@ -1,0 +1,212 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useIsPhone } from "@/lib/useIsPhone";
+
+/** ease-out cubic, the one curve of the approved motion */
+export const EASE_OUT = [0.215, 0.61, 0.355, 1] as const;
+
+const FOCUSABLE =
+  'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+// Popups can open on top of each other (evidence over Analytics, a confirm
+// over a connector). Only the topmost one reacts to Escape and Tab.
+const stack: symbol[] = [];
+export const isModalOpen = () => stack.length > 0;
+
+const CloseContext = createContext<() => void>(() => {});
+/** Closes the popup this component is in. */
+export const useModalClose = () => useContext(CloseContext);
+
+type ModalProps = {
+  open: boolean;
+  onClose: () => void;
+  /** id of the visible title, or a plain label */
+  labelledBy?: string;
+  label?: string;
+  children: ReactNode;
+  /** size, padding and radius of the box */
+  className?: string;
+  /** true while a request runs: outside click and Escape do nothing */
+  closeDisabled?: boolean;
+  /** CSS selector of the element focused on open */
+  initialFocus?: string;
+  /**
+   * "page": full screen on phones, centred popup on larger screens;
+   * "sheet": slides up from the bottom (used on phones only)
+   */
+  mobile?: "popup" | "page" | "sheet";
+  /** seconds a sheet takes to go down */
+  sheetLeave?: number;
+  /** false: nothing behind this popup is dimmed (now) */
+  dim?: boolean;
+};
+
+/** The one popup of the app: page dims, box fades in from 97% to 100%. */
+export default function Modal({
+  open,
+  onClose,
+  labelledBy,
+  label,
+  children,
+  className = "",
+  closeDisabled = false,
+  initialFocus,
+  mobile = "popup",
+  sheetLeave = 0.24,
+  dim = true,
+}: ModalProps) {
+  if (typeof document === "undefined") return null;
+  // on the body, so nothing of the page can cover or cut a popup
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <ModalBox
+          onClose={onClose}
+          labelledBy={labelledBy}
+          label={label}
+          className={className}
+          closeDisabled={closeDisabled}
+          initialFocus={initialFocus}
+          mobile={mobile}
+          sheetLeave={sheetLeave}
+          dim={dim}
+        >
+          {children}
+        </ModalBox>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+function ModalBox({
+  onClose,
+  labelledBy,
+  label,
+  children,
+  className,
+  closeDisabled,
+  initialFocus,
+  mobile,
+  sheetLeave,
+  dim,
+}: Omit<ModalProps, "open">) {
+  const reducedMotion = useReducedMotion();
+  const phone = useIsPhone();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const latest = useRef({ onClose, closeDisabled });
+  const page = mobile === "page";
+  const sheet = mobile === "sheet";
+
+  useEffect(() => {
+    latest.current = { onClose, closeDisabled };
+  }, [onClose, closeDisabled]);
+
+  useEffect(() => {
+    const id = Symbol("modal");
+    stack.push(id);
+    const previous =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = requestAnimationFrame(() => {
+      const box = boxRef.current;
+      if (!box) return;
+      const wanted = initialFocus ? box.querySelector<HTMLElement>(initialFocus) : null;
+      (wanted ?? box).focus({ preventScroll: true });
+    });
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== id || event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!latest.current.closeDisabled) latest.current.onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const box = boxRef.current;
+      if (!box) return;
+      const items = Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (item) => item.tabIndex !== -1 && item.offsetParent !== null,
+      );
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === box || !box.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !box.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", onKeyDown);
+      const index = stack.indexOf(id);
+      if (index !== -1) stack.splice(index, 1);
+      previous?.focus({ preventScroll: true });
+    };
+  }, [initialFocus]);
+
+  const hidden = reducedMotion
+    ? { opacity: 0 }
+    : sheet
+      ? { y: "100%" }
+      : page && phone
+        ? { opacity: 0 }
+        : { opacity: 0, scale: 0.97, y: 10 };
+  const shown = reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 };
+  const enter = { duration: reducedMotion ? 0.01 : sheet ? 0.36 : 0.24, ease: EASE_OUT };
+  const leave = { duration: reducedMotion ? 0.01 : sheet ? sheetLeave : 0.18, ease: EASE_OUT };
+
+  return (
+    <motion.div
+      className={`ui chat-page fixed inset-0 z-50 flex justify-center text-[15px] text-text ${
+        sheet ? "items-end" : page ? "items-center max-lg:items-stretch" : "items-center p-4"
+      }`}
+      // a sheet only moves; its dim fades on its own below
+      initial={{ opacity: sheet ? 1 : 0 }}
+      animate={{ opacity: 1, transition: enter }}
+      exit={{ opacity: sheet ? 0.999 : 0, transition: leave }}
+    >
+      <motion.button
+        type="button"
+        tabIndex={-1}
+        aria-label="Close"
+        className={`absolute inset-0 ${sheet ? "bg-m-dim" : "bg-dim"}`}
+        initial={{ opacity: sheet || !dim ? 0 : 1 }}
+        animate={{ opacity: dim ? 1 : 0, transition: enter }}
+        exit={{ opacity: sheet || !dim ? 0 : 1, transition: leave }}
+        style={{ cursor: "default" }}
+        onClick={() => {
+          if (!closeDisabled) onClose();
+        }}
+      />
+      <motion.div
+        ref={boxRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        aria-label={label}
+        tabIndex={-1}
+        initial={hidden}
+        animate={{ ...shown, transition: enter }}
+        exit={{ ...hidden, transition: leave }}
+        className={`relative z-10 outline-none ${
+          sheet
+            ? "m-text flex w-full flex-col overflow-hidden rounded-t-[34px] border-t border-[var(--m-steps-line)] bg-[var(--m-steps)] text-[16px]"
+            : "border border-input-line bg-modal shadow-[var(--shadow-modal)]"
+        } ${page ? "m-panel max-lg:[background:var(--m-page)]" : ""} ${className ?? ""}`}
+      >
+        <CloseContext.Provider value={onClose}>{children}</CloseContext.Provider>
+      </motion.div>
+    </motion.div>
+  );
+}
