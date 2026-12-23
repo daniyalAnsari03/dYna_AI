@@ -6,6 +6,7 @@ import Modal from "@/components/ui/Modal";
 import { stepName, type StepGroup, type ToolStep } from "@/lib/toolSteps";
 
 const TOOL_ICONS: Record<string, IconName> = {
+  calculate: "code",
   web_search: "search",
   image_search: "image",
   create_pdf: "file",

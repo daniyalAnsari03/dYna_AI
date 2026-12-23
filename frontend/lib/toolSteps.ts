@@ -33,6 +33,7 @@ const TITLES: Record<string, string> = {
 
 /** Tools of a normal chat: what is happening, what was done, what did not work. */
 const ACTIONS: Record<string, Record<ToolCall["status"], string>> = {
+  calculate: { running: "Checking the sums", ok: "Checked the sums", failed: "Could not check the sums" },
   web_search: { running: "Searching the web", ok: "Searched the web", failed: "Could not search the web" },
   image_search: { running: "Searching for images", ok: "Searched for images", failed: "Could not search for images" },
   create_pdf: { running: "Creating a PDF", ok: "Created a PDF", failed: "Could not create the PDF" },

@@ -136,6 +136,7 @@ import {
   type TavilySearch,
 } from "../tools/webSearch.js";
 import type { TaskEvent, TaskEventBus } from "./events.js";
+import { createCalculateTool } from "../tools/calculate.js";
 import { imageRule, imagesFor, type ChatImage } from "../files/uploads.js";
 import { chatActionsText, searchText } from "./chatActions.js";
 import {
@@ -1415,6 +1416,7 @@ class TaskRun {
               this.input.fileChat,
             ).filter((tool) => !this.continues || tool.name !== WEB_SEARCH_TOOL_NAME).map((tool) => withCallLimit(tool, managerCounter)),
             ...(this.deps.tools ?? []),
+            ...(this.photos.images.length > 0 ? [createCalculateTool()] : []),
             ...(databaseTool === null ? [] : [databaseTool.tool]),
             ...(connectors?.tools ?? []),
             ...(canStartTeam
