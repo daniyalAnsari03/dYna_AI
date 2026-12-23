@@ -165,7 +165,7 @@ export class SupabaseTaskRepository implements TaskRepository {
       this.client.from(table).select(columns).in("task_id", [...taskIds])
         .order("created_at", { ascending: false }).limit(MAX_ACTION_CALLS);
     const [calls, approvals, files] = await Promise.all([
-      newest("tool_calls", "id, task_id, step_id, tool_name, input, output, status, created_at, input_summary, result_summary")
+      newest("tool_calls", "id, task_id, step_id, tool_name, input, kept:output->>kept, status, created_at, input_summary, result_summary")
         .in("tool_name", [...ACTION_CALLS]),
       newest("approvals", "*"),
       newest("files", "*"),
@@ -174,7 +174,9 @@ export class SupabaseTaskRepository implements TaskRepository {
       if (error !== null) throw dbError("listChatActions failed", error);
     }
     return {
-      calls: (calls.data ?? []) as unknown as ToolCallRow[],
+      // only the kept text: the result of a window can be large
+      calls: ((calls.data ?? []) as unknown as Array<ToolCallRow & { kept: string | null }>)
+        .map(({ kept, ...call }) => ({ ...call, output: kept === null ? null : { kept } })),
       approvals: (approvals.data ?? []) as unknown as ApprovalRow[],
       files: (files.data ?? []) as unknown as FileRow[],
     };
@@ -488,6 +490,12 @@ export class SupabaseTaskRepository implements TaskRepository {
       throw dbError("insertToolCall failed", error);
     }
     return data as ToolCallRow;
+  }
+
+  async getToolCall(taskId: string, toolCallId: string): Promise<ToolCallRow | null> {
+    const { data, error } = await this.client.from("tool_calls").select().eq("id", toolCallId).eq("task_id", taskId).maybeSingle();
+    if (error !== null) throw dbError("getToolCall failed", error);
+    return (data ?? null) as ToolCallRow | null;
   }
 
   async updateToolCall(

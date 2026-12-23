@@ -291,8 +291,27 @@ export function stepName(step: ToolStep): string {
   return step.source === null ? step.title : `${step.source}: ${step.title}`;
 }
 
+/** What the user did in the window of a connector; it is no step of the answer. */
+export function byWindow(call: ToolCall): boolean {
+  const input = parse(call.input);
+  return isFields(input) && input.from_app === true;
+}
+
+/** "My Shop: get_sales, list_orders": every tool of a connector that ran is named. */
+function connectorHeadline(steps: readonly ToolStep[]): string | null {
+  const used = steps.filter((step) => step.tool === MCP_CALL && step.source !== null);
+  const last = used[used.length - 1];
+  if (last === undefined || last !== steps[steps.length - 1]) return null;
+  const names = [...new Set(used.filter((step) => step.source === last.source).map((step) => step.title))];
+  if (names.length < 2) return null;
+  const more = names.length - 3;
+  return `${last.source}: ${names.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
 /** The one line shown while the steps are closed. */
 export function stepsHeadline(steps: readonly ToolStep[]): string {
+  const connector = connectorHeadline(steps);
+  if (connector !== null) return connector;
   // Only the latest step, so the line changes as the agent works.
   const last = steps[steps.length - 1];
   if (last === undefined) return "";

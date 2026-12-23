@@ -67,7 +67,7 @@ function rawItemArguments(item: unknown): string {
 }
 
 /** Call id from a raw SDK item; used as the approval id before the DB row. */
-function rawItemCallId(item: unknown): string {
+export function rawItemCallId(item: unknown): string {
   const raw = rawItemOf(item);
   const callId = raw === null ? null : readString(raw.callId);
   return callId ?? "";

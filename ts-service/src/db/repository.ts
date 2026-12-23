@@ -462,6 +462,8 @@ export type OtherChatRow = { conversation_id: string; title: string | null; goal
 export const MAX_CARD_IO_CHARS = 40_000;
 /** The card and, beside it, the rows with their long texts for later messages and files. */
 export const MAX_KEPT_IO_CHARS = 80_000;
+/** The result a window of a connector is drawn from (mcp/chatTools.ts), with the text for later messages. */
+export const MAX_APP_IO_CHARS = 280_000;
 
 /**
  * ms between started_at and finished_at (or now, for a running task);
@@ -513,6 +515,11 @@ export function truncateToolIo(value: JsonValue | null): JsonValue | null {
   if (value === null) {
     return null;
   }
+  if (typeof value === "object" && !Array.isArray(value) && "app" in value) {
+    if (JSON.stringify(value).length <= MAX_APP_IO_CHARS) return value;
+    const { app: _app, ...rest } = value;
+    return truncateToolIo(rest);
+  }
   if (typeof value === "object" && !Array.isArray(value) && "kept" in value) {
     // Rows for later messages; when they are too many the step is saved without them.
     return JSON.stringify(value).length <= ("card" in value ? MAX_KEPT_IO_CHARS : MAX_CARD_IO_CHARS) ? value : truncateToolIo(withoutKept(value));
@@ -527,8 +534,10 @@ export function truncateToolIo(value: JsonValue | null): JsonValue | null {
 
 /** `kept` holds rows for the next messages of the chat; it is never sent to the page. */
 export function withoutKept(output: JsonValue | null): JsonValue | null {
-  if (typeof output !== "object" || output === null || Array.isArray(output) || !("kept" in output)) return output;
-  const { kept: _kept, ...rest } = output;
+  if (typeof output !== "object" || output === null || Array.isArray(output) || !("kept" in output || "app" in output)) return output;
+  const { kept: _kept, app, ...rest } = output;
+  // the page asks for a window when it draws it
+  if (typeof app === "object" && app !== null && !Array.isArray(app)) rest.app = { connection: app.connection ?? null, tool: app.tool ?? null };
   // nothing but kept text: the page shows the short result line instead
   return Object.keys(rest).length === 0 ? null : rest;
 }
@@ -585,6 +594,8 @@ export interface TaskRepository {
   updateStep(stepId: string, patch: StepUpdate): Promise<void>;
   insertToolCall(input: ToolCallInsert): Promise<ToolCallRow>;
   updateToolCall(toolCallId: string, patch: ToolCallUpdate): Promise<void>;
+  /** One step with its whole output; the caller has checked who owns the task. */
+  getToolCall(taskId: string, toolCallId: string): Promise<ToolCallRow | null>;
   setTaskSummary(taskId: string, summary: string): Promise<void>;
   /** Names a new chat; a name that is already there stays. */
   setTaskTitle(taskId: string, userId: string, title: string): Promise<void>;

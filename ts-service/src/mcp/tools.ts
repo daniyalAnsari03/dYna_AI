@@ -7,7 +7,8 @@ import type { JsonValue } from "../db/repository.js";
 export const MAX_STORED_TOOLS = 100;
 const MAX_NAME = 128;
 const MAX_TITLE = 120;
-const MAX_DESCRIPTION = 1_000;
+/** The end of a long description often says when to use the tool and how it asks for confirmation. */
+const MAX_DESCRIPTION = 4_000;
 const MAX_SCHEMA_CHARS = 8_000;
 
 export type McpToolGroup = "read" | "write";
@@ -19,7 +20,29 @@ export type McpTool = {
   group: McpToolGroup;
   /** Deletes something: starts as "Blocked". */
   deletes: boolean;
+  /** Address of its window (MCP Apps); null without one, missing on a list read before 2026-12-24. */
+  ui?: string | null;
+  /** false: only for the windows of the server, never offered to the model. */
+  model?: boolean;
+  /** false: a window may not call it. */
+  app?: boolean;
 };
+
+/** Read before dYna knew windows and long descriptions: the list is read once more. */
+export const isOldList = (tools: readonly McpTool[]): boolean => tools.some((tool) => tool.ui === undefined);
+
+const MAX_URI = 500;
+function windowOf(meta: unknown): Pick<McpTool, "ui" | "model" | "app"> {
+  const record = (value: unknown) => (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const ui = record(record(meta).ui);
+  const uri = ui.resourceUri ?? record(meta)["ui/resourceUri"];
+  const seenBy = Array.isArray(ui.visibility) ? ui.visibility : ["model", "app"];
+  return {
+    ui: typeof uri === "string" && uri.startsWith("ui://") && uri.length <= MAX_URI ? uri : null,
+    model: seenBy.includes("model"),
+    app: seenBy.includes("app"),
+  };
+}
 
 const words = (name: string): string[] => name.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase().split(/[^a-z0-9]+/u);
 const DELETE_WORDS = new Set(["delete", "deletes", "del", "remove", "removes", "destroy", "drop", "purge", "erase", "wipe", "truncate", "trash", "clear"]);
@@ -48,7 +71,7 @@ export function toStoredTools(tools: readonly unknown[]): McpTool[] {
   const kept: McpTool[] = [];
   for (const entry of tools) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { name, title, description, inputSchema, annotations } = entry as Record<string, unknown>;
+    const { name, title, description, inputSchema, annotations, _meta: meta } = entry as Record<string, unknown>;
     if (typeof name !== "string" || name.trim() === "" || name.length > MAX_NAME || /[\u0000-\u001f]/u.test(name) || seen.has(name)) continue;
     seen.add(name);
     const hints = (typeof annotations === "object" && annotations !== null ? annotations : {}) as Record<string, unknown>;
@@ -60,6 +83,7 @@ export function toStoredTools(tools: readonly unknown[]): McpTool[] {
       input_schema: schemaOf(inputSchema),
       group: hints.readOnlyHint === true && !deletes ? "read" : "write",
       deletes,
+      ...windowOf(meta),
     });
     if (kept.length === MAX_STORED_TOOLS) break;
   }

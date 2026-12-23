@@ -1,5 +1,5 @@
 import { failedReviewReason, REVIEW_NOTE } from "@/lib/reviewState";
-import { callGroups, loadedDatabase, mcpLabel, stepLabel, toolSteps, type ToolStep } from "@/lib/toolSteps";
+import { byWindow, callGroups, loadedDatabase, mcpLabel, stepLabel, toolSteps, type ToolStep } from "@/lib/toolSteps";
 import type { ReviewState, TeamState, ToolCall } from "@/lib/types";
 
 /**
@@ -92,8 +92,16 @@ function teamSteps(calls: readonly ToolCall[], team: TeamState, working: boolean
   return allDone ? [...rows, note("write", "Putting the answer together", "running")] : rows;
 }
 
+/** "Listing products and getting orders" when the first part used more than one tool. */
+function connectorLabel(calls: readonly ToolCall[]): string | null {
+  const labels = unique(calls.map((call) => mcpLabel(call) ?? undefined));
+  if (labels.length < 2 || mcpLabel(calls[0]) === null) return mcpLabel(calls[0]);
+  const second = labels[1].charAt(0).toLowerCase() + labels[1].slice(1);
+  return labels.length === 2 ? `${labels[0]} and ${second}` : `${labels[0]}, ${second} and ${labels.length - 2} more`;
+}
+
 export function runActivity({
-  calls,
+  calls: saved,
   team,
   subtasks,
   review,
@@ -105,6 +113,7 @@ export function runActivity({
   review: ReviewState;
   working: boolean;
 }): RunActivity {
+  const calls = saved.filter((call) => !byWindow(call));
   const checked = reviewStep(review);
 
   if (team !== null || subtasks.length > 0) {
@@ -122,7 +131,7 @@ export function runActivity({
   if (checked !== null) groups[groups.length - 1].steps.push(checked);
 
   const ask = groups[0].calls.find((call) => call.tool_name === "ask_database");
-  const label = ask === undefined ? mcpLabel(groups[0].calls[0]) : stepLabel(ask);
+  const label = ask === undefined ? connectorLabel(groups[0].calls) : stepLabel(ask);
   // The database is loaded once: only the first group may name it, and only
   // when the top line does not already do so.
   groups.forEach((group, index) => {

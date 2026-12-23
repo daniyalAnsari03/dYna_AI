@@ -65,6 +65,7 @@ import {
   type JsonValue,
   type SubtaskInsert,
   type SubtaskRow,
+  type ToolCallRow,
   type TaskDetail,
   type TeamDetail,
   type TaskRepository,
@@ -138,6 +139,7 @@ import type { TaskEvent, TaskEventBus } from "./events.js";
 import { chatActionsText } from "./chatActions.js";
 import {
   englishRule,
+  urduRule,
   withLatinStops,
   EMPTY_ANSWER_MESSAGE,
   addressesIn,
@@ -171,7 +173,7 @@ import {
   summarizeToolResult,
   withCallLimit,
 } from "./toolGuards.js";
-import { normalize, toolOutputText } from "./normalize.js";
+import { normalize, rawItemCallId, toolOutputText } from "./normalize.js";
 import {
   runSubtaskPlan,
   type SubtaskRunOutcome,
@@ -185,7 +187,8 @@ import { asksWhatDatabaseHolds,
   completeDatabaseAnswer,
 } from "../connectors/databaseOperator.js";
 import { fileRowCheck } from "../connectors/fileRows.js";
-import { MCP_CALL, buildMcpTools, isMcpApprovalPayload, mcpArguments, mcpOffRule, namesConnector, type McpChatTools, type McpToolInfo } from "../mcp/chatTools.js";
+import { MCP_CALL, buildMcpTools, isMcpApprovalPayload, mcpArguments, mcpOffRule, namesConnector, withoutWindowNote, type McpAppView, type McpChatTools, type McpToolInfo } from "../mcp/chatTools.js";
+import { isReply, onlyAnnounces, placeNote, unseenCodes, workingPlace, type Place } from "../mcp/place.js";
 import type { McpService } from "../mcp/service.js";
 import { wantedCards } from "../connectors/dataCard.js";
 import { DATA_SHEET } from "../files/dataTables.js";
@@ -494,6 +497,16 @@ const EMAIL_NUDGE =
   "or can be written by you, call send_email now with exactly these details. Never ask for permission in text: the approval card does that. " +
   "If a detail is missing that only the user can give, or the user wants only a draft, do not call the tool; " +
   "ask for the missing detail in one short question, or say in one sentence that nothing was sent.";
+const CONNECTOR_NUDGE =
+  "Check before the user reads your answer: no tool ran for this message. When the request needs data or a step in the connector (a reply that goes on with an open step, " +
+  "an order, a customer or another thing nobody looked up yet), call the right tool now with the values of this chat. " +
+  "Never say that something exists, does not exist, was opened, checked or done without a result. " +
+  "When the request really needs no tool, or a detail is missing that only the user knows, write your whole answer once more for the user. Nothing about this note.";
+const ANNOUNCED_NUDGE =
+  "You only said what you will do, and nothing was done. Do it now: call the tool, without another sentence before it, and write the answer from its result. " +
+  "When it cannot be done, say so and why in one or two sentences. Nothing about this note.";
+/** A reply that ends the step instead of going on with it. */
+const ENDS_STEP = /^\s*(?:no|nope|nahi|nahin|nhi|nh|na|cancel|rehne do|rehny do|chor[ho]? do|thanks?|thank you|shukriya|ok thanks?)\b/iu;
 /** Rows handed over for a file in the same message; a PDF holds 60,000 characters. */
 const MAX_FILE_ROWS_CHARS = 60_000;
 
@@ -911,6 +924,8 @@ async function buildManagerAgent(
     databasesOff?: readonly string[];
     /** What the Manager must know about the MCP servers of the user. */
     connectorsRule?: string;
+    /** The chat is working in a connector: the database is not asked first. */
+    inConnector?: boolean;
     /** The Memory switch in Settings; undefined when it is not known. */
     memoryOn?: boolean;
   } = {},
@@ -961,6 +976,7 @@ async function buildManagerAgent(
         `${fillBlock(block.dates, { today, tomorrow, zone })}\n` +
         toolGuidance +
         englishRule(input.goal) +
+        urduRule(input.goal, input.chatGoals ?? []) +
         (fileGuidance.length > 0 ? `\n${fileGuidance}` : "") +
         (emailGuidance.length > 0 ? `\n${emailGuidance}` : "") +
         fileList +
@@ -975,7 +991,7 @@ async function buildManagerAgent(
     ),
     ...modelOption(deps),
     // only the first step: the SDK takes the choice back after the tool ran
-    ...(options.databaseName !== undefined && options.teamFinal !== true && asksWhatDatabaseHolds(input.goal)
+    ...(options.databaseName !== undefined && options.teamFinal !== true && options.inConnector !== true && asksWhatDatabaseHolds(input.goal)
       ? { modelSettings: { toolChoice: ASK_DATABASE_TOOL_NAME } }
       : {}),
     tools,
@@ -1026,7 +1042,18 @@ class TaskRun {
   private routingTextDropped = false;
   private heldTextEvents: TaskEvent[] = [];
   private heldTextChars = 0;
+  /** Saved steps by the call id of the model; by the name of the tool when there is no id. */
   private readonly toolCallIdsByToolName = new Map<string, string[]>();
+  private readonly appByCallId = new Map<string, McpAppView>();
+  /** The steps of the earlier messages, for the place this chat is working in. */
+  private earlierCalls: ToolCallRow[] = [];
+  private readonly earlierDatabaseTasks = new Set<string>();
+  private place: Place | null = null;
+  /** This message is a short reply that goes on with a step in a connector. */
+  private continues = false;
+  /** An answer without a tool is looked at once before the user gets it. */
+  private toolCheck: "open" | "off" = "off";
+  private announcedChecked = false;
   private currentAgent = MANAGER_AGENT_NAME;
   private teamContext = "";
   private goalSummary: string | null = null;
@@ -1345,8 +1372,11 @@ class TaskRun {
     this.sanitizeFinalText = isTeamFinalManager && !emailChainActive;
     // Manager call limits per run (plan A5.2); send_email counts inside the tool.
     const managerCounter = new ToolCallCounter(MANAGER_TOOL_LIMITS);
-    const databaseTool =
+    const ownDatabase =
       isTeamFinalManager && !emailChainActive ? null : await this.buildDatabaseTool();
+    const connectors = isTeamFinalManager && !emailChainActive ? null : await this.buildConnectorTools(ownDatabase?.name ?? null);
+    // "yes" to a step in a connector is no question for the database or the web
+    const databaseTool = this.continues ? null : ownDatabase;
     const teamAvailable =
       this.deps.managerFirst === true &&
       this.deps.enableTeamEngine !== false &&
@@ -1356,8 +1386,7 @@ class TaskRun {
     // The team has no database: such a job stays with the Manager, who can read it.
     const needsDatabase =
       databaseTool !== null && ownDatabaseJob(this.input.goal, databaseTool.name, databaseTool.tables);
-    const connectors = isTeamFinalManager && !emailChainActive ? null : await this.buildConnectorTools();
-    const needsConnector = connectors !== null && namesConnector(this.input.goal, connectors.names);
+    const needsConnector = connectors !== null && (this.continues || namesConnector(this.input.goal, connectors.names));
     const canStartTeam = teamAvailable && !needsDatabase && !needsConnector;
     this.routingRun = canStartTeam;
     const tools: Tool[] =
@@ -1368,7 +1397,7 @@ class TaskRun {
               buildToolsFor(this.input.enabledTools, toolContext),
               this.input.goal,
               this.input.fileChat,
-            ).map((tool) => withCallLimit(tool, managerCounter)),
+            ).filter((tool) => !this.continues || tool.name !== WEB_SEARCH_TOOL_NAME).map((tool) => withCallLimit(tool, managerCounter)),
             ...(this.deps.tools ?? []),
             ...(databaseTool === null ? [] : [databaseTool.tool]),
             ...(connectors?.tools ?? []),
@@ -1397,7 +1426,8 @@ class TaskRun {
         createdFileNames,
         canStartTeam,
         connectorsRule: isTeamFinalManager && !emailChainActive ? "" : `${connectors?.rule ?? ""}${mcpOffRule(this.input.mcpOff ?? [])}`,
-        ...(databaseTool === null ? { databasesOff: await this.databasesOff() } : { databaseName: databaseTool.name }),
+        inConnector: this.place?.kind === "connector",
+        ...(databaseTool !== null ? { databaseName: databaseTool.name } : this.continues ? {} : { databasesOff: await this.databasesOff() }),
       },
     );
     this.phase = "running";
@@ -1405,14 +1435,21 @@ class TaskRun {
   }
 
   /** The tools of the user's MCP servers, read once per run; a problem there never stops the chat. */
-  private async buildConnectorTools(): Promise<McpChatTools | null> {
+  private async buildConnectorTools(database: string | null): Promise<McpChatTools | null> {
     if (this.connectorTools !== undefined) return this.connectorTools;
     const { mcp, repo } = this.deps;
     const ids = this.input.mcpIds ?? [];
     if (mcp === undefined || ids.length === 0) return (this.connectorTools = null);
     try {
-      const rows = (await mcp.repo.list(this.input.userId)).filter((row) => ids.includes(row.id));
+      const own = (await mcp.repo.list(this.input.userId)).filter((row) => ids.includes(row.id));
+      const rows = await mcp.withFreshLists(this.input.userId, own);
+      this.findPlace(rows.filter((row) => row.status === "connected").map((row) => row.name), database);
+      const placeRow = this.place?.kind === "connector" ? rows.find((row) => row.name === this.place?.name) : undefined;
+      // opened while the model reads the question
+      if (placeRow !== undefined) mcp.warm(this.input.userId, placeRow.id);
       this.connectorTools = buildMcpTools({
+        place: placeRow?.name ?? null,
+        onApp: (callId, app) => this.appByCallId.set(callId, app),
         service: mcp,
         userId: this.input.userId,
         taskId: this.input.taskId,
@@ -1424,8 +1461,20 @@ class TaskRun {
       }, rows);
     } catch {
       this.connectorTools = null;
+      this.place = null;
+      this.continues = false;
     }
     return this.connectorTools;
+  }
+
+  private findPlace(connectors: readonly string[], database: string | null): void {
+    const { goal, lastAnswer, earlierTaskIds = [], chatGoals = [] } = this.input;
+    const earlier = earlierTaskIds.map((id, index) => ({ id, goal: chatGoals[index] ?? "" }));
+    this.place = workingPlace(goal, earlier, this.earlierCalls, this.earlierDatabaseTasks, connectors, database);
+    if (this.place?.kind !== "connector") return;
+    this.continues = isReply(goal, lastAnswer);
+    const known = [this.input.conversationContext ?? "", this.chatData].join("\n");
+    if ((this.continues && !ENDS_STEP.test(goal)) || unseenCodes(goal, known, connectors).length > 0) this.toolCheck = "open";
   }
 
   /** Names of the user's connected databases; undefined when that is not known. */
@@ -1703,7 +1752,10 @@ class TaskRun {
     const taskIds = this.input.earlierTaskIds ?? [];
     if (taskIds.length === 0) return;
     const [actions, files, data] = await Promise.all([
-      this.deps.repo.listChatActions(taskIds).then(chatActionsText).catch(() => ""),
+      this.deps.repo.listChatActions(taskIds).then((rows) => {
+        this.earlierCalls = rows.calls;
+        return chatActionsText(rows);
+      }).catch(() => ""),
       this.earlierFiles(taskIds).catch(() => ""),
       this.earlierRows(taskIds).catch(() => ""),
     ]);
@@ -1746,6 +1798,7 @@ class TaskRun {
       this.deps.repo.listDatabaseCalls(taskIds),
     ]);
     const settings: Record<string, string> = effectiveSettings(permissions);
+    for (const call of calls) this.earlierDatabaseTasks.add(call.task_id);
     return databaseText(
       calls.filter((call) => settings[call.tool_name] !== "blocked"),
       connection.name,
@@ -1786,8 +1839,9 @@ class TaskRun {
     const write = (base: string) => (withTurns: boolean, notes: readonly string[] = []): string => {
       if (withTurns) return this.withHistory(base, this.otherChats);
       return [
-        "The messages above are finished: they tell you what this one means, but never carry out an old order again and never reuse an approval.",
+        "The messages above are finished: they tell you what this one means. Never carry out an old order again by yourself and never reuse an approval; when the current request asks for it again or confirms it, that is a new order.",
         ...notes.map((note) => `(${note})`), this.chatData, this.otherChats,
+        this.place === null ? "" : placeNote(this.place, this.continues),
         `Current request (answer this one, in the language and script it is written in):\n${base}`,
       ].filter(Boolean).join("\n\n");
     };
@@ -2794,7 +2848,32 @@ class TaskRun {
       await this.pause(stream.interruptions);
       return;
     }
+    if (await this.askForTool(initialFinalOutput)) return;
     await this.finish(stream);
+  }
+
+  /**
+   * An answer that needed a tool and used none ("order SO-9999 does not exist",
+   * "I am checking it now") goes back to the model once. True when the run went on.
+   */
+  private async askForTool(finalOutput: unknown): Promise<boolean> {
+    const state = this.state;
+    if (this.stopped || this.teamRan || state === undefined || this.connectorTools == null) return false;
+    const answer = this.text.trim() || (typeof finalOutput === "string" ? finalOutput : "");
+    const unchecked = this.toolCheck === "open" && this.outcomes.length === 0;
+    const announced = !unchecked && !this.announcedChecked && this.place?.kind === "connector" && onlyAnnounces(answer);
+    this.toolCheck = "off";
+    if (!unchecked && !announced) return false;
+    // a question back to the user is an answer
+    if (unchecked && !announced && /[?؟][*_\s]*$/u.test(answer) && !this.continues) return false;
+    this.announcedChecked = true;
+    state._currentStep = { type: "next_step_run_again" };
+    state.addInput(unchecked ? CONNECTOR_NUDGE : ANNOUNCED_NUDGE);
+    // an announcement was already read; it stays as the line above the step
+    this.text = unchecked ? "" : `${answer}\n\n`;
+    this.unsentText = "";
+    await this.execute();
+    return true;
   }
 
   /** Ends the run; a model that wrote no answer is asked for it once more, without tools. */
@@ -2868,7 +2947,7 @@ class TaskRun {
         if ((event.name === "tool_started" || event.name === "tool_finished") && event.data.tool_name === SAVE_NOTE_TOOL_NAME) {
           continue;
         }
-        if (event.name === "text_delta" && this.emailOpen()) {
+        if (event.name === "text_delta" && (this.emailOpen() || this.toolCheck === "open")) {
           // An answer that asks "should I send it?" may be replaced by the
           // approval card, so it is not shown before that is decided.
           if (!this.routingTextDropped) {
@@ -2877,7 +2956,10 @@ class TaskRun {
           }
           continue;
         }
-        if (event.name === "tool_started" && event.data.tool_name !== START_TEAM_TOOL_NAME) this.publishUnsentText();
+        if (event.name === "tool_started" && event.data.tool_name !== START_TEAM_TOOL_NAME) {
+          this.publishUnsentText();
+          this.toolCheck = "off";
+        }
         // a job that stays with the Manager: this tool is internal here as well
         if (
           !this.routingRun &&
@@ -2924,7 +3006,10 @@ class TaskRun {
         const connectorTool = event.name === "tool_started" || event.name === "tool_finished"
           ? this.connectorTools?.info.get(event.data.tool_name)
           : undefined;
-        const callKey = event.name === "tool_started" || event.name === "tool_finished" ? event.data.tool_name : "";
+        // several calls of one tool can run side by side, so the id decides
+        const sdkCallId = sdkEvent.type === "run_item_stream_event" ? rawItemCallId(sdkEvent.item) : "";
+        const callKey = event.name === "tool_started" || event.name === "tool_finished" ? sdkCallId || event.data.tool_name : "";
+        const shownOutput = toolOutput === null || connectorTool === undefined ? toolOutput : withoutWindowNote(toolOutput);
         if (connectorTool !== undefined && (event.name === "tool_started" || event.name === "tool_finished")) {
           event.data.tool_name = MCP_CALL;
           if (event.name === "tool_started") event.data.input = shownConnectorInput(connectorTool, event.data.input);
@@ -3026,17 +3111,18 @@ class TaskRun {
             try {
               await this.deps.repo.updateToolCall(callId, {
                 status: event.data.status,
-                ...(toolOutput === null
+                ...(shownOutput === null
                   ? {}
                   : {
                       result_summary: summarizeToolResult(
                         event.data.tool_name,
-                        toolOutput,
+                        shownOutput,
                       ),
                     }),
                 // for the next messages of this chat; the page does not show it
-                ...((event.data.tool_name === WEB_SEARCH_TOOL_NAME || connectorTool !== undefined) && toolOutput !== null && event.data.status === "ok"
-                  ? { output: { kept: toolOutput } }
+                // (a refused call too: its reason and its confirm token are needed)
+                ...(shownOutput !== null && (connectorTool !== undefined || (event.data.tool_name === WEB_SEARCH_TOOL_NAME && event.data.status === "ok"))
+                  ? { output: { kept: shownOutput, ...(this.appByCallId.has(callKey) ? { app: this.appByCallId.get(callKey) as unknown as JsonValue } : {}) } }
                   : {}),
                 ...(fileResult === undefined
                   ? {}
@@ -3243,7 +3329,7 @@ class TaskRun {
               : isDatabase
                 ? "The user pressed Reject on the approval card (it was the user, not the database). It was not done. Do not try again another way."
                 : isMcpApprovalPayload(storedPayload)
-                  ? "The user pressed Deny on the approval card (it was the user, not the server). It was not done. Do not try again another way."
+                  ? "The user pressed Deny on the approval card (it was the user, not the server). It was not done. Do not try again in this message."
                   : "The user rejected the email.",
         });
       }

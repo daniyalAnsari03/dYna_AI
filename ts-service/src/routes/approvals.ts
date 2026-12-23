@@ -12,7 +12,7 @@ import {
   type DbApprovalPayload,
 } from "../connectors/dbTools.js";
 import type { ConnectorService } from "../connectors/service.js";
-import { executeMcpTool, isMcpApprovalPayload } from "../mcp/chatTools.js";
+import { executeMcpTool, isMcpApprovalPayload, withoutWindowNote } from "../mcp/chatTools.js";
 import type { McpService } from "../mcp/service.js";
 import type { EmailSender } from "../email/emailSender.js";
 import { runTakesDecision, type SharedRuns } from "../engine/sharedRuns.js";
@@ -121,7 +121,7 @@ async function actWithoutRun(
   const { payload, task_id: taskId } = approval;
   if (deps.mcp !== undefined && isMcpApprovalPayload(payload)) {
     if (!approved) return `You did not allow it, so nothing was changed in ${payload.connection_name}.`;
-    const result = await executeMcpTool({ service: deps.mcp, userId, taskId, repo: deps.repo }, payload.connection_id, payload.tool, payload.arguments, { approved: true });
+    const result = withoutWindowNote(await executeMcpTool({ service: deps.mcp, userId, taskId, repo: deps.repo }, payload.connection_id, payload.tool, payload.arguments, { approved: true }));
     return result.startsWith("Error:")
       ? `The approved action in ${payload.connection_name} could not run: ${result.slice(7).trim()}`
       // the first line is for the agents only

@@ -58,6 +58,7 @@ import { ConnectorService } from "./connectors/service.js";
 import { chatsRoutes } from "./routes/chats.js";
 import { connectorsRoutes } from "./routes/connectors.js";
 import { mcpConnectorsRoutes } from "./routes/mcpConnectors.js";
+import { mcpAppsRoutes } from "./routes/mcpApps.js";
 import { McpService } from "./mcp/service.js";
 import { SupabaseMcpRepository } from "./mcp/repository.js";
 
@@ -376,6 +377,10 @@ export async function buildApp(
 
   await app.register(mcpConnectorsRoutes, {
     deps: () => ({ service: options.mcp ?? defaults().mcp, origins: config.corsOrigins }),
+  });
+
+  await app.register(mcpAppsRoutes, {
+    deps: () => ({ service: options.mcp ?? defaults().mcp, repo: injectedTasks?.repo ?? defaults().repo }),
   });
 
   let defaultMemory: MemoryRepository | undefined;

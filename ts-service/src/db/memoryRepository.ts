@@ -411,6 +411,11 @@ export class MemoryTaskRepository implements TaskRepository {
     return { ...row };
   }
 
+  async getToolCall(taskId: string, toolCallId: string): Promise<ToolCallRow | null> {
+    const row = this.toolCalls.get(toolCallId);
+    return row === undefined || row.task_id !== taskId ? null : { ...row };
+  }
+
   async updateToolCall(
     toolCallId: string,
     patch: ToolCallUpdate,

@@ -3,8 +3,10 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { partFinished, type RunActivity, type RunGroup } from "@/lib/runSteps";
+import { appWindows } from "@/lib/mcpApp";
 import { loadedDatabase } from "@/lib/toolSteps";
 import { REPLY_SIZE, STEP_MOTION } from "./constants";
+import McpApp from "./McpApp";
 import DataCards, { cardSeconds, dataCards } from "./DataCards";
 import StreamedText from "./StreamedText";
 import { ThinkingMark } from "./Thinking";
@@ -127,6 +129,11 @@ function StepGroup({
           </div>
           <ApprovalSlot id={approvalId}>{approval}</ApprovalSlot>
           <DataCards toolCalls={group.calls} source={source} animate={animate} />
+          {appWindows(group.calls).map((item) => (
+            <div key={item.callId} className={`flex min-w-0 flex-col gap-3 ${enter}`}>
+              <McpApp item={item} />
+            </div>
+          ))}
           {writing && <ThinkingLine text="Thinking" />}
         </>
       )}

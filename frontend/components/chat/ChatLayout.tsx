@@ -10,6 +10,7 @@ import { loadChatLocks, openLockedChats, useChatLocks } from "@/lib/chatLocks";
 import { getDisabledConnectors } from "@/lib/connectorPrefs";
 import { getEngine } from "@/lib/engine";
 import { friendlyErrorMessage } from "@/lib/errors";
+import { onProposedMessage } from "@/lib/mcpApp";
 import { getRequiredTools } from "@/lib/requiredTools";
 import { closeSidePanel } from "@/lib/sidePanel";
 import type { DisplayTask } from "@/lib/taskPreferences";
@@ -64,6 +65,8 @@ export default function ChatLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [goal, setGoal] = useState("");
   const [conversationGoal, setConversationGoal] = useState("");
+  // a window of a connector writes the next message into the input; the user sends it
+  useEffect(() => onProposedMessage(setGoal), []);
   const [submitting, setSubmitting] = useState(false);
   const [pendingToolsGoal, setPendingToolsGoal] = useState<string | null>(null);
   const [pendingTools, setPendingTools] = useState<ToolName[]>([]);

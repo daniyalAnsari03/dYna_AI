@@ -64,6 +64,17 @@ export function englishRule(goal: string): string {
     : "\nThis message is in English: write every sentence to the user in English, also the one before a tool call and the one after it.";
 }
 
+/**
+ * The other way round: a short reply ("Pro", a confirm word) or English texts
+ * of a server made an answer in a Roman Urdu chat English.
+ */
+export function urduRule(goal: string, earlier: readonly string[]): string {
+  if (englishRule(goal) !== "" || /[\u0600-\u06FF\u0900-\u097F]/u.test(goal)) return "";
+  const own = ROMAN_URDU.test(goal);
+  if (!own && !ROMAN_URDU.test(earlier.slice(-4).join("\n"))) return "";
+  return "\nThe user writes Roman Urdu: write every sentence in simple Roman Urdu (Latin letters), also the one before a tool call and when a result or this message is in English. Only names, ids, links and a confirm word that must be typed exactly stay as they are.";
+}
+
 /** What was done, in one sentence, when the model wrote nothing even when asked again. */
 export function answerFromOutcomes(goal: string, outcomes: readonly ToolOutcome[]): string {
   const urdu = ROMAN_URDU.test(goal);
