@@ -1,0 +1,243 @@
+import type { IconName } from "@/components/ui/icons";
+
+/** Names, words and choices of dYna Business. The server checks every right again. */
+export type Role = "owner" | "manager" | "accounts" | "salesman";
+export type StaffRole = Exclude<Role, "owner">;
+export type Kind = "retail" | "wholesale" | "both";
+export type Section =
+  | "sales" | "customers" | "orders" | "quotations" | "salesmen"
+  | "products" | "stock" | "purchases" | "suppliers" | "warehouse"
+  | "cash" | "expenses" | "tax"
+  | "expiry" | "salary";
+
+export type Shop = {
+  name: string;
+  kind: Kind;
+  city: string | null;
+  currency: string;
+  sections: Section[];
+  created_at: string;
+};
+export type ShopForm = Omit<Shop, "created_at">;
+export type Me = { user_id: string; name: string; email: string | null; role: Role };
+export type MyBusiness = { shop: Shop; me: Me };
+export type Member = { user_id: string; name: string; email: string | null; role: Role; joined_at: string };
+export type Invite = { id: string; name: string; role: StaffRole; expires_at: string; expired: boolean };
+export type Team = { members: Member[]; invites: Invite[] };
+export type Change = {
+  id: string;
+  actor: string;
+  action: string;
+  details: Record<string, unknown>;
+  created_at: string;
+};
+
+export const ROLE_LABEL: Record<Role, string> = {
+  owner: "Owner",
+  manager: "Manager",
+  accounts: "Accounts",
+  salesman: "Salesman",
+};
+
+/** What each role sees and changes, as on the Team screen. */
+export const ROLE_TEXT: Record<Role, { short: string; row: string; see: string; change: string }> = {
+  owner: { short: "Everything", row: "Sees everything", see: "Everything", change: "Everything" },
+  manager: {
+    short: "Everything except the team",
+    row: "Sees everything, cannot change the team",
+    see: "Everything",
+    change: "Everything except the team",
+  },
+  accounts: {
+    short: "Sales, cash and bills",
+    row: "Sees sales, cash and bills",
+    see: "Sales, cash, bills",
+    change: "Bills, expenses",
+  },
+  salesman: {
+    short: "Stock and own orders",
+    row: "Sees products, stock and own orders",
+    see: "Stock, own orders",
+    change: "New orders",
+  },
+};
+
+export const STAFF: readonly { role: StaffRole; icon: IconName }[] = [
+  { role: "manager", icon: "shieldPlain" },
+  { role: "accounts", icon: "cash" },
+  { role: "salesman", icon: "sale" },
+];
+
+export const KINDS: readonly { kind: Kind; label: string; text: string; icon: IconName }[] = [
+  { kind: "retail", label: "Retail", text: "A shop that sells to the public", icon: "shop" },
+  { kind: "wholesale", label: "Wholesale", text: "Sells to shops in bulk", icon: "truck" },
+  { kind: "both", label: "Both", text: "Retail and wholesale together", icon: "box" },
+];
+
+/** "Retail", "Wholesale" or "Retail & wholesale" */
+export const kindName = (kind: Kind) =>
+  kind === "both" ? "Retail & wholesale" : kind === "retail" ? "Retail" : "Wholesale";
+
+export const CURRENCIES: readonly { code: string; name: string }[] = [
+  { code: "PKR", name: "Pakistani rupee" },
+  { code: "AED", name: "UAE dirham" },
+  { code: "SAR", name: "Saudi riyal" },
+  { code: "INR", name: "Indian rupee" },
+  { code: "BDT", name: "Bangladeshi taka" },
+  { code: "USD", name: "US dollar" },
+  { code: "EUR", name: "Euro" },
+  { code: "GBP", name: "British pound" },
+];
+
+export const REQUIRED: readonly Section[] = ["sales", "products", "stock"];
+
+export const SECTION_GROUPS: readonly { title: string; items: readonly { key: Section; label: string }[] }[] = [
+  {
+    title: "Selling",
+    items: [
+      { key: "sales", label: "Sales & returns" },
+      { key: "customers", label: "Customers & udhaar" },
+      { key: "orders", label: "Orders & delivery" },
+      { key: "quotations", label: "Quotations & rate lists" },
+      { key: "salesmen", label: "Salesmen & areas" },
+    ],
+  },
+  {
+    title: "Buying & stock",
+    items: [
+      { key: "products", label: "Products" },
+      { key: "stock", label: "Stock" },
+      { key: "purchases", label: "Purchases" },
+      { key: "suppliers", label: "Suppliers" },
+      { key: "warehouse", label: "Godown / branches" },
+    ],
+  },
+  {
+    title: "Money",
+    items: [
+      { key: "cash", label: "Cash & bank" },
+      { key: "expenses", label: "Expenses" },
+      { key: "tax", label: "Tax (GST)" },
+    ],
+  },
+  {
+    title: "More",
+    items: [
+      { key: "expiry", label: "Expiry & batch" },
+      { key: "salary", label: "Salary & attendance" },
+    ],
+  },
+];
+
+const EVERY = SECTION_GROUPS.flatMap((group) => group.items.map((item) => item.key));
+const OFF_AT_FIRST: readonly Section[] = ["warehouse", "tax", "expiry", "salary"];
+const WHOLESALE_ONLY: readonly Section[] = ["orders", "quotations", "salesmen"];
+
+/** The sections that are on before the owner touches them. */
+export function firstSections(kind: Kind): Section[] {
+  return EVERY.filter(
+    (key) => !OFF_AT_FIRST.includes(key) && (kind !== "retail" || !WHOLESALE_ONLY.includes(key)),
+  );
+}
+
+export function toggleSection(sections: readonly Section[], key: Section): Section[] {
+  if (REQUIRED.includes(key)) return [...sections];
+  return EVERY.filter((item) => (item === key ? !sections.includes(key) : sections.includes(item)));
+}
+
+export type NavItem = { href: string; label: string; icon: IconName };
+
+type NavRule = { page: string; label: string; icon: IconName; roles: readonly Role[]; any?: readonly Section[] };
+const ALL: readonly Role[] = ["owner", "manager", "accounts", "salesman"];
+const LEADERS: readonly Role[] = ["owner", "manager"];
+const NAV: readonly NavRule[] = [
+  { page: "", label: "Overview", icon: "home", roles: ALL },
+  { page: "sales", label: "Sales", icon: "sale", roles: ALL },
+  { page: "products", label: "Products & stock", icon: "box", roles: [...LEADERS, "salesman"] },
+  { page: "customers", label: "Customers", icon: "users", roles: ALL, any: ["customers"] },
+  { page: "suppliers", label: "Suppliers & purchases", icon: "truck", roles: [...LEADERS, "accounts"], any: ["suppliers", "purchases"] },
+  { page: "cash", label: "Cash & expenses", icon: "cash", roles: [...LEADERS, "accounts"], any: ["cash", "expenses", "tax"] },
+  { page: "orders", label: "Orders & quotations", icon: "file", roles: [...LEADERS, "salesman"], any: ["orders", "quotations"] },
+  { page: "team", label: "Team", icon: "shieldPlain", roles: LEADERS },
+];
+
+/** The rows of the sidebar: only sections that are on, and only what the role sees. */
+export function businessNav(role: Role, sections: readonly Section[]): NavItem[] {
+  return NAV.filter(
+    (rule) => rule.roles.includes(role) && (rule.any === undefined || rule.any.some((key) => sections.includes(key))),
+  ).map(({ page, label, icon }) => ({ href: page === "" ? "/business" : `/business/${page}`, label, icon }));
+}
+
+/** The three pages in the phone's bottom row; the rest is under "More". */
+export function phoneNav(items: readonly NavItem[]): NavItem[] {
+  const wanted = ["/business", "/business/sales", "/business/products", "/business/cash", "/business/customers"];
+  return wanted.flatMap((href) => items.find((item) => item.href === href) ?? []).slice(0, 3);
+}
+
+/** One or two letters for the round picture: two words give one letter each. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/u).filter(Boolean);
+  const letters = words.length > 1 ? words.slice(0, 2).map((word) => [...word][0]) : [...(words[0] ?? "?")].slice(0, 2);
+  return letters.join("").toUpperCase();
+}
+
+export const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? name;
+
+/** "Thursday, 24 December" */
+export function dayText(date: Date): string {
+  const part = (options: Intl.DateTimeFormatOptions) => date.toLocaleDateString("en-GB", options);
+  return `${part({ weekday: "long" })}, ${part({ day: "numeric", month: "long" })}`;
+}
+
+/** "3:10 pm" today, "24 Dec" on another day */
+export function whenText(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  return date.toDateString() === now.toDateString()
+    ? date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase()
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+const FIELD_LABEL: Record<string, string> = { name: "name", kind: "type", city: "city", currency: "currency", sections: "sections" };
+const word = (value: unknown) => (typeof value === "string" && value !== "" ? value : "none");
+const role = (value: unknown) => ROLE_LABEL[value as Role] ?? word(value);
+
+function fieldText(field: string, value: unknown): string {
+  const { from, to } = (value ?? {}) as { from?: unknown; to?: unknown };
+  if (field === "sections" && Array.isArray(from) && Array.isArray(to)) {
+    const label = (key: unknown) =>
+      SECTION_GROUPS.flatMap((group) => group.items).find((item) => item.key === key)?.label ?? String(key);
+    const on = to.filter((key) => !from.includes(key)).map(label);
+    const off = from.filter((key) => !to.includes(key)).map(label);
+    return [on.length ? `on: ${on.join(", ")}` : "", off.length ? `off: ${off.join(", ")}` : ""].filter(Boolean).join("; ");
+  }
+  if (field === "kind") return `${kindName(from as Kind)} to ${kindName(to as Kind)}`;
+  return `${FIELD_LABEL[field] ?? field}: ${word(from)} to ${word(to)}`;
+}
+
+/** One line of "Recent changes" in plain words. */
+export function changeText({ actor, action, details }: Change): { title: string; sub: string } {
+  const name = word(details.name);
+  switch (action) {
+    case "shop.created":
+      return { title: `${actor} created the business`, sub: name === "none" ? "" : name };
+    case "shop.updated":
+      return {
+        title: `${actor} changed the business`,
+        sub: Object.entries(details).map(([field, value]) => fieldText(field, value)).join(", "),
+      };
+    case "invite.created":
+      return { title: `${actor} invited ${name}`, sub: role(details.role) };
+    case "invite.renewed":
+      return { title: `${actor} made a new link for ${name}`, sub: role(details.role) };
+    case "invite.cancelled":
+      return { title: `${actor} cancelled the invite of ${name}`, sub: role(details.role) };
+    case "member.joined":
+      return { title: `${actor} joined`, sub: role(details.role) };
+    case "member.role_changed":
+      return { title: `${actor} changed the role of ${name}`, sub: `${role(details.from)} to ${role(details.to)}` };
+    case "member.removed":
+      return { title: `${actor} removed ${name}`, sub: role(details.role) };
+    default:
+      return { title: `${actor} made a change`, sub: "" };
+  }
+}

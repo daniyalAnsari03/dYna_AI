@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { RETURN_COOKIE, RETURN_SECONDS, returnPath } from "@/lib/returnPath";
 
 /** Pages that require a signed-in user. */
 const PROTECTED_PREFIXES = [
@@ -17,6 +18,8 @@ const PROTECTED_PREFIXES = [
   "/analytics",
   "/costs",
   "/settings",
+  "/business",
+  "/join",
 ];
 /** Pages a signed-in user should not see again. */
 const GUEST_ONLY_PATHS = ["/login"];
@@ -92,15 +95,36 @@ export async function updateSession(
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.search = "";
-    return carrySession(response, NextResponse.redirect(redirectUrl));
+    const toLogin = carrySession(response, NextResponse.redirect(redirectUrl));
+    // An invite link must open again after the login, whichever way it goes.
+    // Only a page the person opened counts, not one Next.js loads ahead.
+    const opened = (request.headers.get("sec-fetch-dest") ?? "document") === "document";
+    const back = opened ? returnPath(pathname) : null;
+    if (back !== null) {
+      toLogin.cookies.set(RETURN_COOKIE, back, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: request.nextUrl.protocol === "https:",
+        path: "/",
+        maxAge: RETURN_SECONDS,
+      });
+    }
+    return toLogin;
   }
 
-  if (signedIn && isGuestOnly(pathname)) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/new";
-    redirectUrl.search = "";
-    return carrySession(response, NextResponse.redirect(redirectUrl));
+  // every login ends on /new or /login; the page asked for before it is next
+  if (signedIn && (isGuestOnly(pathname) || pathname === "/new")) {
+    const back = returnPath(request.cookies.get(RETURN_COOKIE)?.value);
+    if (back !== null || isGuestOnly(pathname)) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = back ?? "/new";
+      redirectUrl.search = "";
+      const onward = carrySession(response, NextResponse.redirect(redirectUrl));
+      if (back !== null) onward.cookies.delete(RETURN_COOKIE);
+      return onward;
+    }
   }
+  if (signedIn && request.cookies.has(RETURN_COOKIE)) response.cookies.delete(RETURN_COOKIE);
 
   // Must be the response the Supabase client wrote cookies to, otherwise the
   // refreshed session is dropped and the user is signed out.

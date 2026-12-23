@@ -26,6 +26,14 @@ export default function MobileSidebar({ onNewTask, onClose, ...recent }: MobileS
       <Link href="/" className="ui-focus flex w-fit shrink-0 rounded">
         <LogoText size={30} />
       </Link>
+      <Link
+        href="/business"
+        className="ui-focus -mx-2.5 mt-3 flex h-12 shrink-0 items-center gap-3 rounded-[14px] px-2.5"
+      >
+        <Icon name="shop" size={20} />
+        <span className="flex-1">Business</span>
+        <span className="rounded-full bg-card-icon-bg px-[9px] py-0.5 text-[11.5px] font-medium">New</span>
+      </Link>
       <RecentTasks {...recent} />
       <div className="absolute inset-x-4 bottom-9 flex items-center gap-[9px]">
         <button

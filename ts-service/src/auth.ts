@@ -12,6 +12,8 @@ import {
 export type AuthenticatedUser = {
   id: string;
   email: string | null;
+  /** the name from a Google or GitHub login; only for display */
+  name?: string;
 };
 
 /** The key lookup used by `jwtVerify`. Tests inject a local JWKS here. */
@@ -120,6 +122,11 @@ function readSignIn(payload: JWTPayload): SignIn {
   };
 }
 
+function readName(payload: JWTPayload): string | undefined {
+  const data = payload.user_metadata as { full_name?: unknown; name?: unknown } | null | undefined;
+  return [data?.full_name, data?.name].find((name): name is string => typeof name === "string" && name.trim() !== "");
+}
+
 function reject(reply: FastifyReply): void {
   void reply.code(401).send({ error: "unauthorized" });
 }
@@ -165,7 +172,8 @@ export function requireUser(
           ? payload.email
           : null;
 
-      request.user = { id: subject.trim(), email };
+      const name = readName(payload);
+      request.user = { id: subject.trim(), email, ...(name === undefined ? {} : { name }) };
       request.signIn = readSignIn(payload);
     } catch {
       // Never surface why verification failed: expired, wrong issuer,

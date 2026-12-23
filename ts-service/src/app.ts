@@ -55,6 +55,8 @@ import { SecretVault } from "./connectors/crypto.js";
 import { PgConnector } from "./connectors/driver.js";
 import { SupabaseConnectorRepository } from "./connectors/repository.js";
 import { ConnectorService } from "./connectors/service.js";
+import { BusinessStore } from "./business/store.js";
+import { businessRoutes } from "./routes/business.js";
 import { chatsRoutes } from "./routes/chats.js";
 import { connectorsRoutes } from "./routes/connectors.js";
 import { mcpConnectorsRoutes } from "./routes/mcpConnectors.js";
@@ -96,6 +98,8 @@ export type BuildAppOptions = {
   connectors?: ConnectorService;
   /** Injected MCP servers for tests (specs/custom-mcp.md). */
   mcp?: McpService;
+  /** Injected dYna Business store for tests (docs/dYna-Business-Workspace-Plan.md). */
+  business?: BusinessStore;
 };
 
 /** Usage rows are written on the side; the call must stay alive until they are saved. */
@@ -198,6 +202,7 @@ export async function buildApp(
     connectors: ConnectorService;
     mcp: McpService;
     chats: ChatRepository;
+    business: BusinessStore;
     emailSender: NodemailerBrevoSender;
     usageRecorder: UsageRecorder;
     shared?: SharedRuns;
@@ -236,6 +241,7 @@ export async function buildApp(
         analytics: new SupabaseAnalyticsRepository(client),
         marketplace: new SupabaseMarketplaceRepository(client),
         chats: new SupabaseChatRepository(client),
+        business: new BusinessStore(client),
         mcp: options.mcp ?? new McpService({ repo: new SupabaseMcpRepository(client), vault }),
         connectors:
           options.connectors ??
@@ -381,6 +387,10 @@ export async function buildApp(
 
   await app.register(mcpAppsRoutes, {
     deps: () => ({ service: options.mcp ?? defaults().mcp, repo: injectedTasks?.repo ?? defaults().repo }),
+  });
+
+  await app.register(businessRoutes, {
+    deps: { store: () => options.business ?? defaults().business },
   });
 
   let defaultMemory: MemoryRepository | undefined;

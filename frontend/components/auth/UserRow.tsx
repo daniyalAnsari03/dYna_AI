@@ -11,6 +11,7 @@ import { forgetTurns } from "@/components/chat/turnCache";
 import Icon from "@/components/ui/icons";
 import { useMenuMotion } from "@/components/ui/PopMenu";
 import { useMarketplaceEnabled } from "@/lib/marketplaceStatus";
+import { forgetBusiness } from "@/lib/businessStore";
 import { closeLockedChats, forgetChatLocks } from "@/lib/chatLocks";
 import { visibleNavItems } from "@/lib/navItems";
 import { closePanel, openPanel } from "@/lib/panels";
@@ -58,7 +59,8 @@ export function useAccount() {
     };
   }, []);
 
-  async function logout() {
+  /** `next`: where the next person logs in to, for example an invite link */
+  async function logout(next = "/login") {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     try {
@@ -72,10 +74,13 @@ export function useAccount() {
       forgetTurns();
       forgetChatLocks();
       forgetConnectors();
+      forgetBusiness();
       closePanel();
       closeSidePanel();
-      router.replace("/login");
-      router.refresh();
+      if (next === "/login") {
+        router.replace(next);
+        router.refresh();
+      } else window.location.assign(next);
     }
   }
 

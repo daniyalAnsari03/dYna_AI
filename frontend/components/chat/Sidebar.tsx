@@ -62,6 +62,11 @@ export default function Sidebar({ onNewTask, isNew, pending = false, ...recent }
         >
           {row("plug", "Connectors")}
         </Link>
+        <Link href="/business" className="ui-it">
+          <Icon name="shop" />
+          <span className="flex-1">Business</span>
+          <span className="rounded-full bg-card-icon-bg px-[9px] py-0.5 text-[11.5px] font-medium">New</span>
+        </Link>
       </nav>
 
       <RecentTasks {...recent} />
