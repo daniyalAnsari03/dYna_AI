@@ -21,6 +21,7 @@ export function partFinished(group: RunGroup): boolean {
 
 const TOOL_KINDS: Record<string, string> = {
   web_search: "Web search",
+  image_search: "Web search",
   create_pdf: "Files",
   create_xlsx: "Files",
   create_md: "Files",

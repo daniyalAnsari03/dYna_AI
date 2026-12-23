@@ -196,7 +196,8 @@ export async function createTask(
   const controller = new AbortController();
   const timeoutId = setTimeout(
     () => controller.abort(),
-    CREATE_TASK_TIMEOUT_MS,
+    // photos need longer on a slow phone line
+    input.images?.length ? CREATE_TASK_TIMEOUT_MS * 4 : CREATE_TASK_TIMEOUT_MS,
   );
 
   try {

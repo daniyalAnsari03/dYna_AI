@@ -7,6 +7,7 @@ import { stepName, type StepGroup, type ToolStep } from "@/lib/toolSteps";
 
 const TOOL_ICONS: Record<string, IconName> = {
   web_search: "search",
+  image_search: "image",
   create_pdf: "file",
   create_xlsx: "file",
   create_md: "file",

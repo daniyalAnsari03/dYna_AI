@@ -372,6 +372,8 @@ export type TaskDetail = TaskRow & {
   elapsed_ms: number | null;
   tool_calls: ToolCallRow[];
   files: TaskDetailFile[];
+  /** Photos the user sent with this message. */
+  images?: Array<{ id: string; name: string }>;
   pending_approval: PendingApproval | null;
   approvals: ApprovalSummary[];
   team: TeamDetail | null;
@@ -606,6 +608,8 @@ export interface TaskRepository {
   lastFileDesign(userId: string, mimeType: string, taskIds?: readonly string[]): Promise<string | null>;
   /** All file rows of a task, oldest first (max-files check). */
   listFiles(taskId: string): Promise<FileRow[]>;
+  /** The photos the user sent with this message; they are in none of the other file lists. */
+  listImages(taskId: string): Promise<FileRow[]>;
   /** Deletes one file row only when it belongs to `taskId`; null otherwise. */
   deleteFile(fileId: string, taskId: string): Promise<FileRow | null>;
   /**

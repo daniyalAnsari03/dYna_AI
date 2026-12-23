@@ -26,6 +26,7 @@ import EmptyState from "./EmptyState";
 import { useToolState } from "./hooks";
 import MessageList from "./MessageList";
 import PhoneChat from "./PhoneChat";
+import { MAX_PHOTOS, photoData, readPhoto, type Photo } from "@/lib/photos";
 import PinDialog from "./PinDialog";
 import ToolsNeededCard from "./ToolsNeededCard";
 import { cachedTurn } from "./turnCache";
@@ -35,6 +36,7 @@ import { useTaskStream } from "./useTaskStream";
 type Asked = {
   key: string;
   goal: string;
+  photos?: readonly Photo[];
   /** null until the server answered */
   id: string | null;
   /** true once the page shows this run */
@@ -64,6 +66,17 @@ export default function ChatLayout() {
   const phone = useIsPhone();
   const [menuOpen, setMenuOpen] = useState(false);
   const [goal, setGoal] = useState("");
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const addPhotos = useCallback((files: readonly File[]) => {
+    setSubmitError(null);
+    for (const file of files.slice(0, MAX_PHOTOS)) {
+      readPhoto(file).then(
+        (photo) => setPhotos((all) => (all.length >= MAX_PHOTOS ? all : [...all, photo])),
+        () => setSubmitError("This image could not be read. Try a JPG or PNG photo."),
+      );
+    }
+  }, []);
   const [conversationGoal, setConversationGoal] = useState("");
   // a window of a connector writes the next message into the input; the user sends it
   useEffect(() => onProposedMessage(setGoal), []);
@@ -79,7 +92,6 @@ export default function ChatLayout() {
     setAsked({ ...asked, open: true });
   }
   const askedCount = useRef(0);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const {
     tools,
     toggleTool,
@@ -200,10 +212,11 @@ export default function ChatLayout() {
       (live !== null && taskLoading));
 
   const startTask = useCallback(
-    async (rawGoal: string) => {
+    async (rawGoal: string, sent: readonly Photo[] = []) => {
       const cleanGoal = rawGoal.trim();
       if (!cleanGoal || busy) return;
       setGoal("");
+      if (sent.length > 0) setPhotos([]);
       setSubmitting(true);
       setSubmitError(null);
       setPendingToolsGoal(null);
@@ -214,6 +227,7 @@ export default function ChatLayout() {
       const question: Asked = {
         key: `asked-${number}`,
         goal: cleanGoal,
+        ...(sent.length > 0 ? { photos: sent } : {}),
         id: null,
         open: false,
         previousIds: runId ? [...previousIds, runId] : [],
@@ -229,6 +243,7 @@ export default function ChatLayout() {
             : {}),
           tools,
           require_approval: requireApproval,
+          ...(sent.length > 0 ? { images: sent.map((photo) => ({ name: photo.name, data: photoData(photo.url) })) } : {}),
         });
         void refresh();
         // another chat was opened in the meantime: this one waits in the list
@@ -239,6 +254,7 @@ export default function ChatLayout() {
       } catch (reason) {
         if (askedCount.current === number) setAsked(null);
         setGoal((draft) => draft || cleanGoal);
+        if (sent.length > 0) setPhotos((draft) => (draft.length > 0 ? draft : [...sent]));
         setSubmitError(friendlyErrorMessage(reason));
       } finally {
         setSubmitting(false);
@@ -259,7 +275,9 @@ export default function ChatLayout() {
         return;
       }
 
-      const neededTools = getRequiredTools(cleanGoal, connectorsOn());
+      // "yeh dekho" about a photo is no wish for a web search
+      const aboutPhoto = photos.length > 0 && !/search|internet|web|online/i.test(cleanGoal);
+      const neededTools = getRequiredTools(cleanGoal, connectorsOn()).filter((tool) => !(aboutPhoto && tool === "Web search"));
       const missingTools = neededTools.filter((tool) => !tools.includes(tool));
 
       if (missingTools.length > 0) {
@@ -278,9 +296,10 @@ export default function ChatLayout() {
         return;
       }
 
-      void startTask(cleanGoal);
+      void startTask(cleanGoal, photos);
     },
     [
+      photos,
       busy,
       pendingToolsGoal,
       pendingApprovalGoal,
@@ -297,6 +316,7 @@ export default function ChatLayout() {
 
   const handleNewTask = useCallback(() => {
     setGoal("");
+    setPhotos([]);
     setConversationGoal("");
     leaveQuestion();
     setSubmitError(null);
@@ -319,6 +339,7 @@ export default function ChatLayout() {
   const handleSelectTask = useCallback(
     (selected: DisplayTask) => {
       setGoal("");
+      setPhotos([]);
       setConversationGoal(selected.lastQuestion ?? selected.goal);
     leaveQuestion();
       setSubmitError(null);
@@ -346,8 +367,8 @@ export default function ChatLayout() {
         ? `${CHAT_COPY.toolsReady}: ${pendingTools.join(", ")}`
         : CHAT_COPY.toolsReady,
     );
-    void startTask(pendingToolsGoal).finally(() => setToolsReady(null));
-  }, [pendingToolsGoal, pendingTools, requireApproval, startTask]);
+    void startTask(pendingToolsGoal, photos).finally(() => setToolsReady(null));
+  }, [pendingToolsGoal, pendingTools, requireApproval, startTask, photos]);
 
   const handleCancelPendingTools = useCallback(() => {
     setGoal(pendingToolsGoal ?? "");
@@ -357,8 +378,8 @@ export default function ChatLayout() {
 
   const handleContinuePendingApproval = useCallback(() => {
     if (!pendingApprovalGoal) return;
-    void startTask(pendingApprovalGoal);
-  }, [pendingApprovalGoal, startTask]);
+    void startTask(pendingApprovalGoal, photos);
+  }, [pendingApprovalGoal, startTask, photos]);
 
   const handleCancelPendingApproval = useCallback(() => {
     setGoal(pendingApprovalGoal ?? "");
@@ -375,7 +396,10 @@ export default function ChatLayout() {
       onToggleTool={toggleTool}
       requireApproval={requireApproval}
       onToggleApproval={toggleApproval}
-      onSubmit={() => handleStartGoal(goal)}
+      onSubmit={() => handleStartGoal(goal.trim() || (photos.length > 0 ? CHAT_COPY.photoOnly : ""))}
+      photos={photos}
+      {...(getEngine() === "ts" ? { onAddPhotos: addPhotos } : {})}
+      onRemovePhoto={(index) => setPhotos((all) => all.filter((_, at) => at !== index))}
       busy={busy}
       locked={pendingToolsGoal !== null || pendingApprovalGoal !== null}
       mode={inChat ? "chat" : "home"}
@@ -421,6 +445,7 @@ export default function ChatLayout() {
           : {
               key: live?.key ?? runId,
               goal: task?.id === runId ? task.goal : conversationGoal,
+              ...(live?.photos ? { photos: live.photos } : {}),
               live: live !== null,
               data: {
                 task,

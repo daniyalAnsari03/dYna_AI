@@ -145,12 +145,14 @@ export function useFollowReply(
       written = top;
       position = top;
       velocity = 0;
-      if (top >= target - 24) {
+      if (back) {
+        // the reader goes up, also by a few pixels under a slow finger; a page
+        // that only became shorter stays at its end and keeps following
+        if (top < maxScroll() - 2) pause();
+      } else if (top >= target - 24) {
         // the reader is at the newest words again
         following = true;
         run();
-      } else if (back) {
-        pause();
       }
     };
 

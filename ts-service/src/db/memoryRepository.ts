@@ -1,3 +1,4 @@
+import { isUpload } from "../files/uploads.js";
 import {
   DEFAULT_APPROVAL_LIST_LIMIT,
   MAX_APPROVAL_LIST_LIMIT,
@@ -193,7 +194,7 @@ export class MemoryTaskRepository implements TaskRepository {
   }
 
   async listChatFiles(taskIds: readonly string[], limit: number): Promise<FileRow[]> {
-    return [...this.files.values()].filter((file) => taskIds.includes(file.task_id)).reverse().slice(0, limit);
+    return [...this.files.values()].filter((file) => taskIds.includes(file.task_id) && !isUpload(file)).reverse().slice(0, limit);
   }
 
   async listChatActions(taskIds: readonly string[]): Promise<ChatActionRows> {
@@ -202,7 +203,7 @@ export class MemoryTaskRepository implements TaskRepository {
     return {
       calls: own([...this.toolCalls.values()].filter((call) => (ACTION_CALLS as readonly string[]).includes(call.tool_name))),
       approvals: own(this.approvals.values()),
-      files: own(this.files.values()),
+      files: own([...this.files.values()].filter((file) => !isUpload(file))),
     };
   }
 
@@ -294,7 +295,7 @@ export class MemoryTaskRepository implements TaskRepository {
           };
 
     const files = [...this.files.values()]
-      .filter((file) => file.task_id === taskId)
+      .filter((file) => file.task_id === taskId && !isUpload(file))
       .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
       .map((file) => ({
         id: file.id,
@@ -310,6 +311,7 @@ export class MemoryTaskRepository implements TaskRepository {
       elapsed_ms: elapsedMs(task.started_at, task.finished_at),
       tool_calls: toolCalls,
       files,
+      images: [...this.files.values()].filter((file) => file.task_id === taskId && isUpload(file)).map(({ id, name }) => ({ id, name })),
       pending_approval: pendingApproval,
       approvals: approvalRows.map(
         (approval): ApprovalSummary => ({
@@ -473,6 +475,10 @@ export class MemoryTaskRepository implements TaskRepository {
   async lastFileDesign(userId: string, mimeType: string, taskIds?: readonly string[]): Promise<string | null> {
     const mine = [...this.files.values()].filter((file) => file.mime_type === mimeType && file.design && (taskIds?.includes(file.task_id) ?? true) && this.tasks.get(file.task_id)?.user_id === userId);
     return mine.at(-1)?.design ?? null;
+  }
+
+  async listImages(taskId: string): Promise<FileRow[]> {
+    return [...this.files.values()].filter((file) => file.task_id === taskId && isUpload(file)).map((file) => ({ ...file }));
   }
 
   async listFiles(taskId: string): Promise<FileRow[]> {

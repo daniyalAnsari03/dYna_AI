@@ -26,9 +26,11 @@ type ToolsMenuProps = {
   iconSize: number;
   triggerClassName?: string;
   onOpenChange?: (open: boolean) => void;
+  /** opens the file window of the device; not given: no photos */
+  onAddPhotos?: () => void;
 };
 
-const MENU_HEIGHT = 262;
+const MENU_HEIGHT = 312;
 
 function PhoneCheck({
   icon,
@@ -65,6 +67,7 @@ export default function ToolsMenu({
   iconSize,
   triggerClassName = "",
   onOpenChange,
+  onAddPhotos,
 }: ToolsMenuProps) {
   const [open, setOpen] = useState(false);
   const [showConnectors, setShowConnectors] = useState(false);
@@ -186,6 +189,20 @@ export default function ToolsMenu({
               </div>
             ) : (
               <div key="tools" className="ui-fade-in">
+                {onAddPhotos && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      onAddPhotos();
+                    }}
+                    className="m-pop-row"
+                  >
+                    <Icon name="image" size={20} />
+                    <span className="flex-1">Add photos</span>
+                  </button>
+                )}
                 {TOOL_OPTIONS.map((tool) => (
                   <PhoneCheck
                     key={tool.name}
@@ -229,6 +246,23 @@ export default function ToolsMenu({
             }`}
           >
             <div role="menu" className="ui-pop w-[220px]">
+              {onAddPhotos && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      onAddPhotos();
+                    }}
+                    className="ui-it"
+                  >
+                    <Icon name="image" />
+                    <span className="flex-1">Add photos</span>
+                  </button>
+                  <div className="mx-2.5 my-1.5 border-t border-menu-divider-inset" />
+                </>
+              )}
               {TOOL_OPTIONS.map((tool) => {
                 const on = tools.includes(tool.name);
                 return (

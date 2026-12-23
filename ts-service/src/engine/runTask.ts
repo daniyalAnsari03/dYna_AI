@@ -136,6 +136,7 @@ import {
   type TavilySearch,
 } from "../tools/webSearch.js";
 import type { TaskEvent, TaskEventBus } from "./events.js";
+import { imageRule, imagesFor, type ChatImage } from "../files/uploads.js";
 import { chatActionsText, searchText } from "./chatActions.js";
 import {
   englishRule,
@@ -1067,6 +1068,8 @@ class TaskRun {
   private finalDeliverableText: string | null = null;
   private memoryBlock = "";
   private chatData = "";
+  /** Photos the model sees with this message. */
+  private photos: { images: ChatImage[]; earlier: boolean } = { images: [], earlier: false };
   /** A few lines about other chats; only the Manager gets them. */
   private otherChats = "";
   private memoryOn: boolean | undefined;
@@ -1294,9 +1297,14 @@ class TaskRun {
       });
 
       const chatData = this.loadChatData().catch(() => undefined);
+      const photos = imagesFor(this.deps.repo, this.deps.fileStorage, this.input.taskId, this.input.earlierTaskIds ?? [])
+        .catch(() => ({ images: [], earlier: false }));
       await this.suggestMemory();
       await this.loadMemory();
       await chatData;
+      this.photos = await photos;
+      // a file made from a photo holds the rows of the photo, not of the database
+      const fromPhoto = this.photos.images.length > 0 && !this.photos.earlier;
 
       const toolContext: ToolContext = {
         tavilyApiKey: this.deps.tavilyApiKey,
@@ -1308,11 +1316,13 @@ class TaskRun {
         emailSender: this.deps.emailSender,
         agentName: MANAGER_AGENT_NAME,
         userWords: this.input.goal,
-        missingRows: (text) => this.missingRows(text),
-        dataTables: async (file) => {
-          if (this.databaseToolCache === undefined) await this.buildDatabaseTool();
-          return (await this.tablesForFile?.(file)) ?? null;
-        },
+        ...(fromPhoto ? {} : {
+          missingRows: (text: string) => this.missingRows(text),
+          dataTables: async (file: { text: string; headings: string[] }) => {
+            if (this.databaseToolCache === undefined) await this.buildDatabaseTool();
+            return (await this.tablesForFile?.(file)) ?? null;
+          },
+        }),
         chatTaskIds: this.input.earlierTaskIds ?? [],
         onFileCreated: (result) => {
           this.createdFiles.push(result);
@@ -1392,7 +1402,8 @@ class TaskRun {
     const needsDatabase =
       databaseTool !== null && ownDatabaseJob(this.input.goal, databaseTool.name, databaseTool.tables);
     const needsConnector = connectors !== null && (this.continues || namesConnector(this.input.goal, connectors.names));
-    const canStartTeam = teamAvailable && !needsDatabase && !needsConnector;
+    // the team does not see photos
+    const canStartTeam = teamAvailable && !needsDatabase && !needsConnector && this.photos.images.length === 0;
     this.routingRun = canStartTeam;
     const tools: Tool[] =
       isTeamFinalManager && !emailChainActive
@@ -1851,15 +1862,19 @@ class TaskRun {
 
   /** The Manager gets the earlier turns as real messages, and the records with the current request. */
   private managerInput(): string | AgentInputItem[] {
-    const text = this.managerText();
+    const { images, earlier: old } = this.photos;
+    const write = this.managerText();
+    const text = images.length === 0 ? write : (withTurns: boolean, notes?: readonly string[]) => `${write(withTurns, notes)}\n\n${imageRule(images.length, old)}`;
+    const content = (words: string) => images.length === 0 ? words
+      : [{ type: "input_text" as const, text: words }, ...images.map(({ dataUrl }) => ({ type: "input_image" as const, image: dataUrl }))];
     const earlier = this.input.conversationContext === undefined ? null : chatMessages(this.input.conversationContext);
-    if (earlier === null) return text(true);
+    if (earlier === null) return images.length === 0 ? text(true) : [{ role: "user", content: content(text(true)) }];
     return [
       ...earlier.messages.map((message): AgentInputItem =>
         message.role === "user"
           ? { role: "user", content: message.text }
           : { role: "assistant", status: "completed", content: [{ type: "output_text", text: message.text }] }),
-      { role: "user", content: text(false, earlier.notes) },
+      { role: "user", content: content(text(false, earlier.notes)) },
     ];
   }
 

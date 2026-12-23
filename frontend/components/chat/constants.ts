@@ -18,6 +18,7 @@ export const CHAT_COPY = {
   placeholderReply: "Reply dYna",
   addTools: "Add tools",
   send: "Send",
+  photoOnly: "What is in this image?",
   continue: "Continue",
   cancel: "Cancel",
   menu: "Open sidebar",

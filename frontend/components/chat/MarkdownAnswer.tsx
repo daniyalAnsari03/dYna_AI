@@ -60,6 +60,8 @@ const fromRight = `[&_li]:pl-0! [&_li]:pr-5 [&_ol>li]:pr-7 [&_ul>li]:before:left
 const urduLines = `[&_[dir=rtl]]:text-right [&_[dir=ltr]]:text-left [&_li[dir=rtl]]:pl-0! [&_li[dir=rtl]]:pr-5 [&_ol>li[dir=rtl]]:pr-7
       [&_ul>li[dir=rtl]]:before:left-auto [&_ul>li[dir=rtl]]:before:right-[5px]
       [&_ol>li[dir=rtl]]:before:left-auto [&_ol>li[dir=rtl]]:before:right-0 [&_[dir=rtl]_code]:[unicode-bidi:isolate]`;
+import AnswerImage, { AnswerImages, imagesOf } from "./AnswerImage";
+
 const webOnly = (url: string) => (/^https?:\/\//i.test(url) ? url : "");
 
 /**
@@ -68,7 +70,9 @@ const webOnly = (url: string) => (/^https?:\/\//i.test(url) ? url : "");
  */
 function MarkdownAnswer({ content, stream = false, file = false }: { content: string; stream?: boolean; file?: boolean }) {
   const right = file && mostlyUrdu(content);
+  const images = useMemo(() => (file ? [] : imagesOf(content)), [content, file]);
   return (
+    <AnswerImages.Provider value={images}>
     <div dir={right ? "rtl" : undefined} className={`${answerStyles} ${right ? fromRight : ""} ${file ? "[&_:is(p,li,h1,h2,h3,h4,h5,h6,td,th)]:[unicode-bidi:plaintext]" : urduLines}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
@@ -81,7 +85,9 @@ function MarkdownAnswer({ content, stream = false, file = false }: { content: st
               typeof src === "string" && src !== "" ? (
                 <a href={src} target="_blank" rel="noopener noreferrer" className="ui-focus rounded-sm">{alt || src}</a>
               ) : <>{alt}</>,
-          } satisfies Components : {}),
+          } satisfies Components : {
+            img: ({ src, alt }) => (typeof src === "string" && src !== "" ? <AnswerImage src={src} alt={alt ?? ""} /> : <>{alt}</>),
+          } satisfies Components),
           a: ({ href, children }) =>
             file && !href ? <>{children}</> : (
               <a href={href} target="_blank" rel="noopener noreferrer" className="ui-focus rounded-sm">
@@ -98,6 +104,7 @@ function MarkdownAnswer({ content, stream = false, file = false }: { content: st
         {content}
       </ReactMarkdown>
     </div>
+    </AnswerImages.Provider>
   );
 }
 

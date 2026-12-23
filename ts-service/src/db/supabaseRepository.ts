@@ -1,3 +1,4 @@
+import { isUpload } from "../files/uploads.js";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_APPROVAL_LIST_LIMIT,
@@ -154,7 +155,7 @@ export class SupabaseTaskRepository implements TaskRepository {
   async listChatFiles(taskIds: readonly string[], limit: number): Promise<FileRow[]> {
     if (taskIds.length === 0) return [];
     const { data, error } = await this.client.from("files").select("*")
-      .in("task_id", [...taskIds]).order("created_at", { ascending: false }).limit(limit);
+      .in("task_id", [...taskIds]).not("storage_path", "like", "%/uploads/%").order("created_at", { ascending: false }).limit(limit);
     if (error !== null) throw dbError("listChatFiles failed", error);
     return (data ?? []) as FileRow[];
   }
@@ -178,7 +179,7 @@ export class SupabaseTaskRepository implements TaskRepository {
       calls: ((calls.data ?? []) as unknown as Array<ToolCallRow & { kept: string | null }>)
         .map(({ kept, ...call }) => ({ ...call, output: kept === null ? null : { kept } })),
       approvals: (approvals.data ?? []) as unknown as ApprovalRow[],
-      files: (files.data ?? []) as unknown as FileRow[],
+      files: ((files.data ?? []) as unknown as FileRow[]).filter((file) => !isUpload(file)),
     };
   }
 
@@ -317,15 +318,19 @@ export class SupabaseTaskRepository implements TaskRepository {
     const toolCalls = ((callData ?? []) as ToolCallRow[]).map((call) => ({ ...call, output: withoutKept(call.output) }));
 
     // Additive fields below: files and approvals never fail the endpoint.
-    let files: TaskDetailFile[] = [];
+    const files: TaskDetailFile[] = [];
+    const images: Array<{ id: string; name: string }> = [];
     try {
       const { data: fileData, error: fileError } = await this.client
         .from("files")
-        .select("id, name, mime_type, size_bytes")
+        .select("id, name, mime_type, size_bytes, storage_path")
         .eq("task_id", taskId)
         .order("created_at");
       if (fileError === null) {
-        files = (fileData ?? []) as TaskDetailFile[];
+        for (const { storage_path, ...file } of (fileData ?? []) as Array<TaskDetailFile & { storage_path: string }>) {
+          if (isUpload({ storage_path })) images.push({ id: file.id, name: file.name });
+          else files.push(file);
+        }
       }
     } catch {
       // additive field; never fail the endpoint over it
@@ -416,6 +421,7 @@ export class SupabaseTaskRepository implements TaskRepository {
       elapsed_ms: elapsedMs(task.started_at, task.finished_at),
       tool_calls: toolCalls,
       files,
+      images,
       pending_approval: pendingApproval,
       approvals,
       team,
@@ -591,6 +597,13 @@ export class SupabaseTaskRepository implements TaskRepository {
     return (data?.[0] as { design?: string } | undefined)?.design ?? null;
   }
 
+  async listImages(taskId: string): Promise<FileRow[]> {
+    const { data, error } = await this.client.from("files").select("*")
+      .eq("task_id", taskId).like("storage_path", "%/uploads/%").order("created_at");
+    if (error !== null) throw dbError("listImages failed", error);
+    return (data ?? []) as FileRow[];
+  }
+
   async listFiles(taskId: string): Promise<FileRow[]> {
     const { data, error } = await this.client
       .from("files")
@@ -601,7 +614,7 @@ export class SupabaseTaskRepository implements TaskRepository {
     if (error !== null) {
       throw dbError("listFiles failed", error);
     }
-    return (data ?? []) as FileRow[];
+    return ((data ?? []) as FileRow[]).filter((file) => !isUpload(file));
   }
 
   async deleteFile(fileId: string, taskId: string): Promise<FileRow | null> {

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/ui/icons";
 import { CHAT_COPY, TOOL_OPTIONS, type ToolName } from "./constants";
+import PhotoViewer from "./PhotoViewer";
 import ToolsMenu from "./ToolsMenu";
+import type { Photo } from "@/lib/photos";
 
 type ChatInputProps = {
   goal: string;
@@ -19,6 +21,11 @@ type ChatInputProps = {
   /** the round one-line input of the phone design */
   phone?: boolean;
   onMenuOpenChange?: (open: boolean) => void;
+  /** photos that go with the next message */
+  photos?: readonly Photo[];
+  /** not given: photos cannot be added */
+  onAddPhotos?: (files: readonly File[]) => void;
+  onRemovePhoto?: (index: number) => void;
 };
 
 export default function ChatInput({
@@ -34,8 +41,19 @@ export default function ChatInput({
   mode = "home",
   phone = false,
   onMenuOpenChange,
+  photos = [],
+  onAddPhotos,
+  onRemovePhoto,
 }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [shownPhoto, setShownPhoto] = useState<number | null>(null);
+  const take = (list: FileList | null | undefined): boolean => {
+    const files = [...(list ?? [])].filter((file) => file.type.startsWith("image/"));
+    if (files.length === 0 || !onAddPhotos || busy || locked) return false;
+    onAddPhotos(files);
+    return true;
+  };
   const chatMode = mode === "chat";
 
   useEffect(() => {
@@ -57,6 +75,9 @@ export default function ChatInput({
           onSubmit();
         }
       }}
+      onPaste={(event) => {
+        if (take(event.clipboardData.files)) event.preventDefault();
+      }}
       placeholder={chatMode ? CHAT_COPY.placeholderReply : CHAT_COPY.placeholder}
       aria-label={chatMode ? CHAT_COPY.placeholderReply : CHAT_COPY.placeholder}
       rows={1}
@@ -71,7 +92,7 @@ export default function ChatInput({
     <button
       type="submit"
       aria-label={CHAT_COPY.send}
-      disabled={!goal.trim() || busy || locked}
+      disabled={(!goal.trim() && photos.length === 0) || busy || locked}
       className={`ui-focus grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 ease-out enabled:active:scale-95 ${
         phone ? "relative bg-m-btn text-m-btn-text after:absolute after:-inset-1" : "bg-btn text-btn-text enabled:hover:bg-btn-hover"
       }`}
@@ -87,7 +108,39 @@ export default function ChatInput({
     </span>
   ));
 
-  const menuProps = { tools, onToggleTool, requireApproval, onToggleApproval };
+  const menuProps = {
+    tools,
+    onToggleTool,
+    requireApproval,
+    onToggleApproval,
+    ...(onAddPhotos ? { onAddPhotos: () => fileRef.current?.click() } : {}),
+  };
+
+  const strip = photos.length > 0 && (
+    <div className={`flex flex-wrap gap-2 ${phone ? "mb-2 px-1" : chatMode ? "mb-2.5" : "mb-3"}`}>
+      {photos.map((photo, index) => (
+        <span key={`${index}:${photo.name}`} className="relative">
+          <button
+            type="button"
+            aria-label={`View image: ${photo.name}`}
+            onClick={() => setShownPhoto(index)}
+            className="ui-focus block size-16 overflow-hidden rounded-[12px] border border-input-line bg-card-icon-bg"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- a photo still in the page */}
+            <img src={photo.url} alt="" draggable={false} className="size-full object-cover" />
+          </button>
+          <button
+            type="button"
+            aria-label={`Remove ${photo.name}`}
+            onClick={() => onRemovePhoto?.(index)}
+            className="ui-focus absolute -right-1.5 -top-1.5 grid size-[22px] place-items-center rounded-full bg-btn text-btn-text after:absolute after:-inset-1.5"
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
 
   return (
     <form
@@ -95,8 +148,30 @@ export default function ChatInput({
         event.preventDefault();
         onSubmit();
       }}
+      onDragOver={(event) => {
+        if (onAddPhotos && event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        if (take(event.dataTransfer.files)) event.preventDefault();
+      }}
       className="w-full"
     >
+      {onAddPhotos && (
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(event) => {
+            take(event.target.files);
+            // the same photo can be chosen again
+            event.target.value = "";
+          }}
+        />
+      )}
+      <PhotoViewer images={photos} index={shownPhoto} onIndex={setShownPhoto} onClose={() => setShownPhoto(null)} />
+      {(phone || chatMode) && strip}
       {phone ? (
         <div
           className="relative flex min-h-12 items-end gap-3.5 rounded-[24px] border p-[5px]"
@@ -125,6 +200,7 @@ export default function ChatInput({
         </>
       ) : (
         <div className="relative rounded-[18px] border border-input-line bg-input px-[18px] py-[13px]">
+          {strip}
           {textarea}
           <div className="flex items-center gap-2">
             <ToolsMenu {...menuProps} placement="below" iconSize={20} triggerClassName="mr-1.5" />

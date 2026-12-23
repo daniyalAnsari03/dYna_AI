@@ -97,6 +97,8 @@ export type CreateTaskRequest = {
   connector_id?: string;
   /** Connections switched off in the "+" menu; never used for this question. */
   disabled_connector_ids?: string[];
+  /** Photos sent with the message, base64. */
+  images?: { name: string; data: string }[];
 };
 
 export type CreateTaskResponse = {
@@ -266,6 +268,8 @@ export type ToolCall = {
 };
 
 export type TaskDetail = {
+  /** Photos the user sent with this message. */
+  images?: { id: string; name: string }[];
   conversation_id?: string;
   id: string;
   goal: string;

@@ -1,4 +1,5 @@
 import type { Tool } from "@openai/agents";
+import { createImageSearchTool } from "./imageSearch.js";
 import { createMdTool } from "./createMd.js";
 import { createPdfTool } from "./createPdf.js";
 import { createXlsxTool } from "./createXlsx.js";
@@ -61,6 +62,7 @@ const TOOL_FACTORIES: ReadonlyMap<string, ToolFactory> = new Map<
         apiKey: ctx.tavilyApiKey,
         search: ctx.tavilySearch,
       }),
+      createImageSearchTool({ apiKey: ctx.tavilyApiKey, search: ctx.tavilySearch }),
     ],
   ],
   [UI_TOOL_FILES, (ctx) => [createPdfTool(ctx), createXlsxTool(ctx), createMdTool(ctx)]],

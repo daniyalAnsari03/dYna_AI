@@ -23,6 +23,7 @@ import ChatSkeleton from "./ChatSkeleton";
 import { cleanAnswer } from "./cleanAnswer";
 import { CHAT_COPY, FINAL_STATUSES } from "./constants";
 import MarkdownAnswer from "./MarkdownAnswer";
+import MessagePhotos, { type MessagePhoto } from "./MessagePhotos";
 import PromptBubble from "./PromptBubble";
 import ResultBlock, { ResultContent } from "./ResultBlock";
 import RunTimeline from "./RunTimeline";
@@ -97,6 +98,7 @@ export function PastTurn({ turn }: { turn: TaskDetail }) {
   return (
     <section className={TURN}>
       <div className={BUBBLE}>
+        <MessagePhotos photos={turn.images ?? []} />
         <PromptBubble goal={turn.goal} />
       </div>
       <MissingFiles checks={turn.reviews?.at(-1)?.checks} />
@@ -163,6 +165,7 @@ export type TurnActions = {
 /** The newest question: everything that can still change. */
 function CurrentTurn({
   goal,
+  photos,
   live,
   data,
   note = null,
@@ -170,6 +173,7 @@ function CurrentTurn({
   children,
 }: {
   goal: string;
+  photos?: readonly MessagePhoto[];
   /** Asked on this page just now: its parts appear one after another. */
   live: boolean;
   data: OpenTurn;
@@ -226,6 +230,7 @@ function CurrentTurn({
       <div className={TURN}>
         {goal && (
           <div className={`${BUBBLE} ${live ? "ui-rise-in" : ""}`}>
+            <MessagePhotos photos={photos ?? task?.images ?? []} />
             <PromptBubble goal={goal} />
           </div>
         )}
@@ -337,9 +342,9 @@ type MessageListProps = {
   /** Older questions of this chat, first one first. */
   previousIds: readonly string[];
   /** The newest question that has an id. */
-  current: { key: string; goal: string; live: boolean; data: OpenTurn } | null;
+  current: { key: string; goal: string; photos?: readonly MessagePhoto[]; live: boolean; data: OpenTurn } | null;
   /** A question that was sent and has no id from the server yet. */
-  sending: { key: string; goal: string; note?: string | null } | null;
+  sending: { key: string; goal: string; photos?: readonly MessagePhoto[]; note?: string | null } | null;
   actions: TurnActions;
   /** Cards that need an answer before the next question can start. */
   children?: ReactNode;
@@ -401,6 +406,7 @@ export default function MessageList({
               >
                 <CurrentTurn
                   goal={turn.goal}
+                  photos={turn.photos}
                   live={turn.live}
                   data={turn.data}
                   note={turn.note ?? null}

@@ -14,6 +14,7 @@ const TOOL_PATTERNS: Record<ToolName, string[]> = {
     "look up",
     "dekho",
     "talash",
+    "internet",
   ],
   Files: [
     "pdf",

@@ -18,7 +18,7 @@ function openInNewTab(url: string): void {
 }
 
 /** Saves the image itself; a site that does not allow this opens in a new tab. */
-async function saveImage(image: GalleryImage): Promise<void> {
+export async function saveImage(image: GalleryImage): Promise<void> {
   try {
     const response = await fetch(image.url, { credentials: "omit", referrerPolicy: "no-referrer" });
     const blob = await response.blob();
@@ -38,7 +38,7 @@ async function saveImage(image: GalleryImage): Promise<void> {
 }
 
 /** The big image, as large as it fits; a small one is not blown up. */
-function BigImage({ image }: { image: GalleryImage }) {
+export function BigImage({ image }: { image: GalleryImage }) {
   const [state, setState] = useState<{ width: number; height: number } | "loading" | "failed">("loading");
   if (state === "failed") return <PanelNote>Could not load this image.</PanelNote>;
   const size = typeof state === "string" ? null : state;

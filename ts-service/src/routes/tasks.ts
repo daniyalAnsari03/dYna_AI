@@ -1,3 +1,4 @@
+import { MAX_IMAGES, MAX_IMAGE_BYTES, readUploads, saveUploads } from "../files/uploads.js";
 import { chatText } from "../engine/chatMemory.js";
 import { mentionsFile, requestedFiles, type RequestedFiles } from "../memory/taskKind.js";
 import type { FastifyPluginAsync } from "fastify";
@@ -71,6 +72,8 @@ const MAX_INPUT_SUMMARY = 200;
 const MAX_TEXT = 300;
 const KEEP_ALIVE_MS = 15_000;
 
+/** base64 of one photo of MAX_IMAGE_BYTES */
+const MAX_IMAGE_TEXT = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
 const createBodySchema = z.object({
   goal: z
     .string()
@@ -84,6 +87,8 @@ const createBodySchema = z.object({
   connector_id: z.string().uuid().optional(),
   /** Connections the user switched off in the "+" menu: never auto-attached. */
   disabled_connector_ids: z.array(z.string().uuid()).max(50).default([]),
+  /** Photos sent with the message (specs/chat-images.md). */
+  images: z.array(z.object({ name: z.string().max(200).optional(), data: z.string().min(1).max(MAX_IMAGE_TEXT) })).max(MAX_IMAGES).default([]),
 });
 
 const taskIdParamsSchema = z.object({ id: z.string().min(1) });
@@ -349,6 +354,8 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
 
   app.post(
     "/tasks",
+    // room for the photos; the host takes about 4.5 MB per call
+    { bodyLimit: 5 * 1024 * 1024 },
     async (
       request,
       reply,
@@ -364,6 +371,11 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
       }
 
       const deps = getDeps();
+      const images = readUploads(parsed.data.images);
+      if (images === null || (images.length > 0 && deps.fileStorage === undefined)) {
+        void reply.code(400).send({ error: "invalid_image" });
+        return undefined;
+      }
       let connectorId = parsed.data.connector_id;
       if (connectorId === undefined && deps.connectors !== undefined) {
         // A normal chat also reaches the user's connected database: the newest
@@ -441,6 +453,16 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
         require_approval: true,
         user_id: request.user.id,
       });
+
+      if (images.length > 0) {
+        try {
+          await saveUploads(deps.repo, deps.fileStorage!, request.user.id, task.id, images);
+        } catch (error) {
+          app.log.error({ err: error instanceof Error ? error.message : String(error) }, "photos were not saved");
+          await deps.repo.setTaskStatus(task.id, "failed", { error_message: "The images could not be saved. Please send them again.", finished_at: new Date().toISOString() });
+          return { id: task.id };
+        }
+      }
 
       // Background run: not awaited; errors are caught inside runTask and
       // this extra guard only covers wiring bugs (logged, never surfaced).
