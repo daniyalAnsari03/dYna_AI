@@ -18,6 +18,9 @@ export type OAuthData = {
   discovery?: OAuthDiscoveryState;
 };
 
+/** Served by the frontend (app/oauth/client.json). */
+export const CLIENT_PAGE = "/oauth/client.json";
+
 export const LOGIN_LIFE_MS = 10 * 60_000;
 
 /** The state carries the id of the connection, so the return page needs nothing else. */
@@ -46,6 +49,15 @@ export class StoredOAuthProvider implements OAuthClientProvider {
 
   get redirectUrl(): string {
     return this.data.redirect_url;
+  }
+
+  /**
+   * For login servers that take no registration: they read who dYna is from this
+   * page of the app (Client ID Metadata Document). Only an https address counts.
+   */
+  get clientMetadataUrl(): string {
+    const back = new URL(this.data.redirect_url);
+    return back.protocol === "https:" ? new URL(CLIENT_PAGE, back).href : "";
   }
 
   get clientMetadata(): OAuthClientMetadata {
