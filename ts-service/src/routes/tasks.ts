@@ -2,6 +2,7 @@ import { chatText } from "../engine/chatMemory.js";
 import { mentionsFile, requestedFiles, type RequestedFiles } from "../memory/taskKind.js";
 import type { FastifyPluginAsync } from "fastify";
 import type { Model } from "@openai/agents";
+import type { AgentNotesRepository } from "../memory/agentNotes.js";
 import { z } from "zod";
 import { CHAT_NAME_USAGE, type ChatNamer } from "../agents/chatName.js";
 import type { TeamPlanner } from "../agents/teamPlan.js";
@@ -29,6 +30,7 @@ import type { SuggestionDeps } from "../memory/suggestRunner.js";
 import type { UsageRecorder } from "../usage/recorder.js";
 import type { FileStorage } from "../storage/fileStorage.js";
 import type { ConnectorService } from "../connectors/service.js";
+import type { McpService } from "../mcp/service.js";
 import { settleStaleRun, SharedTaskEventBus, sleep, type SharedRuns } from "../engine/sharedRuns.js";
 
 /**
@@ -38,7 +40,7 @@ import { settleStaleRun, SharedTaskEventBus, sleep, type SharedRuns } from "../e
  */
 
 /** Messages looked at; chatText keeps as many as fit. */
-const MAX_EARLIER_TURNS = 40;
+const MAX_EARLIER_TURNS = 100;
 const FILE_KINDS = ["pdf", "xlsx", "md"] as const;
 
 /**
@@ -123,12 +125,16 @@ export type TasksDeps = {
   subtaskTimeoutMs?: number;
   /** Memory retrieval seam; omitted keeps memory off for the run. */
   memory?: MemoryRetrievalDeps;
+  /** The own memory of each agent; omitted turns it off. */
+  agentNotes?: AgentNotesRepository;
   /** Suggestion store seam; omitted creates no suggestions for the run. */
   suggestions?: SuggestionDeps;
   /** Best-effort usage recorder; omitted records nothing. */
   usageRecorder?: UsageRecorder;
   /** Database connectors (plan B6); omitted turns database tools off. */
   connectors?: ConnectorService;
+  /** MCP servers the user added (specs/custom-mcp.md). */
+  mcp?: McpService;
   /** Hosts without shared memory (Vercel; specs/vercel-only.md). */
   shared?: SharedRuns;
 };
@@ -384,12 +390,27 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
           return undefined;
         }
       }
+      // every own MCP server that is connected and not switched off is used
+      let mcpIds: string[] = [];
+      let mcpOff: string[] = [];
+      if (deps.mcp !== undefined) {
+        try {
+          const off = new Set(parsed.data.disabled_connector_ids);
+          const servers = (await deps.mcp.repo.list(request.user.id)).filter((row) => row.status === "connected");
+          mcpIds = servers.filter((row) => !off.has(row.id)).map((row) => row.id);
+          mcpOff = servers.filter((row) => off.has(row.id)).map((row) => row.name);
+        } catch {
+          mcpIds = [];
+        }
+      }
       let conversationId: string | undefined;
       let conversationContext: string | undefined;
       let pendingFiles: RequestedFiles | undefined;
       let earlierGoals: string[] = [];
       let fileChat = false;
       let earlierTaskIds: string[] = [];
+      let chatGoals: string[] = [];
+      let lastAnswer: string | undefined;
       if (parsed.data.parent_task_id) {
         const parent = await deps.repo.getTask(parsed.data.parent_task_id, request.user.id);
         if (!parent || parent.history_deleted_at) {
@@ -405,7 +426,9 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
         const turns = (await deps.repo.listConversation(request.user.id, conversationId)).slice(-MAX_EARLIER_TURNS);
         conversationContext = chatText(turns);
         earlierTaskIds = turns.map(({ id }) => id);
-        earlierGoals = turns.slice(-4).map(({ goal }) => goal);
+        chatGoals = turns.map(({ goal }) => goal);
+        earlierGoals = chatGoals.slice(-4);
+        lastAnswer = turns.at(-1)?.summary ?? undefined;
         fileChat = turns.slice(-6).some(({ goal }) => mentionsFile(goal));
         if (fileChat) pendingFiles = await filesStillMissing(deps.repo, request.user.id, conversationId);
       }
@@ -427,6 +450,9 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
           conversationContext,
           pendingFiles,
           earlierGoals,
+          chatGoals,
+          lastAnswer,
+          conversationId: task.conversation_id ?? conversationId,
           fileChat,
           earlierTaskIds,
           userId: request.user.id,
@@ -435,6 +461,8 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
           webSearchEnabled: parsed.data.tools.includes("Web search"),
           timezone: parsed.data.timezone,
           ...(connectorId === undefined ? {} : { connectorId }),
+          mcpIds,
+          mcpOff,
         },
         {
           repo: deps.repo,
@@ -453,10 +481,13 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
           enableTeamEngine: deps.enableTeamEngine,
           subtaskTimeoutMs: deps.subtaskTimeoutMs,
           memory: deps.memory,
+          agentNotes: deps.agentNotes,
+          lockedChats: (userId) => app.chatAccess.chats.listLocks(userId),
           suggestions: deps.suggestions,
           usageRecorder: deps.usageRecorder,
           managerFirst: true,
           ...(deps.connectors === undefined ? {} : { connectors: deps.connectors }),
+          ...(deps.mcp === undefined ? {} : { mcp: deps.mcp }),
           ...(deps.shared === undefined ? {} : { shared: deps.shared }),
         },
       ).catch((error: unknown) => {

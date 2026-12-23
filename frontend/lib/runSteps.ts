@@ -1,5 +1,5 @@
 import { failedReviewReason, REVIEW_NOTE } from "@/lib/reviewState";
-import { callGroups, loadedDatabase, stepLabel, toolSteps, type ToolStep } from "@/lib/toolSteps";
+import { callGroups, loadedDatabase, mcpLabel, stepLabel, toolSteps, type ToolStep } from "@/lib/toolSteps";
 import type { ReviewState, TeamState, ToolCall } from "@/lib/types";
 
 /**
@@ -122,7 +122,7 @@ export function runActivity({
   if (checked !== null) groups[groups.length - 1].steps.push(checked);
 
   const ask = groups[0].calls.find((call) => call.tool_name === "ask_database");
-  const label = ask === undefined ? null : stepLabel(ask);
+  const label = ask === undefined ? mcpLabel(groups[0].calls[0]) : stepLabel(ask);
   // The database is loaded once: only the first group may name it, and only
   // when the top line does not already do so.
   groups.forEach((group, index) => {

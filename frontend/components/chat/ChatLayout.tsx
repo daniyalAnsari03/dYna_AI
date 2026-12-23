@@ -14,8 +14,8 @@ import { getRequiredTools } from "@/lib/requiredTools";
 import { closeSidePanel } from "@/lib/sidePanel";
 import type { DisplayTask } from "@/lib/taskPreferences";
 import type { ApprovalDecision, ApprovalDecisionResponse } from "@/lib/types";
-import { loadedDatabase } from "@/lib/toolSteps";
-import { switchToConnector } from "@/lib/useConnectors";
+import { loadedConnector } from "@/lib/toolSteps";
+import { connectorsOn, refreshConnectors, switchToConnector } from "@/lib/useConnectors";
 import { useIsPhone } from "@/lib/useIsPhone";
 import ApprovalNeededCard from "./ApprovalNeededCard";
 import ChatHeader from "./ChatHeader";
@@ -57,6 +57,8 @@ export default function ChatLayout() {
     if (UUID.test(connectorParam) && getEngine() === "ts") switchToConnector(connectorParam);
     router.replace(runParam ? `/new?run=${encodeURIComponent(runParam)}` : "/new");
   }, [connectorParam, router, runParam]);
+  // known before the first question, so its own data needs no web search
+  useEffect(() => void refreshConnectors(), []);
   const reducedMotion = useReducedMotion();
   const phone = useIsPhone();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -151,7 +153,7 @@ export default function ChatLayout() {
       pinned: false,
     };
   }, [activeHistoryTask, runId, task]);
-  const database = loadedDatabase([
+  const connector = loadedConnector([
     ...(runId !== null && task?.id === runId ? (task.tool_calls ?? []) : []),
     ...previousIds.flatMap((id) => cachedTurn(id)?.tool_calls ?? []),
   ]);
@@ -254,7 +256,7 @@ export default function ChatLayout() {
         return;
       }
 
-      const neededTools = getRequiredTools(cleanGoal);
+      const neededTools = getRequiredTools(cleanGoal, connectorsOn());
       const missingTools = neededTools.filter((tool) => !tools.includes(tool));
 
       if (missingTools.length > 0) {
@@ -328,7 +330,7 @@ export default function ChatLayout() {
   const handleContinuePendingTools = useCallback(() => {
     if (!pendingToolsGoal) return;
 
-    const neededTools = getRequiredTools(pendingToolsGoal);
+    const neededTools = getRequiredTools(pendingToolsGoal, connectorsOn());
     if (neededTools.includes(CHAT_COPY.email.name) && !requireApproval) {
       setPendingApprovalGoal(pendingToolsGoal);
       setPendingToolsGoal(null);
@@ -472,7 +474,7 @@ export default function ChatLayout() {
           inChat={inChat}
           live={live !== null || sending !== null}
           title={activeTitle}
-          database={database}
+          connector={connector}
           task={activeTask}
           menuOpen={menuOpen}
           onNewTask={handleNewTask}

@@ -9,7 +9,9 @@ import {
 import type { ApprovalView } from "./approvalView.js";
 import {
   elapsedMs,
+  ACTION_CALLS,
   DATABASE_CALLS,
+  MAX_ACTION_CALLS,
   MAX_DATABASE_CALLS,
   truncateToolIo,
   withoutKept,
@@ -22,9 +24,11 @@ import {
   type ApprovalListOptions,
   type ApprovalRow,
   type ApprovalSummary,
+  type ChatActionRows,
   type CreateTaskInput,
   type FileInsert,
   type FileRow,
+  type OtherChatRow,
   type PendingApproval,
   type ReviewInsert,
   type ReviewRow,
@@ -153,6 +157,53 @@ export class SupabaseTaskRepository implements TaskRepository {
       .in("task_id", [...taskIds]).order("created_at", { ascending: false }).limit(limit);
     if (error !== null) throw dbError("listChatFiles failed", error);
     return (data ?? []) as FileRow[];
+  }
+
+  async listChatActions(taskIds: readonly string[]): Promise<ChatActionRows> {
+    if (taskIds.length === 0) return { calls: [], approvals: [], files: [] };
+    const newest = (table: string, columns: string) =>
+      this.client.from(table).select(columns).in("task_id", [...taskIds])
+        .order("created_at", { ascending: false }).limit(MAX_ACTION_CALLS);
+    const [calls, approvals, files] = await Promise.all([
+      newest("tool_calls", "id, task_id, step_id, tool_name, input, output, status, created_at, input_summary, result_summary")
+        .in("tool_name", [...ACTION_CALLS]),
+      newest("approvals", "*"),
+      newest("files", "*"),
+    ]);
+    for (const { error } of [calls, approvals, files]) {
+      if (error !== null) throw dbError("listChatActions failed", error);
+    }
+    return {
+      calls: (calls.data ?? []) as unknown as ToolCallRow[],
+      approvals: (approvals.data ?? []) as unknown as ApprovalRow[],
+      files: (files.data ?? []) as unknown as FileRow[],
+    };
+  }
+
+  async listOtherChats(userId: string, exceptConversationId: string | undefined, limit: number): Promise<OtherChatRow[]> {
+    // The answers are long, so they are read only for the chats that are used.
+    const query = this.client.from("tasks").select("id, goal, status, created_at, conversation_id, title")
+      .eq("user_id", userId).is("history_deleted_at", null);
+    if (exceptConversationId !== undefined) query.neq("conversation_id", exceptConversationId);
+    const { data, error } = await query.order("created_at", { ascending: false }).limit(150);
+    if (error !== null) throw dbError("listOtherChats failed", error);
+    const rows = (data ?? []) as Array<Pick<TaskRow, "id" | "goal" | "status" | "created_at"> & { conversation_id: string | null; title: string | null }>;
+    const chats = new Map<string, OtherChatRow & { id: string }>();
+    for (const row of rows) {
+      if (row.conversation_id === null) continue;
+      const chat = chats.get(row.conversation_id);
+      // the name of a chat is saved with its first question
+      if (chat !== undefined) chat.title ??= row.title;
+      else if (row.status === "completed") {
+        chats.set(row.conversation_id, { id: row.id, conversation_id: row.conversation_id, title: row.title, goal: row.goal, summary: null, created_at: row.created_at });
+      }
+    }
+    const chosen = [...chats.values()].slice(0, limit);
+    if (chosen.length === 0) return [];
+    const answers = await this.client.from("tasks").select("id, summary").eq("user_id", userId).in("id", chosen.map((chat) => chat.id));
+    if (answers.error !== null) throw dbError("listOtherChats answers failed", answers.error);
+    const summaries = new Map((answers.data ?? []).map((row) => [row.id as string, row.summary as string | null]));
+    return chosen.map(({ id, ...chat }) => ({ ...chat, summary: summaries.get(id) ?? null }));
   }
 
   async recentTurns(userId: string, conversationId: string) {

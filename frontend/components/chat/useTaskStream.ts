@@ -22,6 +22,7 @@ import type {
   AgentTextBlock,
   ApprovalRecord,
   DatabaseApprovalPayload,
+  McpApprovalPayload,
   EmailApprovalPayload,
   EmailAttachment,
   MemorySuggestedEvent,
@@ -182,15 +183,29 @@ export function normalizeDatabasePayload(value: unknown): DatabaseApprovalPayloa
   };
 }
 
+export function normalizeMcpPayload(value: unknown): McpApprovalPayload | null {
+  const entry = plainRecord(value);
+  if (entry === null || entry.kind !== "mcp" || typeof entry.tool !== "string") return null;
+  return {
+    connection_name: typeof entry.connection_name === "string" ? entry.connection_name : "Connector",
+    tool: entry.tool,
+    title: typeof entry.title === "string" ? entry.title : null,
+    arguments: plainRecord(entry.arguments) ?? {},
+  };
+}
+
 function normalizePendingApproval(row: unknown): PendingApproval | null {
   if (!row || typeof row !== "object") return null;
   const entry = row as { id?: unknown; action?: unknown; status?: unknown; payload?: unknown };
   if (typeof entry.id !== "string") return null;
+  const database = normalizeDatabasePayload(entry.payload);
+  const mcp = normalizeMcpPayload(entry.payload);
   return {
     id: entry.id,
     action: typeof entry.action === "string" ? entry.action : "",
-    payload: normalizeDatabasePayload(entry.payload) === null ? normalizePayload(entry.payload) : null,
-    database: normalizeDatabasePayload(entry.payload),
+    payload: database === null && mcp === null ? normalizePayload(entry.payload) : null,
+    database,
+    mcp,
     status: typeof entry.status === "string" ? entry.status : "pending",
   };
 }

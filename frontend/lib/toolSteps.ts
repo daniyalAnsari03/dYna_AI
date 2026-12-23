@@ -49,9 +49,12 @@ const DATABASE_CALLS = new Set([
   "sum_and_group", "add_row", "update_row", "delete_row",
 ]);
 
+/** Every call to an own MCP server of the user; the input names the server and its tool. */
+export const MCP_CALL = "mcp_call";
+
 /** Internal names of every tool; they are never shown to the user. */
 export const TOOL_NAMES: readonly string[] = [
-  ...new Set([...DATABASE_CALLS, ...Object.keys(TITLES), ...Object.keys(ACTIONS), "start_team"]),
+  ...new Set([...DATABASE_CALLS, ...Object.keys(TITLES), ...Object.keys(ACTIONS), "start_team", MCP_CALL]),
 ];
 
 type Fields = Record<string, unknown>;
@@ -80,16 +83,42 @@ export function introOf(ask: ToolCall): string | null {
   return text === "" ? null : text;
 }
 
-/** Name of the database this answer used, known from the first check on. */
-export function loadedDatabase(calls: readonly ToolCall[]): string | null {
+/** The connector this answer used, known from the first call on. */
+export function loadedConnector(calls: readonly ToolCall[]): { name: string; mcp: boolean } | null {
   for (const call of calls) {
-    if (!DATABASE_CALLS.has(call.tool_name)) continue;
+    const mcp = call.tool_name === MCP_CALL;
+    if (!mcp && !DATABASE_CALLS.has(call.tool_name)) continue;
     const input = parse(call.input);
     if (isFields(input) && typeof input.connection === "string" && input.connection !== "") {
-      return input.connection;
+      return { name: input.connection, mcp };
     }
   }
   return null;
+}
+
+export function loadedDatabase(calls: readonly ToolCall[]): string | null {
+  return loadedConnector(calls)?.name ?? null;
+}
+
+const DOING: Record<string, string> = {
+  add: "Adding", archive: "Archiving", book: "Booking", cancel: "Cancelling", change: "Changing",
+  check: "Checking", close: "Closing", count: "Counting", create: "Creating", delete: "Deleting",
+  edit: "Editing", fetch: "Fetching", find: "Finding", get: "Getting", list: "Listing", make: "Making",
+  move: "Moving", open: "Opening", read: "Reading", remove: "Removing", search: "Searching",
+  send: "Sending", set: "Setting", show: "Showing", update: "Updating", write: "Writing",
+};
+
+/** What a tool of an own server does, from its name: "update_product" is "Updating product". */
+export function mcpLabel(call: ToolCall): string | null {
+  const input = parse(call.input);
+  if (call.tool_name !== MCP_CALL || !isFields(input) || typeof input.tool !== "string") return null;
+  const [verb, ...rest] = input.tool
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const doing = verb !== undefined && Object.hasOwn(DOING, verb) ? DOING[verb] : null;
+  return doing === null || rest.length === 0 ? null : [doing, ...rest].join(" ").slice(0, 80);
 }
 
 /** The table a database call read, for example "categories". */
@@ -138,7 +167,7 @@ export function fieldLabel(key: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function fieldValue(value: unknown): string {
+export function fieldValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "None";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value) && value.every((entry) => !isFields(entry) && !Array.isArray(entry))) {
@@ -200,6 +229,18 @@ export function toolSteps(calls: readonly ToolCall[]): ToolStep[] {
         raw: null,
       };
     }
+    if (call.tool_name === MCP_CALL && isFields(input)) {
+      const sent = isFields(input.arguments) ? input.arguments : {};
+      const result = output ?? call.result_summary ?? null;
+      return {
+        ...base,
+        source: typeof input.connection === "string" ? input.connection : null,
+        title: typeof input.tool === "string" ? input.tool : "Connector",
+        request: toGroups(sent, "Input"),
+        response: toGroups(result, "Result"),
+        raw: JSON.stringify({ request: sent, response: result }, null, 2),
+      };
+    }
     const request = isFields(input) ? { ...input } : input;
     let source: string | null = null;
     if (isFields(request) && typeof request.connection === "string") {
@@ -231,6 +272,7 @@ export function toolSteps(calls: readonly ToolCall[]): ToolStep[] {
   if (first >= 0) {
     steps.splice(first, 0, {
       id: `loaded-${steps[first].id}`,
+      ...(steps[first].tool === MCP_CALL ? { tool: MCP_CALL } : {}),
       status: "ok",
       note: "Loaded",
       source: null,

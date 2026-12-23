@@ -69,6 +69,21 @@ export function getDisabledConnectors(): readonly string[] {
   return snapshot;
 }
 
+function save(next: readonly string[]): void {
+  try {
+    window.localStorage.setItem(CONNECTOR_PREFS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // storage unavailable: the switch still works until the page closes
+  }
+  apply(next);
+}
+
+/** Switches one connection on or off and leaves all others as they are. */
+export function setConnectorSwitch(id: string, on: boolean): void {
+  const others = snapshot.filter((item) => item !== id);
+  save(on ? others : [id, ...others].slice(0, MAX_IDS));
+}
+
 /**
  * Switches one connection on and the other known ones off; null switches all
  * of them off. Ids that are not in `known` keep their state.
@@ -78,10 +93,5 @@ export function setOnlyConnector(id: string | null, known: readonly string[]): v
     ...known.filter((item) => item !== id),
     ...snapshot.filter((item) => item !== id && !known.includes(item)),
   ].slice(0, MAX_IDS);
-  try {
-    window.localStorage.setItem(CONNECTOR_PREFS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // storage unavailable: the switch still works until the page closes
-  }
-  apply(next);
+  save(next);
 }

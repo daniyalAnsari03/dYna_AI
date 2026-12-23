@@ -30,6 +30,20 @@ export function describeModelConfig(config: AppConfig): string {
   );
 }
 
+let guarded = false;
+/**
+ * The agents SDK ends the whole process on a rejection nobody waits for,
+ * unless the app listens itself. One stray error of one chat must not stop
+ * the chats of everybody else, so it is only written to the log.
+ */
+function keepRunning(): void {
+  if (guarded) return;
+  guarded = true;
+  process.on("unhandledRejection", (reason) => {
+    console.error(`Unhandled rejection: ${reason instanceof Error ? `${reason.name}: ${reason.message.slice(0, 300)}` : typeof reason}`);
+  });
+}
+
 /**
  * Initializes the @openai/agents SDK global state on every call:
  * tracing is disabled FIRST so no trace data ever leaves the process, then —
@@ -40,6 +54,7 @@ export function describeModelConfig(config: AppConfig): string {
  * Returns a one-line, secret-free summary for the startup log.
  */
 export function initEngine(config: AppConfig): string {
+  keepRunning();
   setTracingDisabled(true);
 
   if (config.openaiApiKey !== undefined) {

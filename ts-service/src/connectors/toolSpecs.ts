@@ -55,11 +55,11 @@ export const DB_TOOL_DESCRIPTIONS: Readonly<Record<DbToolName, string>> = {
   count_rows:
     "Counts rows in one table, optionally with filters. Use it for 'how many' questions. Do not use it to list rows. Returns one number and the filters used.",
   sum_and_group:
-    "Calculates count, sum, average, min or max of one column, optionally grouped by a column or by day, week or month of a date column. Use it for totals, averages and 'per month' questions. Do not add numbers yourself from show_rows. Returns a small table of groups and values (max 100 groups).",
+    "Calculates count, sum, average, min or max of one column, optionally grouped by a column or by day, week or month of a date column. Use it for totals, averages, best sellers and 'per month' questions, and twice with two date ranges to compare periods. Do not add numbers yourself from show_rows. Returns a small table of groups and values (max 100 groups).",
   add_row:
-    "Inserts one new row into a table after the user approves. Use it only when the user clearly asked to add this row. Do not use it to change an existing row. Returns the new row's primary key, or 'rejected' / 'Error: …'.",
+    "Inserts one new row into a table after the user approves. Use it only when the user clearly asked to add this row, after describe_table, with values the user gave or that you read; leave out columns nobody gave a value for. Do not use it to change an existing row. Returns the new row's primary key, or 'rejected' / 'Error: …'.",
   update_row:
-    "Changes values of one existing row, found by its primary key, after the user approves. Always find the row with show_rows first and tell the user old -> new. Do not use it for many rows at once. Returns old and new values, or 'rejected' / 'Error: …'.",
+    "Changes values of one existing row, found by its primary key, after the user approves. Always find the row with show_rows first, and send all columns that change in one call, without the ones that stay the same. Every new number needs a source: the user's words, a row, a search result or a calculation. Do not use it for many rows at once, and never fill a missing value with a guess. Returns old and new values, or 'rejected' / 'Error: …'.",
   delete_row:
     "Deletes one row, found by its primary key, after the user approves. Use it only when the user clearly asked to delete that exact row. Never use it on your own. Returns the deleted row's values, or 'rejected' / 'Error: …'.",
 };

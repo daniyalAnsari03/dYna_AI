@@ -131,12 +131,21 @@ export type DatabaseApprovalPayload = {
   new_values: Record<string, unknown> | null;
 };
 
+/** A tool of an own MCP server waiting for approval (payload kind "mcp"). */
+export type McpApprovalPayload = {
+  connection_name: string;
+  tool: string;
+  title: string | null;
+  arguments: Record<string, unknown>;
+};
+
 export type PendingApproval = {
   id: string;
   action: string;
   payload: EmailApprovalPayload | null;
   /** Set for database approvals; payload is then null. */
   database?: DatabaseApprovalPayload | null;
+  mcp?: McpApprovalPayload | null;
   status: string;
 };
 
@@ -164,6 +173,7 @@ export type ApprovalCenterItem = {
   status: ApprovalStatus;
   payload: ApprovalPayloadPreview;
   database?: DatabaseApprovalPayload | null;
+  mcp?: McpApprovalPayload | null;
   created_at: string;
   decided_at: string | null;
   decision_comment: string | null;

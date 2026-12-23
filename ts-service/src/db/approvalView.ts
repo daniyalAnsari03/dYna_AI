@@ -47,6 +47,8 @@ export type ApprovalView = {
   payload: ApprovalPayloadPreview;
   /** Part B: set only for database tool approvals (payload kind "database"). */
   database: DatabaseApprovalPreview | null;
+  /** Set only for a tool of an own MCP server (payload kind "mcp"). */
+  mcp: McpApprovalPreview | null;
   created_at: string;
   decided_at: string | null;
   decision_comment: string | null;
@@ -90,6 +92,24 @@ export function databaseApprovalPreview(
     summary: text(record.summary) ?? "",
     old_values: plainObject(record.old_values),
     new_values: plainObject(record.new_values),
+  };
+}
+
+export type McpApprovalPreview = {
+  connection_name: string;
+  tool: string;
+  title: string | null;
+  arguments: Record<string, JsonValue>;
+};
+
+export function mcpApprovalPreview(payload: JsonValue | null): McpApprovalPreview | null {
+  const record = plainObject(payload ?? undefined);
+  if (record === null || record.kind !== "mcp" || typeof record.tool !== "string") return null;
+  return {
+    connection_name: typeof record.connection_name === "string" ? record.connection_name : "Connector",
+    tool: record.tool,
+    title: typeof record.title === "string" ? record.title : null,
+    arguments: plainObject(record.arguments) ?? {},
   };
 }
 
@@ -163,6 +183,7 @@ export function toApprovalView(
     status: effectiveApprovalStatus(row, task.status, nowMs),
     payload: approvalPayloadPreview(row.payload),
     database: databaseApprovalPreview(row.payload),
+    mcp: mcpApprovalPreview(row.payload),
     created_at: row.created_at,
     decided_at: row.decided_at,
     decision_comment: row.decision_comment,

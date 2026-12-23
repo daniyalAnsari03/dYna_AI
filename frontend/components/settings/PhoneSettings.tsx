@@ -14,7 +14,7 @@ import {
   listApprovals,
   listMemories,
 } from "@/lib/api";
-import { listConnectors } from "@/lib/connectorsApi";
+import { listAllConnectors } from "@/lib/mcpApi";
 import { getEngine } from "@/lib/engine";
 import { useMarketplaceEnabled } from "@/lib/marketplaceStatus";
 import { visibleNavItems } from "@/lib/navItems";
@@ -55,7 +55,7 @@ function useValues(userId: string | undefined): Values {
       .then((rows) => put({ approvals: rows.length > 0 ? `${rows.length} pending` : "" }))
       .catch(quiet);
     if (getEngine() === "ts") {
-      void listConnectors(signal)
+      void listAllConnectors(signal)
         .then((rows) => put({ connectors: String(rows.length) }))
         .catch(quiet);
     }

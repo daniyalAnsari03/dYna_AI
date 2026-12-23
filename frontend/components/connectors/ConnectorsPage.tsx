@@ -13,26 +13,30 @@ import { friendlyErrorMessage } from "@/lib/api";
 import {
   PROVIDER_OPTIONS,
   disconnectConnector,
-  listConnectors,
   refreshConnector,
   removeConnector,
-  type Connection,
   type ProviderKey,
 } from "@/lib/connectorsApi";
+import { connectorPath, isMcp, listAllConnectors, refreshMcpConnector, type AnyConnection } from "@/lib/mcpApi";
 import { rememberConnectors } from "@/lib/useConnectors";
+import AddConnectorMenu from "./AddConnectorMenu";
+import ConnectorLogo from "./ConnectorLogo";
 import ConnectModal from "./ConnectModal";
+import { askMcpDisconnect, askMcpRemove } from "./mcpActions";
+import McpModal, { type McpModalMode } from "./McpModal";
 import PhoneConnectors from "./PhoneConnectors";
 import { connectionSubtitle, DOTS, ErrorNote, StatusText } from "./shared";
 
-type Filter = "all" | "databases";
+type Filter = "all" | "databases" | "mcp";
 const FILTERS: readonly { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "databases", label: "Databases" },
+  { value: "mcp", label: "MCP" },
 ];
 
 type LoadState =
   | { kind: "loading" }
-  | { kind: "ready"; rows: Connection[] }
+  | { kind: "ready"; rows: AnyConnection[] }
   | { kind: "error"; message: string };
 
 const ROW = "flex min-w-0 flex-1 items-center gap-3 border-side-line pb-[13px] pt-3.5";
@@ -66,12 +70,13 @@ export default function ConnectorsPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [connectFor, setConnectFor] = useState<ProviderKey | null>(null);
+  const [mcpMode, setMcpMode] = useState<McpModalMode | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    void listConnectors(controller.signal)
+    void listAllConnectors(controller.signal)
       .then((rows) => {
         if (controller.signal.aborted) return;
         setState({ kind: "ready", rows });
@@ -96,10 +101,13 @@ export default function ConnectorsPage() {
     if (state.kind !== "ready") return [];
     return state.rows.filter(
       (row) =>
-        needle.length === 0 ||
-        `${row.name} ${row.provider_label} ${row.host}`.toLowerCase().includes(needle),
+        (filter === "all" || isMcp(row) === (filter === "mcp")) &&
+        (needle.length === 0 ||
+          `${row.name} ${isMcp(row) ? "Custom MCP" : row.provider_label} ${row.host}`
+            .toLowerCase()
+            .includes(needle)),
     );
-  }, [state, needle]);
+  }, [state, needle, filter]);
   const popular = useMemo(
     () =>
       PROVIDER_OPTIONS.filter(
@@ -108,10 +116,10 @@ export default function ConnectorsPage() {
     [needle],
   );
 
-  const runRefresh = async (row: Connection) => {
+  const runRefresh = async (row: AnyConnection) => {
     setNotice(null);
     try {
-      const result = await refreshConnector(row.id);
+      const result = await (isMcp(row) ? refreshMcpConnector(row.id) : refreshConnector(row.id));
       setNotice(
         result.ok
           ? { tone: "ok", text: `Tools list refreshed for ${row.name}.` }
@@ -123,8 +131,8 @@ export default function ConnectorsPage() {
     }
   };
 
-  const askDisconnect = (row: Connection) =>
-    setConfirm({
+  const askDisconnect = (row: AnyConnection) =>
+    setConfirm(isMcp(row) ? askMcpDisconnect(row, reload) : {
       title: `Disconnect ${row.name}?`,
       body: "dYna deletes the saved connection string. Your tables, notes, permissions and history stay here. You can reconnect later.",
       confirmLabel: "Disconnect",
@@ -134,8 +142,8 @@ export default function ConnectorsPage() {
       },
     });
 
-  const askRemove = (row: Connection) =>
-    setConfirm({
+  const askRemove = (row: AnyConnection) =>
+    setConfirm(isMcp(row) ? askMcpRemove(row, reload) : {
       title: `Remove ${row.name}?`,
       body: "This deletes the connection, its saved tables, notes and permissions from dYna. Nothing in your database is changed. The history of past actions is kept.",
       confirmLabel: "Remove",
@@ -145,7 +153,10 @@ export default function ConnectorsPage() {
       },
     });
 
-  const actionsFor = (row: Connection): PopMenuItem[] => [
+  const actionsFor = (row: AnyConnection): PopMenuItem[] => [
+    ...(isMcp(row) && row.status !== "connected"
+      ? [{ label: "Reconnect", onSelect: () => setMcpMode({ kind: "reconnect", connection: row }) }]
+      : []),
     {
       label: "Refresh tools list",
       onSelect: () => void runRefresh(row),
@@ -169,6 +180,14 @@ export default function ConnectorsPage() {
           router.prefetch(`/connectors/${connection.id}`);
         }}
       />
+      <McpModal
+        mode={mcpMode}
+        onClose={() => setMcpMode(null)}
+        onConnected={(connection) => {
+          reload();
+          router.prefetch(connectorPath(connection));
+        }}
+      />
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
     </>
   );
@@ -189,6 +208,7 @@ export default function ConnectorsPage() {
           notice={notice}
           actionsFor={actionsFor}
           onConnect={setConnectFor}
+          onMcp={() => setMcpMode({ kind: "create" })}
         />
       }
     >
@@ -237,19 +257,14 @@ export default function ConnectorsPage() {
         >
           <Icon name="filter" size={18} />
         </PopMenu>
-        <PopMenu
+        <AddConnectorMenu
           triggerClassName="ui-btn ml-1.5"
-          width={220}
-          heading="Add a database"
-          items={PROVIDER_OPTIONS.map((option) => ({
-            label: option.label,
-            icon: <BrandLogo provider={option.key} size={18} />,
-            onSelect: () => setConnectFor(option.key),
-          }))}
+          onDatabase={setConnectFor}
+          onMcp={() => setMcpMode({ kind: "create" })}
         >
           Add
           <Icon name="chevronDown" size={14} />
-        </PopMenu>
+        </AddConnectorMenu>
       </div>
 
       {notice !== null && (
@@ -290,9 +305,11 @@ export default function ConnectorsPage() {
         )}
         {state.kind === "ready" && connections.length === 0 && (
           <p className="py-3.5 text-[13px] text-text-secondary">
-            {state.rows.length === 0
-              ? "No connectors yet. Pick a database below to connect it."
-              : "No connectors match your search."}
+            {needle.length > 0
+              ? "No connectors match your search."
+              : filter === "mcp"
+                ? "No custom MCP yet. Press Add to connect your own server."
+                : "No connectors yet. Pick a database below to connect it."}
           </p>
         )}
         {state.kind === "ready" && connections.length > 0 && (
@@ -300,11 +317,11 @@ export default function ConnectorsPage() {
             {connections.map((row, index) => (
               <li key={row.id} className="flex gap-3.5">
                 <Logo>
-                  <BrandLogo provider={row.provider} size={28} />
+                  <ConnectorLogo row={row} size={28} />
                 </Logo>
                 <div className={`${ROW} ${index < connections.length - 1 ? "border-b" : ""}`}>
                   <Link
-                    href={`/connectors/${encodeURIComponent(row.id)}`}
+                    href={connectorPath(row)}
                     className="ui-focus min-w-0 flex-1 rounded-md"
                   >
                     <span className="flex items-center gap-2 text-[14px] font-medium">
@@ -335,6 +352,7 @@ export default function ConnectorsPage() {
         )}
       </section>
 
+      {filter !== "mcp" && (
       <section aria-labelledby="popular-databases">
         <SectionHead id="popular-databases" title="Popular databases" onShowAll={showAll} />
         <div className="grid grid-cols-2 gap-x-10 max-lg:grid-cols-1">
@@ -369,6 +387,7 @@ export default function ConnectorsPage() {
           ))}
         </div>
       </section>
+      )}
     </PageShell>
   );
 }

@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import BrandLogo from "@/components/ui/BrandLogo";
+import ConnectorLogo from "@/components/connectors/ConnectorLogo";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import Icon, { type IconName } from "@/components/ui/icons";
 import { useMenuMotion } from "@/components/ui/PopMenu";
@@ -146,7 +146,7 @@ export default function ToolsMenu({
                 <div className="mx-[18px] my-[7px] border-t border-[var(--m-pop-divider)]" />
                 <div className="chat-scrollbar max-h-[235px] overflow-y-auto">
                   {connectors.rows.map((row) => {
-                    const on = row.id === connectors.activeId;
+                    const on = connectors.isOn(row);
                     return (
                       <button
                         key={row.id}
@@ -154,10 +154,10 @@ export default function ToolsMenu({
                         role="menuitemcheckbox"
                         aria-checked={on}
                         disabled={row.status !== "connected"}
-                        onClick={() => connectors.toggle(row.id)}
+                        onClick={() => connectors.toggle(row)}
                         className="m-pop-row"
                       >
-                        <BrandLogo provider={row.provider} size={20} />
+                        <ConnectorLogo row={row} size={20} />
                         <span className="min-w-0 flex-1 truncate">{row.name}</span>
                         <Switch on={on} />
                       </button>
@@ -285,7 +285,7 @@ export default function ToolsMenu({
                 >
                   <div className="chat-scrollbar max-h-[228px] overflow-y-auto">
                     {connectors.rows.map((row) => {
-                      const on = row.id === connectors.activeId;
+                      const on = connectors.isOn(row);
                       const usable = row.status === "connected";
                       return (
                         <button
@@ -295,10 +295,10 @@ export default function ToolsMenu({
                           aria-checked={on}
                           disabled={!usable}
                           title={usable ? row.name : `${row.name}: not connected`}
-                          onClick={() => connectors.toggle(row.id)}
+                          onClick={() => connectors.toggle(row)}
                           className="ui-it"
                         >
-                          <BrandLogo provider={row.provider} size={18} />
+                          <ConnectorLogo row={row} size={18} />
                           <span className="min-w-0 flex-1 truncate">{row.name}</span>
                           <Switch on={on} />
                         </button>

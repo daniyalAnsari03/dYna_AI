@@ -19,6 +19,18 @@ const SHARED_STYLE_FILE = new URL(
   import.meta.url,
 );
 
+/** How every agent thinks and where its facts come from, before the language rule. */
+const SHARED_PRINCIPLES_FILE = new URL(
+  "../../skills/_shared/principles.md",
+  import.meta.url,
+);
+
+/** What dYna AI is and can do; only for the agent that talks to the user. */
+const SHARED_PRODUCT_FILE = new URL(
+  "../../skills/_shared/product.md",
+  import.meta.url,
+);
+
 export type SharedRuleReader = (path: string) => Promise<string>;
 
 export const REVIEWER_DRAFT_ONLY_RULE =
@@ -92,6 +104,10 @@ export function writerOutputRule(goal: string, pending?: RequestedFiles): string
 let cachedRule: string | undefined;
 let cachedSafetyRule: string | undefined;
 let cachedStyleRule: string | undefined;
+let cachedPrinciples: string | undefined;
+let cachedProduct: string | undefined;
+
+type RuleLabel = "language" | "safety" | "style" | "principles" | "product";
 
 export function sharedLanguageRulePath(): string {
   return fileURLToPath(SHARED_LANGUAGE_FILE);
@@ -108,7 +124,7 @@ export function sharedSafetyRulePath(): string {
 function sharedRuleError(
   error: unknown,
   path: string,
-  label: "language" | "safety" | "style",
+  label: RuleLabel,
 ): Error {
   const detail = error instanceof Error ? error.message : String(error);
   return new Error(
@@ -119,7 +135,7 @@ function sharedRuleError(
 
 async function readRuleFile(
   path: string,
-  label: "language" | "safety" | "style",
+  label: RuleLabel,
   reader: SharedRuleReader,
 ): Promise<string> {
   try {
@@ -178,6 +194,22 @@ export async function loadSharedStyleRule(
   return cachedStyleRule;
 }
 
+/** Reads and caches `skills/_shared/principles.md`; throws a clear error when missing. */
+export async function loadSharedPrinciples(
+  reader: SharedRuleReader = (path) => readFile(path, "utf8"),
+): Promise<string> {
+  cachedPrinciples ??= await readRuleFile(fileURLToPath(SHARED_PRINCIPLES_FILE), "principles", reader);
+  return cachedPrinciples;
+}
+
+/** Reads and caches `skills/_shared/product.md`; throws a clear error when missing. */
+export async function loadProductFacts(
+  reader: SharedRuleReader = (path) => readFile(path, "utf8"),
+): Promise<string> {
+  cachedProduct ??= await readRuleFile(fileURLToPath(SHARED_PRODUCT_FILE), "product", reader);
+  return cachedProduct;
+}
+
 /** Loads the shared rule files (language, then safety); never throws. */
 export async function ensureSharedLanguageRule(
   reader: SharedRuleReader = (path) => readFile(path, "utf8"),
@@ -197,6 +229,23 @@ export async function ensureSharedLanguageRule(
   } catch {
     // A late style-file failure must not fail the task.
   }
+  try {
+    await loadSharedPrinciples(reader);
+  } catch {
+    // The same for the principles.
+  }
+  try {
+    await loadProductFacts(reader);
+  } catch {
+    // The same for the facts about dYna.
+  }
+}
+
+/** Appends what dYna AI is and can do, once; only for the Manager. */
+export function withProductFacts(instructions: string): string {
+  return cachedProduct === undefined || instructions.includes(cachedProduct)
+    ? instructions
+    : `${instructions}\n\n${cachedProduct}`;
 }
 
 /**
@@ -213,11 +262,14 @@ ${cachedStyleRule}`;
 }
 
 /**
- * Appends the shared language rule and then the shared safety rule (plan A2),
- * each exactly once. Same mechanism for every agent, Manager included.
+ * Appends the principles, the shared language rule and then the shared safety
+ * rule (plan A2), each exactly once. Same mechanism for every agent, Manager included.
  */
 export function withSharedLanguageRule(instructions: string): string {
   let result = instructions;
+  if (cachedPrinciples !== undefined && !result.includes(cachedPrinciples)) {
+    result = `${result}\n\n${cachedPrinciples}`;
+  }
   if (cachedRule !== undefined && !result.includes(cachedRule)) {
     result = `${result}\n\n${cachedRule}`;
   }

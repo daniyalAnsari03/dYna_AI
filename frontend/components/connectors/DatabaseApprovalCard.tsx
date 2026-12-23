@@ -97,7 +97,7 @@ function rowLabel(table: string | null): string {
 
 const STRIP =
   "flex bg-card-strip px-[18px] py-[9px] text-[12px] text-text-secondary border-b border-card-line max-lg:px-[15px]";
-const LINE =
+export const LINE =
   "flex min-h-[50px] items-center px-[18px] py-2 text-[14px] tabular-nums max-lg:px-[15px] [&+&]:border-t [&+&]:border-row-line";
 
 function ChangeTable({ payload, name }: { payload: DatabaseApprovalPayload; name: string }) {
@@ -173,6 +173,7 @@ export function ApprovalFooter({
   onAllow,
   allowLabel,
   onAlwaysAllow,
+  phoneNote = true,
 }: {
   note: string;
   busy: "approve" | "reject" | "always" | null;
@@ -181,13 +182,19 @@ export function ApprovalFooter({
   onAllow: () => void;
   allowLabel: string;
   onAlwaysAllow?: () => void;
+  /** false: the promise is left out on phones */
+  phoneNote?: boolean;
 }) {
   const wide = "max-lg:flex-1 max-lg:rounded-[24px] max-lg:px-3 max-lg:text-[15px]";
   const ghost = `ui-ghost ${wide} max-lg:py-3`;
   return (
     <div className="border-t border-card-line bg-card-strip px-[18px] py-3 max-lg:px-[15px] max-lg:pb-[15px]">
       <div className="flex flex-wrap items-center gap-2 max-lg:gap-x-[9px] max-lg:gap-y-0">
-        <span className="flex min-w-0 flex-1 items-center gap-2 text-[12px] text-text-secondary max-lg:mb-3 max-lg:basis-full">
+        <span
+          className={`flex min-w-0 flex-1 items-center gap-2 text-[12px] text-text-secondary ${
+            phoneNote ? "max-lg:mb-3 max-lg:basis-full" : "max-lg:hidden"
+          }`}
+        >
           <Icon name="lock" size={14} />
           {note}
         </span>

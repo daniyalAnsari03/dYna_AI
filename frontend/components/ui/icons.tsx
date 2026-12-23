@@ -187,6 +187,14 @@ const PATHS = {
       <path d="m6 6 12 12" />
     </>
   ),
+  node: (
+    <>
+      <circle cx="12" cy="5" r="2.5" />
+      <circle cx="5" cy="18" r="2.5" />
+      <circle cx="19" cy="18" r="2.5" />
+      <path d="M12 7.5V12M12 12l-5.5 4M12 12l5.5 4" />
+    </>
+  ),
   lockSmall: (
     <>
       <rect x="5" y="11" width="14" height="9" rx="2" />

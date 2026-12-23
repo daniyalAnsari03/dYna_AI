@@ -20,8 +20,8 @@ type PhoneChatProps = {
   /** asked on this page just now: the chat grows here instead of sliding in */
   live: boolean;
   title: string;
-  /** name of the database this chat used */
-  database: string | null;
+  /** the connector this chat used */
+  connector: { name: string; mcp: boolean } | null;
   task: DisplayTask | null;
   menuOpen: boolean;
   onNewTask: () => void;
@@ -40,7 +40,7 @@ export default function PhoneChat({
   inChat,
   live,
   title,
-  database,
+  connector,
   task,
   menuOpen,
   onNewTask,
@@ -111,7 +111,7 @@ export default function PhoneChat({
             >
               <header className="absolute inset-x-2 top-[var(--m-top)] z-[4] flex h-11 items-center">
                 <RoundButton icon="back" label="Back" onClick={onNewTask} />
-                <div className={`ml-3 min-w-0 flex-1 pr-[21px] ${database === null ? "" : "self-start pt-1"}`}>
+                <div className={`ml-3 min-w-0 flex-1 pr-[21px] ${connector === null ? "" : "self-start pt-1"}`}>
                   {title === "" ? (
                     <DelayedSkeleton>
                       <Skeleton className="h-4 w-[60%]" />
@@ -119,10 +119,10 @@ export default function PhoneChat({
                   ) : (
                     <h1 className="truncate font-semibold">{title}</h1>
                   )}
-                  {database !== null && (
+                  {connector !== null && (
                     <p className="ui-fade-in mt-1 flex items-center gap-1.5 text-[13px] text-text-secondary">
-                      <Icon name="database" size={13} />
-                      <span className="min-w-0 truncate">{database}</span>
+                      <Icon name={connector.mcp ? "node" : "database"} size={13} />
+                      <span className="min-w-0 truncate">{connector.name}</span>
                     </p>
                   )}
                 </div>

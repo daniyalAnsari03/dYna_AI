@@ -45,6 +45,8 @@ export type PopMenuItem = {
   separated?: boolean;
   /** red, for deleting */
   danger?: boolean;
+  /** the menu stays open; its items change to the next step */
+  keepOpen?: boolean;
   /** the menu stays a moment and shows this instead of the label */
   done?: string;
 };
@@ -63,6 +65,8 @@ type PopMenuProps = {
   align?: "start" | "end";
   gap?: number;
   disabled?: boolean;
+  /** right before the menu opens, for example to go back to its first step */
+  onOpen?: () => void;
 };
 
 /** A button (usually three dots) that opens a small menu of actions. */
@@ -76,6 +80,7 @@ export default function PopMenu({
   align = "end",
   gap = 6,
   disabled = false,
+  onOpen,
 }: PopMenuProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number; up: boolean } | null>(null);
@@ -96,6 +101,10 @@ export default function PopMenu({
   }, [finished]);
 
   const choose = async (item: PopMenuItem) => {
+    if (item.keepOpen) {
+      void item.onSelect();
+      return;
+    }
     if (item.done === undefined) {
       setOpen(false);
       void item.onSelect();
@@ -183,6 +192,7 @@ export default function PopMenu({
           event.preventDefault();
           event.stopPropagation();
           place();
+          if (!open) onOpen?.();
           setOpen((current) => !current);
         }}
         className={triggerClassName}

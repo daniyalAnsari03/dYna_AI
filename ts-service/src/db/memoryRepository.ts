@@ -9,7 +9,9 @@ import {
 import type { ApprovalView } from "./approvalView.js";
 import {
   elapsedMs,
+  ACTION_CALLS,
   DATABASE_CALLS,
+  MAX_ACTION_CALLS,
   MAX_DATABASE_CALLS,
   truncateToolIo,
   withoutKept,
@@ -22,10 +24,12 @@ import {
   type ApprovalListOptions,
   type ApprovalRow,
   type ApprovalSummary,
+  type ChatActionRows,
   type CreateTaskInput,
   type FileInsert,
   type FileRow,
   type JsonValue,
+  type OtherChatRow,
   type PendingApproval,
   type ReviewInsert,
   type ReviewRow,
@@ -190,6 +194,31 @@ export class MemoryTaskRepository implements TaskRepository {
 
   async listChatFiles(taskIds: readonly string[], limit: number): Promise<FileRow[]> {
     return [...this.files.values()].filter((file) => taskIds.includes(file.task_id)).reverse().slice(0, limit);
+  }
+
+  async listChatActions(taskIds: readonly string[]): Promise<ChatActionRows> {
+    const own = <T extends { task_id: string; created_at: string }>(rows: Iterable<T>) =>
+      [...rows].filter((row) => taskIds.includes(row.task_id)).reverse().slice(0, MAX_ACTION_CALLS).map((row) => ({ ...row }));
+    return {
+      calls: own([...this.toolCalls.values()].filter((call) => (ACTION_CALLS as readonly string[]).includes(call.tool_name))),
+      approvals: own(this.approvals.values()),
+      files: own(this.files.values()),
+    };
+  }
+
+  async listOtherChats(userId: string, exceptConversationId: string | undefined, limit: number): Promise<OtherChatRow[]> {
+    const tasks = [...this.tasks.values()]
+      .filter((task) => task.user_id === userId && !task.history_deleted_at && task.conversation_id !== undefined && task.conversation_id !== exceptConversationId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const chats = new Map<string, OtherChatRow>();
+    for (const task of tasks) {
+      const chat = chats.get(task.conversation_id!);
+      if (chat !== undefined) chat.title ??= task.title ?? null;
+      else if (task.status === "completed") {
+        chats.set(task.conversation_id!, { conversation_id: task.conversation_id!, title: task.title ?? null, goal: task.goal, summary: task.summary, created_at: task.created_at });
+      }
+    }
+    return [...chats.values()].slice(0, limit);
   }
 
   async recentTurns(userId: string, conversationId: string) {

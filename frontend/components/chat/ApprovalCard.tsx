@@ -5,6 +5,7 @@ import DatabaseApprovalCard, {
   ApprovalFooter,
   NeedsApproval,
 } from "@/components/connectors/DatabaseApprovalCard";
+import McpApprovalCard from "@/components/connectors/McpApprovalCard";
 import Icon from "@/components/ui/icons";
 import { ApiError, friendlyErrorMessage } from "@/lib/api";
 import { setConnectorPermissions } from "@/lib/connectorsApi";
@@ -15,6 +16,7 @@ import type {
   PendingApproval,
   ToolCall,
 } from "@/lib/types";
+import { MCP_CALL } from "@/lib/toolSteps";
 import CardHead, { CARD_BOX } from "./CardHead";
 import { CHAT_COPY } from "./constants";
 import { isDatabaseAction } from "./useTaskStream";
@@ -97,6 +99,18 @@ export default function ApprovalCard({
     );
   }
 
+  if (approval.mcp) {
+    return (
+      <McpApprovalCard
+        payload={approval.mcp}
+        busy={busy}
+        notice={notice}
+        onApprove={() => void decide("approve")}
+        onReject={() => void decide("reject")}
+      />
+    );
+  }
+
   const payload = approval.payload;
   const attachments = [
     ...(payload?.attachments ?? []).map((attachment) => attachment.name),
@@ -167,6 +181,8 @@ export function ApprovalDecisionLine({ record }: { record: ApprovalRecord }) {
       ? "Changes requested"
       : isDatabaseAction(record.action)
         ? "Database action rejected"
+        : record.action === MCP_CALL
+          ? "Connector action rejected"
         : CHAT_COPY.emailRejected;
   return (
     <div className="flex min-h-[26px] items-center gap-2 text-[13px] text-text-secondary max-lg:text-[15px]">

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ValueChanges } from "@/components/connectors/DatabaseApprovalCard";
+import { mcpArgumentRows } from "@/components/connectors/McpApprovalCard";
 import PanelFrame, { EmptyRow, PanelError, Pills } from "@/components/shell/PanelFrame";
 import { Chevron, Expand, LINE, LIST } from "@/components/shell/PanelRow";
-import Icon from "@/components/ui/icons";
+import Icon, { type IconName } from "@/components/ui/icons";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import { decideApproval, friendlyErrorMessage, isApiError, listApprovals } from "@/lib/api";
 import { relativeTime } from "@/lib/panelFormat";
@@ -49,10 +50,15 @@ function errorMessage(reason: unknown): string {
 }
 
 function titleOf(item: ApprovalCenterItem): string {
+  if (item.mcp) return `${item.mcp.tool} · ${item.mcp.connection_name}`;
   if (item.database) {
     return `${item.database.title}${item.database.table ? ` · ${item.database.table}` : ""}`;
   }
   return item.payload.subject || item.payload.to.join(", ") || "Email approval";
+}
+
+function iconOf(item: ApprovalCenterItem): IconName {
+  return item.mcp ? "node" : item.database ? "database" : "mail";
 }
 
 type Result = { attempt: number; items: ApprovalCenterItem[]; error: string | null };
@@ -213,7 +219,7 @@ function ApprovalRow({
           onClick={onToggle}
           className="ui-focus flex w-full items-center gap-3.5 px-4 py-3.5 text-left focus-visible:-outline-offset-2"
         >
-          <Icon name={item.database ? "database" : "mail"} size={20} />
+          <Icon name={iconOf(item)} size={20} />
           <span className="min-w-0 flex-1">
             <span className="block truncate">{titleOf(item)}</span>
             <span className="mt-1 block truncate text-[13px] text-text-secondary">
@@ -242,11 +248,11 @@ function ApprovalRow({
         onClick={onToggle}
         className="ui-focus flex h-[62px] w-full items-center gap-3.5 rounded-lg text-left"
       >
-        <Icon name={item.database ? "database" : "mail"} size={19} className="text-text-secondary" />
+        <Icon name={iconOf(item)} size={19} className="text-text-secondary" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] font-semibold">{titleOf(item)}</span>
           <span className="mt-1 block truncate text-[12px] text-text-secondary">
-            {`Requested by ${item.agent_name} · ${item.action_type.replaceAll("_", " ")}`}
+            {`Requested by ${item.agent_name} · ${item.mcp ? "custom MCP" : item.action_type.replaceAll("_", " ")}`}
           </span>
         </span>
         <span
@@ -276,9 +282,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function resultText(item: ApprovalCenterItem): string {
-  if (item.execution_status === "ok") return "Sent.";
+  if (item.execution_status === "ok") return item.mcp ? "Done." : "Sent.";
   if (item.execution_status === "failed") return `Failed. ${item.execution_error ?? ""}`;
-  return "Not sent.";
+  return item.mcp ? "Not done." : "Not sent.";
 }
 
 type DetailsProps = {
@@ -321,7 +327,7 @@ const PHONE_CONFIRM: Record<ApprovalDecision, string> = {
 function PhoneDetails(props: DetailsProps) {
   const { item } = props;
   const { note, setNote, chosen, setChosen, submitting, error, submit } = useDecision(props);
-  const { database, payload } = item;
+  const { database, mcp, payload } = item;
   const pending = item.status === "pending";
   const muted = "text-text-secondary";
   const line = (label: string, value: ReactNode) => (
@@ -332,7 +338,14 @@ function PhoneDetails(props: DetailsProps) {
   return (
     <div className="px-4 pb-3.5 text-[14px]">
       <div className="mb-3.5 mt-[-2px] leading-[1.5]">
-        {database ? (
+        {mcp ? (
+          <>
+            {line("Connector", mcp.connection_name)}
+            {mcpArgumentRows(mcp).map((row, index) => (
+              <Fragment key={index}>{line(row.label, row.value)}</Fragment>
+            ))}
+          </>
+        ) : database ? (
           <>
             {line("Connector", database.connection_name)}
             {database.row_key !== null && line("Row", database.row_key)}
@@ -428,12 +441,20 @@ function PhoneDetails(props: DetailsProps) {
 function Details(props: DetailsProps) {
   const { item } = props;
   const { note, setNote, chosen, setChosen, submitting, error, submit } = useDecision(props);
-  const { database, payload } = item;
+  const { database, mcp, payload } = item;
   const pending = item.status === "pending";
 
   return (
     <div className="mb-4 ml-[33px] rounded-[10px] bg-modal px-[18px] pb-3.5 pt-4 max-lg:ml-0">
-      {database ? (
+      {mcp ? (
+        <>
+          <Field label="Connector">{mcp.connection_name}</Field>
+          <Field label="Action">{mcp.tool}</Field>
+          {mcpArgumentRows(mcp).map((row, index) => (
+            <Field key={index} label={row.label}>{row.value}</Field>
+          ))}
+        </>
+      ) : database ? (
         <>
           <Field label="Connector">{database.connection_name}</Field>
           <Field label="Action">{database.title}</Field>

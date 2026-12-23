@@ -90,5 +90,6 @@ export function stepRequest(connection: string, name: DbToolName, input: Request
       out[`set ${entry.column}`] = previewValue(entry.value ?? null);
     }
   }
+  if (typeof input.calculation === "string" && input.calculation.trim() !== "") out.calculation = cut(input.calculation.trim(), 200);
   return fit(out);
 }

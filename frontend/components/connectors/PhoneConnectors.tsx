@@ -8,7 +8,11 @@ import BrandLogo from "@/components/ui/BrandLogo";
 import Icon from "@/components/ui/icons";
 import PopMenu, { type PopMenuItem } from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
-import { PROVIDER_OPTIONS, type Connection, type ProviderKey } from "@/lib/connectorsApi";
+import { PROVIDER_OPTIONS, type ProviderKey } from "@/lib/connectorsApi";
+import { connectorPath, isMcp, type AnyConnection, type McpConnection } from "@/lib/mcpApi";
+import AddConnectorMenu from "./AddConnectorMenu";
+import ConnectorLogo from "./ConnectorLogo";
+import McpPermissionsSheet from "./McpPermissionsSheet";
 import { ErrorNote } from "./shared";
 
 const ROW = "m-row !h-16 !gap-[15px]";
@@ -19,21 +23,23 @@ type PhoneConnectorsProps = {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  connections: Connection[];
+  connections: AnyConnection[];
   hasAny: boolean;
   popular: (typeof PROVIDER_OPTIONS)[number][];
   query: string;
   onQuery: (value: string) => void;
   notice: { tone: "ok" | "error"; text: string } | null;
-  actionsFor: (row: Connection) => PopMenuItem[];
+  actionsFor: (row: AnyConnection) => PopMenuItem[];
   onConnect: (provider: ProviderKey) => void;
+  onMcp: () => void;
 };
 
-function subtitle(row: Connection) {
-  if (row.status === "connected") return row.provider_label;
+function subtitle(row: AnyConnection) {
+  const label = isMcp(row) ? "Custom MCP" : row.provider_label;
+  if (row.status === "connected") return label;
   return (
     <>
-      {`${row.provider_label} · `}
+      {`${label} · `}
       <span className={row.status === "failed" ? "text-bad" : ""}>
         {row.status === "failed" ? "Connection failed" : "Disconnected"}
       </span>
@@ -54,9 +60,11 @@ export default function PhoneConnectors({
   notice,
   actionsFor,
   onConnect,
+  onMcp,
 }: PhoneConnectorsProps) {
   const { openDrawer } = useShell();
   const [searching, setSearching] = useState(false);
+  const [tools, setTools] = useState<McpConnection | null>(null);
 
   return (
     <MobilePage
@@ -89,19 +97,14 @@ export default function PhoneConnectors({
             <RoundButton icon="menu" label="Open sidebar" onClick={openDrawer} />
             <span className="flex-1" />
             <RoundButton icon="search" label="Search connectors" onClick={() => setSearching(true)} />
-            <PopMenu
-              label="Add a database"
+            <AddConnectorMenu
+              label="Add a connector"
               triggerClassName="ui-focus m-round is-main"
-              width={220}
-              heading="Add a database"
-              items={PROVIDER_OPTIONS.map((option) => ({
-                label: option.label,
-                icon: <BrandLogo provider={option.key} size={18} />,
-                onSelect: () => onConnect(option.key),
-              }))}
+              onDatabase={onConnect}
+              onMcp={onMcp}
             >
               <Icon name="plus" size={21} />
-            </PopMenu>
+            </AddConnectorMenu>
           </>
         )
       }
@@ -151,10 +154,16 @@ export default function PhoneConnectors({
             {connections.map((row) => (
               <li key={row.id} className={ROW}>
                 <Link
-                  href={`/connectors/${encodeURIComponent(row.id)}`}
+                  href={connectorPath(row)}
+                  onClick={(event) => {
+                    // the tools of an own server open right here
+                    if (!isMcp(row)) return;
+                    event.preventDefault();
+                    setTools(row);
+                  }}
                   className="ui-focus flex h-full min-w-0 flex-1 items-center gap-[15px] rounded-md"
                 >
-                  <BrandLogo provider={row.provider} size={27} />
+                  <ConnectorLogo row={row} size={27} />
                   <span className="min-w-0">
                     <span className="block truncate">{row.name}</span>
                     <span className="mt-[3px] block truncate text-[13px] text-text-secondary">
@@ -198,6 +207,7 @@ export default function PhoneConnectors({
           ))}
         </div>
       </section>
+      <McpPermissionsSheet connection={tools} onClose={() => setTools(null)} />
     </MobilePage>
   );
 }

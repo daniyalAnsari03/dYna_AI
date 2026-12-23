@@ -13,11 +13,16 @@ export const MAX_CHAT_CHARS = 40_000;
 /** All rows and file texts together. */
 export const MAX_DATA_CHARS = 40_000;
 export const MAX_FILES_CHARS = 15_000;
+/** Database changes named one by one, newest first. */
+const MAX_CHANGES = 20;
 /** The newest messages keep long answers; older ones are shortened. */
 const FULL_TURNS = 4;
 const FULL_ANSWER_CHARS = 12_000;
 const OLD_ANSWER_CHARS = 2_400;
 const MAX_GOAL_CHARS = 2_000;
+/** When the budget is used up, the messages before stay as one short line each. */
+const SHORT_CHARS = 220;
+const MAX_SHORT_CHARS = 8_000;
 
 export type EarlierTurn = { goal: string; summary: string | null };
 
@@ -27,25 +32,58 @@ function cut(text: string, max: number): string {
 
 /** The earlier messages as JSON, first one first; undefined when there are none. */
 export function chatText(turns: readonly EarlierTurn[]): string | undefined {
+  const newestFirst = [...turns].reverse().map(({ goal, summary }, back) => ({
+    goal: cut(goal, MAX_GOAL_CHARS),
+    answer: cut(summary ?? "", back < FULL_TURNS ? FULL_ANSWER_CHARS : OLD_ANSWER_CHARS),
+  }));
+  const fits = JSON.stringify(newestFirst).length <= MAX_CHAT_CHARS;
+  const limit = fits ? MAX_CHAT_CHARS : MAX_CHAT_CHARS - MAX_SHORT_CHARS;
   const kept: unknown[] = [];
   let size = 0;
-  for (const [back, { goal, summary }] of [...turns].reverse().entries()) {
-    const turn = {
-      goal: cut(goal, MAX_GOAL_CHARS),
-      answer: cut(summary ?? "", back < FULL_TURNS ? FULL_ANSWER_CHARS : OLD_ANSWER_CHARS),
-    };
+  let short = 0;
+  for (const [back, turn] of newestFirst.entries()) {
     size += JSON.stringify(turn).length;
-    if (kept.length > 0 && size > MAX_CHAT_CHARS) {
-      kept.unshift({ note: `${turns.length - back} older messages are left out` });
-      break;
+    if (kept.length > 0 && size > limit) {
+      const line = { goal: cut(turn.goal, SHORT_CHARS), answer: cut(turn.answer, SHORT_CHARS) };
+      short += JSON.stringify(line).length;
+      if (short > MAX_SHORT_CHARS) {
+        kept.unshift({ note: `${turns.length - back} older messages are left out` });
+        break;
+      }
+      size = limit;
+      kept.unshift(line);
+      continue;
     }
     kept.unshift(turn);
   }
   return kept.length === 0 ? undefined : JSON.stringify(kept);
 }
 
+/**
+ * The same text as real messages, so the model sees a conversation and not a
+ * document about one: "shorter" then means the last answer. Null when it is no
+ * text of chatText.
+ */
+export function chatMessages(text: string): { messages: { role: "user" | "assistant"; text: string }[]; notes: string[] } | null {
+  try {
+    const turns = JSON.parse(text) as unknown;
+    if (!Array.isArray(turns)) return null;
+    const messages: { role: "user" | "assistant"; text: string }[] = [];
+    const notes: string[] = [];
+    for (const turn of turns as { goal?: unknown; answer?: unknown; note?: unknown }[]) {
+      if (typeof turn.note === "string") notes.push(turn.note);
+      if (typeof turn.goal !== "string") continue;
+      messages.push({ role: "user", text: turn.goal });
+      messages.push({ role: "assistant", text: typeof turn.answer === "string" && turn.answer.trim() !== "" ? turn.answer : "(this message got no answer)" });
+    }
+    return messages.length === 0 ? null : { messages, notes };
+  } catch {
+    return null;
+  }
+}
+
 type Row = Record<string, JsonValue>;
-type TableData = { rows: Map<string, Row>; readAt: string; more: boolean; partial: boolean; filters: Set<string>; left: number; changed: boolean };
+type TableData = { rows: Map<string, Row>; readAt: string; more: boolean; partial: boolean; filters: Set<string>; left: number; changed: boolean; applied: boolean };
 
 const isRecord = (value: unknown): value is Row =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -68,6 +106,7 @@ function tableText(name: string, data: TableData, max: number): string {
     ...(data.left > 0 ? [`${data.left} more rows were read but do not fit here`] : []),
     ...(data.partial ? ["only the first rows of what was read were kept"] : []),
     ...(data.changed ? ["a row was changed after this read"] : []),
+    ...(data.applied ? ["the changes made in this chat after this read are already in these rows"] : []),
     ...(data.more ? ["the database has more rows that were not read"] : []),
   ];
   return [`Table ${name} (${notes.join("; ")})`, `columns: ${JSON.stringify(columns)}`,
@@ -90,6 +129,9 @@ export function databaseText(
   const numbers = new Map<string, string>();
   const seen = new Set<string>();
   const changed = new Set<string>();
+  /** What was changed after the read that is being built, by table and row id. */
+  const updates = new Map<string, Map<string, Row>>();
+  const changes: string[] = [];
   for (const call of [...calls].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
     const { input, output } = call;
     if (call.status !== "ok" || !isRecord(input) || !isRecord(output) || input.connection !== connection) continue;
@@ -100,18 +142,37 @@ export function databaseText(
     const when = call.created_at.slice(0, 16).replace("T", " ");
     const card = isRecord(output.card) ? output.card : {};
     if (/^(?:add|update|delete)_row$/.test(call.tool_name)) {
-      changed.add(table.display);
+      const shown = (value: unknown): Row => Object.fromEntries(Object.entries(rowsOf(value)[0] ?? {}).filter(([key]) => visible.has(key)));
+      const id = output.row === undefined || output.row === null ? "" : String(output.row);
+      const before = shown(output.before);
+      const after = shown(output.after);
+      if (call.tool_name === "update_row" && id !== "" && Object.keys(after).length > 0) {
+        const rows = updates.get(table.display) ?? new Map<string, Row>();
+        // the newest change of a column wins
+        rows.set(id, { ...after, ...rows.get(id) });
+        updates.set(table.display, rows);
+      } else {
+        changed.add(table.display);
+      }
+      if (changes.length < MAX_CHANGES) {
+        const words = (row: Row) => JSON.stringify(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, cellText(value, key, 150)])));
+        changes.push(`- ${when} UTC, ${call.tool_name} on ${table.display}${id === "" ? "" : `, row ${id}`}` +
+          `${Object.keys(before).length === 0 ? "" : `, before ${words(before)}`}${Object.keys(after).length === 0 ? "" : `, now ${words(after)}`}`);
+      }
       continue;
     }
     if (call.tool_name === "show_rows") {
       const full = Array.isArray(output.kept) || Array.isArray(card.rows);
+      const pending = updates.get(table.display);
       const rows = rowsOf(output.kept ?? card.rows ?? output.rows)
-        .map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => visible.has(key))));
+        .map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => visible.has(key))))
+        // read before a change and without its id: nobody can tell whether it is still true
+        .filter((row) => pending === undefined || (table.primaryKey !== null && row[table.primaryKey] !== undefined && row[table.primaryKey] !== null));
       if (rows.length === 0) continue;
       let data = byTable.get(table.display);
       if (data === undefined) {
         // the newest page tells whether the database has more
-        data = { rows: new Map(), readAt: call.created_at, more: output.more_rows === true, partial: false, filters: new Set(), left: 0, changed: changed.has(table.display) };
+        data = { rows: new Map(), readAt: call.created_at, more: output.more_rows === true, partial: false, filters: new Set(), left: 0, changed: changed.has(table.display), applied: false };
         byTable.set(table.display, data);
       }
       if (filters !== "") data.filters.add(filters);
@@ -120,8 +181,11 @@ export function databaseText(
         const id = table.primaryKey === null ? undefined : row[table.primaryKey];
         const key = id === undefined || id === null ? JSON.stringify(row) : String(id);
         const newer = data.rows.get(key);
+        // a row that was read again after the change already has the new values
+        const update = newer === undefined ? pending?.get(key) : undefined;
+        if (update !== undefined) data.applied = true;
         // a newer read of the same row wins, column by column
-        page.set(key, { ...row, ...newer });
+        page.set(key, { ...row, ...update, ...newer });
       }
       if (!full && Number(output.rows_returned) > rows.length && [...page.keys()].some((key) => !data!.rows.has(key))) data.partial = true;
       data.rows = new Map([...page, ...[...data.rows].filter(([key]) => !page.has(key))]);
@@ -135,11 +199,12 @@ export function databaseText(
     if (seen.has(key)) continue;
     seen.add(key);
     const result = output.count ?? output.kept ?? card.rows ?? output.results;
-    if (result !== undefined) numbers.set(key, cut(`${table.display}, ${what} (read ${when} UTC): ${JSON.stringify(result)}`, 4_000));
+    if (result !== undefined) numbers.set(key, cut(`${table.display}, ${what} (read ${when} UTC${changed.has(table.display) || updates.has(table.display) ? "; a row was changed after this, read it again" : ""}): ${JSON.stringify(result)}`, 4_000));
   }
 
   const build = (max: number): string =>
-    [...[...byTable].map(([name, data]) => tableText(name, data, max)), ...numbers.values()].join("\n\n");
+    [...(changes.length === 0 ? [] : [`Changes that WERE made in the database in this chat, newest first:\n${changes.join("\n")}`]),
+      ...[...byTable].map(([name, data]) => tableText(name, data, max)), ...numbers.values()].join("\n\n");
   let text = "";
   for (const max of cells) {
     text = build(max);

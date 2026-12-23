@@ -12,6 +12,8 @@ import {
   type DbApprovalPayload,
 } from "../connectors/dbTools.js";
 import type { ConnectorService } from "../connectors/service.js";
+import { executeMcpTool, isMcpApprovalPayload } from "../mcp/chatTools.js";
+import type { McpService } from "../mcp/service.js";
 import type { EmailSender } from "../email/emailSender.js";
 import { runTakesDecision, type SharedRuns } from "../engine/sharedRuns.js";
 import type { FileStorage } from "../storage/fileStorage.js";
@@ -47,6 +49,8 @@ export type ApprovalsDeps = {
   registry: ApprovalRunRegistry;
   /** Database connectors: approved actions survive a restart (plan B9.5b). */
   connectors?: ConnectorService;
+  /** MCP servers of the user: an approved call survives a restart as well. */
+  mcp?: McpService;
   /** Hosts without shared memory (Vercel): decisions go through the database. */
   shared?: SharedRuns;
   /** Used with `shared`: an approved email whose run is gone is still sent. */
@@ -115,6 +119,14 @@ async function actWithoutRun(
   approved: boolean,
 ): Promise<string> {
   const { payload, task_id: taskId } = approval;
+  if (deps.mcp !== undefined && isMcpApprovalPayload(payload)) {
+    if (!approved) return `You did not allow it, so nothing was changed in ${payload.connection_name}.`;
+    const result = await executeMcpTool({ service: deps.mcp, userId, taskId, repo: deps.repo }, payload.connection_id, payload.tool, payload.arguments, { approved: true });
+    return result.startsWith("Error:")
+      ? `The approved action in ${payload.connection_name} could not run: ${result.slice(7).trim()}`
+      // the first line is for the agents only
+      : `Done after your approval. Answer of ${payload.connection_name}:\n\n${result.slice(result.indexOf("\n") + 1).slice(0, 4_000)}`;
+  }
   if (deps.connectors !== undefined && isDbApprovalPayload(payload)) {
     if (!approved) {
       await recordRejectedDbAction(deps.connectors, userId, taskId, payload);
@@ -250,7 +262,8 @@ export const approvalsRoutes: FastifyPluginAsync<ApprovalsRouteOptions> = async 
     const comment = body.data.comment;
     const commentPresent = comment !== undefined && comment.length > 0;
     const isDatabase = deps.connectors !== undefined && isDbApprovalPayload(approval.payload);
-    if (deps.shared !== undefined && (isDatabase || approval.action === SEND_EMAIL_TOOL_NAME)) {
+    const isMcp = deps.mcp !== undefined && isMcpApprovalPayload(approval.payload);
+    if (deps.shared !== undefined && (isDatabase || isMcp || approval.action === SEND_EMAIL_TOOL_NAME)) {
       const status = decision === "approve" ? "approved" : decision === "request_changes" ? "changes_requested" : "rejected";
       const task = await deps.repo.getTask(approval.task_id, request.user.id);
       const saved = task !== null && await deps.repo.decideApproval(approval.id, {
@@ -299,8 +312,7 @@ export const approvalsRoutes: FastifyPluginAsync<ApprovalsRouteOptions> = async 
     }
 
     const decidedAt = new Date().toISOString();
-    if (deps.connectors !== undefined && isDbApprovalPayload(approval.payload)) {
-      const payload = approval.payload;
+    if (isDatabase || isMcp) {
       const approved = decision === "approve";
       const updated = await deps.repo.decideApproval(approval.id, {
         status: approved ? "approved" : decision === "request_changes" ? "changes_requested" : "rejected",
@@ -319,22 +331,7 @@ export const approvalsRoutes: FastifyPluginAsync<ApprovalsRouteOptions> = async 
           decision: approved ? "approved" : decision === "request_changes" ? "request_changes" : "rejected",
         },
       });
-      let summary: string;
-      if (approved) {
-        const result = await executeStoredDbAction(
-          deps.connectors,
-          deps.repo,
-          request.user.id,
-          approval.task_id,
-          payload,
-        );
-        summary = result.startsWith("Error:")
-          ? `The approved database action could not run: ${result.slice(7).trim()}`
-          : `Done after your approval: ${result}`;
-      } else {
-        await recordRejectedDbAction(deps.connectors, request.user.id, approval.task_id, payload);
-        summary = "You rejected the database action, so nothing was changed.";
-      }
+      const summary = await actWithoutRun(deps, request.user.id, approval, approved);
       try {
         await deps.repo.setTaskSummary(approval.task_id, summary);
         await deps.repo.setTaskStatus(approval.task_id, "completed", { finished_at: new Date().toISOString() });

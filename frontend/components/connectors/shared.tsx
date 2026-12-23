@@ -12,6 +12,7 @@ import {
   type PermissionSetting,
   type ProviderKey,
 } from "@/lib/connectorsApi";
+import { isMcp, type AnyConnection } from "@/lib/mcpApi";
 
 /** Shared pieces of the Connectors pages (docs/ui-final/html 39 to 43). */
 
@@ -106,7 +107,8 @@ export function StatusText({ status }: { status: Connection["status"] }) {
   return <span className="text-[13px] text-text-secondary">Disconnected</span>;
 }
 
-export function connectionSubtitle(connection: Connection): string {
+export function connectionSubtitle(connection: AnyConnection): string {
+  if (isMcp(connection)) return `Custom MCP · ${connection.host}`;
   return `Database connector · ${connection.provider_label} · ${connection.host}`;
 }
 

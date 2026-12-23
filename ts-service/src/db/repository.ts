@@ -453,6 +453,11 @@ export const MAX_TOOL_IO_CHARS = 2000;
 /** The steps whose rows the next messages of a chat can use. */
 export const DATABASE_CALLS = ["show_rows", "count_rows", "sum_and_group", "add_row", "update_row", "delete_row"] as const;
 export const MAX_DATABASE_CALLS = 60;
+/** Steps of a chat that a later message gets as "Actions done in this chat". */
+export const ACTION_CALLS = ["send_email", "create_pdf", "create_xlsx", "create_md", "web_search", "mcp_call"] as const;
+export const MAX_ACTION_CALLS = 40;
+export type ChatActionRows = { calls: ToolCallRow[]; approvals: ApprovalRow[]; files: FileRow[] };
+export type OtherChatRow = { conversation_id: string; title: string | null; goal: string; summary: string | null; created_at: string };
 /** A database step with a data card keeps the whole card (connectors/dataCard.ts). */
 export const MAX_CARD_IO_CHARS = 40_000;
 /** The card and, beside it, the rows with their long texts for later messages and files. */
@@ -524,7 +529,8 @@ export function truncateToolIo(value: JsonValue | null): JsonValue | null {
 export function withoutKept(output: JsonValue | null): JsonValue | null {
   if (typeof output !== "object" || output === null || Array.isArray(output) || !("kept" in output)) return output;
   const { kept: _kept, ...rest } = output;
-  return rest;
+  // nothing but kept text: the page shows the short result line instead
+  return Object.keys(rest).length === 0 ? null : rest;
 }
 
 function stringifyToolIo(value: JsonValue): string {
@@ -556,6 +562,10 @@ export interface TaskRepository {
   listDatabaseCalls(taskIds: readonly string[]): Promise<ToolCallRow[]>;
   /** Files of these questions, newest first, at most `limit`. */
   listChatFiles(taskIds: readonly string[], limit: number): Promise<FileRow[]>;
+  /** Emails, files and searches of these questions, newest first (engine/chatActions.ts). */
+  listChatActions(taskIds: readonly string[]): Promise<ChatActionRows>;
+  /** The newest finished question of the user's other chats, newest first; deleted chats are left out. */
+  listOtherChats(userId: string, exceptConversationId: string | undefined, limit: number): Promise<OtherChatRow[]>;
   recentTurns(userId: string, conversationId: string): Promise<Pick<TaskRow, "goal" | "summary">[]>;
   hideConversations(userId: string, ids: string[]): Promise<void>;
   /** The questions of one chat of the user that is not deleted, first one first. */

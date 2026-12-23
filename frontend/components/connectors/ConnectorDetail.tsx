@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import PageShell from "@/components/chat/PageShell";
 import { Expand } from "@/components/shell/PanelRow";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
@@ -39,7 +39,7 @@ import {
   StatusText,
 } from "./shared";
 
-type Tab = "overview" | "permissions";
+export type Tab = "overview" | "permissions";
 
 type LoadState =
   | { kind: "loading" }
@@ -52,10 +52,10 @@ const GROUP_TITLES: Record<ToolGroup, string> = {
   write: "Write/delete tools",
 };
 
-const TITLE = "text-[14px] font-semibold";
-const NOTE = "text-[13px] leading-[1.55] text-text-secondary";
+export const TITLE = "text-[14px] font-semibold";
+export const NOTE = "text-[13px] leading-[1.55] text-text-secondary";
 
-function KeyValue({ label, children }: { label: string; children: ReactNode }) {
+export function KeyValue({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex py-[7px] text-[13px] leading-normal max-lg:flex-col">
       <span className="w-[140px] shrink-0 text-text-secondary">{label}</span>
@@ -69,7 +69,7 @@ function Code({ children }: { children: ReactNode }) {
 }
 
 /** The icon turns into a check for a moment after copying. */
-function CopyButton({
+export function CopyButton({
   text,
   label,
   icon,
@@ -360,13 +360,19 @@ function ToolRow({
   );
 }
 
-function PermissionsTab({
+/** Tools with their settings; every kind of connector draws its own rows. */
+export function PermissionsTab<Tool extends { name: string; group: ToolGroup }>({
   detail,
   onApply,
   busy,
   error,
+  note = true,
+  row,
 }: {
-  detail: Detail;
+  detail: { tools: Tool[]; groups: Record<ToolGroup, GroupSetting> };
+  /** false: without the sentence above the groups */
+  note?: boolean;
+  row: (tool: Tool, onChange: (setting: PermissionSetting) => void) => ReactNode;
   onApply: (tools: { tool_name: string; setting: PermissionSetting }[]) => Promise<void>;
   busy: boolean;
   error: string | null;
@@ -375,9 +381,11 @@ function PermissionsTab({
   const groups: ToolGroup[] = ["read", "write"];
   return (
     <div className="ui-fade-in">
-      <p className={NOTE}>
-        Choose when dYna is allowed to use these tools. Tools set to “Needs approval” ask you before each use.
-      </p>
+      {note && (
+        <p className={NOTE}>
+          Choose when dYna is allowed to use these tools. Tools set to “Needs approval” ask you before each use.
+        </p>
+      )}
       {error !== null && (
         <div className="mt-3">
           <ErrorNote message={error} />
@@ -385,6 +393,7 @@ function PermissionsTab({
       )}
       {groups.map((group) => {
         const tools = detail.tools.filter((tool) => tool.group === group);
+        if (tools.length === 0) return null;
         const value: GroupSetting = detail.groups[group];
         return (
           <section key={group} aria-label={GROUP_TITLES[group]}>
@@ -410,12 +419,9 @@ function PermissionsTab({
             <Expand open={!collapsed[group]}>
               <ul className={GROUP_BOX}>
                 {tools.map((tool) => (
-                  <ToolRow
-                    key={tool.name}
-                    tool={tool}
-                    busy={busy}
-                    onChange={(setting) => void onApply([{ tool_name: tool.name, setting }])}
-                  />
+                  <Fragment key={tool.name}>
+                    {row(tool, (setting) => void onApply([{ tool_name: tool.name, setting }]))}
+                  </Fragment>
                 ))}
               </ul>
             </Expand>
@@ -426,7 +432,7 @@ function PermissionsTab({
   );
 }
 
-function LoadingBody() {
+export function LoadingBody() {
   return (
     <DelayedSkeleton>
       <div className="mb-[18px] mt-5 flex items-center gap-4">
@@ -449,6 +455,27 @@ function LoadingBody() {
         <Skeleton className="mt-5 h-3 w-[60%]" />
       </div>
     </DelayedSkeleton>
+  );
+}
+
+export function SectionTabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+  return (
+    <div role="tablist" aria-label="Connector sections" className="mb-5 flex border-b border-side-line">
+      {(["overview", "permissions"] as const).map((value) => (
+        <button
+          key={value}
+          type="button"
+          role="tab"
+          aria-selected={tab === value}
+          onClick={() => onTab(value)}
+          className={`ui-focus mr-[22px] border-b-2 py-[9px] text-[14px] transition-colors duration-150 focus-visible:-outline-offset-2 ${
+            tab === value ? "border-text" : "border-transparent text-text-secondary hover:text-text"
+          }`}
+        >
+          {value === "overview" ? "Overview" : "Permissions"}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -670,33 +697,18 @@ export default function ConnectorDetail({ id }: { id: string }) {
             </p>
           )}
 
-          <div
-            role="tablist"
-            aria-label="Connector sections"
-            className="mb-5 flex border-b border-side-line"
-          >
-            {(["overview", "permissions"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={tab === value}
-                onClick={() => setTab(value)}
-                className={`ui-focus mr-[22px] border-b-2 py-[9px] text-[14px] transition-colors duration-150 focus-visible:-outline-offset-2 ${
-                  tab === value
-                    ? "border-text"
-                    : "border-transparent text-text-secondary hover:text-text"
-                }`}
-              >
-                {value === "overview" ? "Overview" : "Permissions"}
-              </button>
-            ))}
-          </div>
+          <SectionTabs tab={tab} onTab={setTab} />
 
           {tab === "overview" ? (
             <OverviewTab detail={detail} onChangeTable={changeTable} tableError={tableError} />
           ) : (
-            <PermissionsTab detail={detail} onApply={applyPermissions} busy={busy} error={permError} />
+            <PermissionsTab
+              detail={detail}
+              onApply={applyPermissions}
+              busy={busy}
+              error={permError}
+              row={(tool, onChange) => <ToolRow tool={tool} busy={busy} onChange={onChange} />}
+            />
           )}
         </div>
       )}

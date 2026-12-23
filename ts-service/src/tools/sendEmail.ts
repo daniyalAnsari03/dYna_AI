@@ -66,6 +66,13 @@ const recipientSchema = z
   .max(254)
   .refine(isValidEmailAddress, "invalid email address");
 
+/** "[Name]", "{{date}}" or "<your name>" that nobody filled in. */
+const PLACEHOLDER = /\[(?:(?:your|recipient(?:'s)?|sender(?:'s)?|customer|client|full|first|last|company|insert|apna|apka|aap ka)\b[^\]\n]{0,40}|name|naam|date|time|address|phone|email|title|position)\]|\{\{[^}\n]{1,40}\}\}|<(?:your|recipient)[^>\n]{1,30}>/iu;
+
+export function emailPlaceholder(input: Pick<SendEmailInput, "subject" | "body">): string | null {
+  return PLACEHOLDER.exec(`${input.subject}\n${input.body}`)?.[0] ?? null;
+}
+
 /** Plan A6.4 description: what it does, when to use, when NOT to use, what it returns. */
 export const SEND_EMAIL_DESCRIPTION =
   "Asks the user to approve sending one plain-text email from this task, " +
@@ -93,7 +100,7 @@ export const sendEmailParameters = z
       .string()
       .min(1)
       .max(MAX_EMAIL_BODY_CHARS)
-      .describe("Plain-text body, final wording."),
+      .describe("Plain-text body, final wording: real names instead of placeholders such as [Name]."),
     attachment_file_ids: z
       .array(z.string().trim().min(1).max(100).describe("One file id."))
       .max(MAX_ATTACHMENTS)
@@ -274,8 +281,8 @@ export function createSendEmailTool(options: SendEmailOptions = {}) {
       callId?: string,
     ): Promise<boolean> => {
       const { userId, taskId, repo } = options;
-      if (limitReached()) {
-        // execute() answers with the limit message; no approval card.
+      if (limitReached() || emailPlaceholder(input) !== null) {
+        // execute() answers with the reason; no approval card.
         return false;
       }
       if (
@@ -326,6 +333,10 @@ export function createSendEmailTool(options: SendEmailOptions = {}) {
     execute: async (input: SendEmailInput): Promise<string> => {
       if (limitReached()) {
         return `Error: limit reached for ${SEND_EMAIL_TOOL_NAME} in this step (${options.maxSends}).`;
+      }
+      const open = emailPlaceholder(input);
+      if (open !== null) {
+        return errorText(`the email still contains the placeholder "${open}". Nothing was sent. Fill it with what the user said in this chat, or rewrite the line without it, and call ${SEND_EMAIL_TOOL_NAME} again.`);
       }
       return deliverApprovedEmail(options, input, () => {
         // Counted once an approved send is attempted (plan A5.2).

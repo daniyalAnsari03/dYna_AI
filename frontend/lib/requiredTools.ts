@@ -77,11 +77,29 @@ function noFilesRequested(text: string): boolean {
   return sawFileWord;
 }
 
-export function getRequiredTools(goal: string): ToolName[] {
+const OWN_WORDS_RE = /\b(?:my|our|mer[aei]|hamar[aei]|apn[aei])\b/;
+const CHANGE_RE = /\b(?:set|change|update|raise|lower|increase|decrease|badal|barha|ghata|k(?:a|e)?r\s?d(?:o|e|en|ein|ena|ijiye))\b/;
+const OUTSIDE_RE = /\b(?:web|internet|online|google|market|search|research\w*|look up)\b/;
+
+/**
+ * "Blue Mug ki price 1800 kar do" is work in the user's own shop or database:
+ * the word "price" does not mean a web search there.
+ */
+function isOwnData(text: string, connectors: readonly string[]): boolean {
+  if (connectors.length === 0 || OUTSIDE_RE.test(text)) return false;
+  return (
+    OWN_WORDS_RE.test(text) ||
+    CHANGE_RE.test(text) ||
+    connectors.some((name) => name.trim().length >= 3 && text.includes(name.trim().toLowerCase()))
+  );
+}
+
+/** `connectors`: names of the connectors that are on for this question. */
+export function getRequiredTools(goal: string, connectors: readonly string[] = []): ToolName[] {
   const text = goal.toLowerCase();
   const required: ToolName[] = [];
 
-  if (containsAny(text, TOOL_PATTERNS["Web search"])) {
+  if (containsAny(text, TOOL_PATTERNS["Web search"]) && !isOwnData(text, connectors)) {
     required.push("Web search");
   }
   if (containsAny(text, TOOL_PATTERNS.Files) && !noFilesRequested(text)) {

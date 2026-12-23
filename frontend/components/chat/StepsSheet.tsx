@@ -11,13 +11,14 @@ const TOOL_ICONS: Record<string, IconName> = {
   create_xlsx: "file",
   create_md: "file",
   send_email: "mail",
+  mcp_call: "node",
 };
 
 function iconOf(step: ToolStep): IconName {
   return step.tool === undefined ? "database" : (TOOL_ICONS[step.tool] ?? "database");
 }
 
-function Handle() {
+export function Handle() {
   return (
     <span
       aria-hidden="true"
@@ -26,8 +27,8 @@ function Handle() {
   );
 }
 
-const TITLE_ROW = "relative flex h-14 shrink-0 items-center justify-center px-16";
-const TITLE_ICON = "ui-focus absolute left-[15px] top-1.5 grid size-11 place-items-center rounded-full";
+export const TITLE_ROW = "relative flex h-14 shrink-0 items-center justify-center px-16";
+export const TITLE_ICON = "ui-focus absolute left-[15px] top-1.5 grid size-11 place-items-center rounded-full";
 
 /** The steps of an answer on a phone; one step opens over them. */
 export default function StepsSheet({

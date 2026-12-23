@@ -43,6 +43,7 @@ import {
   SupabaseMarketplaceRepository,
   type MarketplaceRepository,
 } from "./marketplace/repository.js";
+import { SupabaseAgentNotesRepository, withAgentNotes, type AgentNotesRepository } from "./memory/agentNotes.js";
 import { memoryRoutes } from "./memory/routes.js";
 import { marketplaceRoutes } from "./routes/marketplace.js";
 import { meRoutes } from "./routes/me.js";
@@ -56,6 +57,9 @@ import { SupabaseConnectorRepository } from "./connectors/repository.js";
 import { ConnectorService } from "./connectors/service.js";
 import { chatsRoutes } from "./routes/chats.js";
 import { connectorsRoutes } from "./routes/connectors.js";
+import { mcpConnectorsRoutes } from "./routes/mcpConnectors.js";
+import { McpService } from "./mcp/service.js";
+import { SupabaseMcpRepository } from "./mcp/repository.js";
 
 export type BuildAppOptions = {
   config?: AppConfig;
@@ -89,6 +93,8 @@ export type BuildAppOptions = {
   chats?: ChatRepository;
   /** Injected database connector service for tests (plan Part B). */
   connectors?: ConnectorService;
+  /** Injected MCP servers for tests (specs/custom-mcp.md). */
+  mcp?: McpService;
 };
 
 /** Usage rows are written on the side; the call must stay alive until they are saved. */
@@ -166,6 +172,7 @@ export async function buildApp(
           ...(options.tasks.connectors === undefined && options.connectors !== undefined
             ? { connectors: options.connectors }
             : {}),
+          ...(options.tasks.mcp === undefined && options.mcp !== undefined ? { mcp: options.mcp } : {}),
           ...(options.tasks.usageRecorder === undefined &&
           injectedRecorder !== undefined
             ? { usageRecorder: injectedRecorder }
@@ -183,10 +190,12 @@ export async function buildApp(
     bus: TaskEventBus;
     storage: SupabaseFileStorage;
     memory: MemoryRepository;
+    agentNotes: AgentNotesRepository;
     usage: UsageRepository;
     analytics: AnalyticsRepository;
     marketplace: MarketplaceRepository;
     connectors: ConnectorService;
+    mcp: McpService;
     chats: ChatRepository;
     emailSender: NodemailerBrevoSender;
     usageRecorder: UsageRecorder;
@@ -203,6 +212,8 @@ export async function buildApp(
           ? { store: new SupabaseTaskEventStore(client), keepAlive: waitUntil, ...VERCEL_LIMITS }
           : undefined;
       void shared?.store.prune().catch(() => undefined);
+      let opened: SecretVault | undefined;
+      const vault = (): SecretVault => (opened ??= SecretVault.fromEnv(config.dbConnectorKey));
       runtime = {
         client,
         repo: new SupabaseTaskRepository(client),
@@ -219,19 +230,18 @@ export async function buildApp(
           config.storageBucket ?? "task-outputs",
         ),
         memory: new SupabaseMemoryRepository(client),
+        agentNotes: new SupabaseAgentNotesRepository(client),
         usage,
         analytics: new SupabaseAnalyticsRepository(client),
         marketplace: new SupabaseMarketplaceRepository(client),
         chats: new SupabaseChatRepository(client),
+        mcp: options.mcp ?? new McpService({ repo: new SupabaseMcpRepository(client), vault }),
         connectors:
           options.connectors ??
           new ConnectorService({
             repo: new SupabaseConnectorRepository(client),
             connector: new PgConnector(),
-            vault: (() => {
-              let vault: SecretVault | undefined;
-              return () => (vault ??= SecretVault.fromEnv(config.dbConnectorKey));
-            })(),
+            vault,
           }),
       };
     }
@@ -271,6 +281,7 @@ export async function buildApp(
         bus: deps.bus,
         fileStorage: deps.storage,
         memory: { memory: deps.memory, client: deps.client },
+        agentNotes: deps.agentNotes,
         suggestions: { memory: deps.memory },
         usageRecorder: deps.usageRecorder,
         modelName: config.openaiModel,
@@ -285,6 +296,7 @@ export async function buildApp(
         emailSender: deps.emailSender,
         approvalRegistry: registry,
         connectors: deps.connectors,
+        mcp: deps.mcp,
         ...(deps.shared === undefined ? {} : { shared: deps.shared }),
       };
       return defaultTasks;
@@ -308,6 +320,7 @@ export async function buildApp(
           bus: injectedTasks.bus,
           registry: injectedTasks.approvalRegistry ?? registry,
           ...(injectedTasks.connectors === undefined ? {} : { connectors: injectedTasks.connectors }),
+          ...(injectedTasks.mcp === undefined ? {} : { mcp: injectedTasks.mcp }),
           ...sharedApprovals(injectedTasks),
         };
   let defaultAnalytics: AnalyticsRepository | undefined;
@@ -328,6 +341,7 @@ export async function buildApp(
         bus: deps.bus,
         registry,
         connectors: deps.connectors,
+        mcp: deps.mcp,
         ...sharedApprovals({ ...deps, fileStorage: deps.storage }),
       };
       return defaultApprovals;
@@ -360,11 +374,15 @@ export async function buildApp(
         : () => ({ service: defaults().connectors }),
   });
 
+  await app.register(mcpConnectorsRoutes, {
+    deps: () => ({ service: options.mcp ?? defaults().mcp, origins: config.corsOrigins }),
+  });
+
   let defaultMemory: MemoryRepository | undefined;
   await app.register(memoryRoutes, {
     deps: options.memory === undefined ? () => {
       const deps = defaults();
-      defaultMemory ??= deps.memory;
+      defaultMemory ??= withAgentNotes(deps.memory, deps.agentNotes);
       return { repo: defaultMemory };
     } : { repo: options.memory },
   });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { stripHandoffBlock } from "../engine/handoff.js";
+import { takeLearned } from "../memory/agentNotes.js";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Agent, type Model, type Tool } from "@openai/agents";
@@ -41,7 +42,10 @@ export function askDatabaseDescription(connectionName: string): string {
   return (
     `Asks the Database operator to answer one question about the user's connected database "${connectionName}", ` +
     "or to make one change the user clearly asked for. Use it for any question about data in that database " +
-    "(counts, totals, per-month numbers, finding rows, adding or changing a row). Do not use it for general " +
+    "(counts, totals, per-month numbers, finding rows, adding or changing a row). It does not see the chat, so " +
+    "write everything it needs into the input: which rows, which columns, and for a change every new value with " +
+    "its source (the user's words, a search result with its date, a calculation). Never write a value you do not " +
+    "have; name it as missing. Do not use it for general " +
     "questions, web facts or other databases, and do not ask it to change data the user did not ask to change. " +
     "Returns the operator's answer with FACTS from the database tools; changes and some reads wait for the " +
     "user's approval card."
@@ -50,7 +54,7 @@ export function askDatabaseDescription(connectionName: string): string {
 
 export async function buildDatabaseOperatorAgent(
   ctx: DbToolContext,
-  options: { model?: Model | string; today: string },
+  options: { model?: Model | string; today: string; /** The agent's own memory about this database; "" without one. */ notes?: string },
 ): Promise<Agent> {
   await ensureSharedLanguageRule();
   const skill = await loadDatabaseOperatorSkill();
@@ -64,12 +68,22 @@ export async function buildDatabaseOperatorAgent(
   });
   return new Agent({
     name: DB_AGENT_NAME,
-    instructions: withSharedLanguageRule(`${skill}\n\n${map}`),
+    instructions: withSharedLanguageRule([skill, options.notes, map].filter(Boolean).join("\n\n")),
     tools,
     // One tool call at a time: one approval card at a time, in order.
     modelSettings: { parallelToolCalls: false },
     ...(options.model === undefined ? {} : { model: options.model }),
   });
+}
+
+const DATABASE_WORD = /\b(?:data\s?ba?s?e?s?|databes|db)\b/iu;
+const ASKS_WHAT = /\b(?:kis|kia|kya|kon\s?s[aei]|what|which|about|andar|inside|tables?)\b/iu;
+/** How to connect, what the word means, or a change: not a look into it. */
+const OTHER_MATTER = /\b(?:kese|kesy|kaise|how|connect\w*|disconnect\w*|access|add|remove|delete|drop|hota|hoti|matlab|farq|difference|means?|supported|better|best)\b/iu;
+
+/** "yeh database kis cheez ka hai?": the first step is a look into the connected database. */
+export function asksWhatDatabaseHolds(goal: string): boolean {
+  return goal.length <= 140 && DATABASE_WORD.test(goal) && ASKS_WHAT.test(goal) && !OTHER_MATTER.test(goal);
 }
 
 const askDatabaseSchema = z.object({
@@ -85,7 +99,7 @@ const askDatabaseSchema = z.object({
 
 export async function buildAskDatabaseTool(
   ctx: DbToolContext,
-  options: { model?: Model | string; today: string; onAnswer?: (text: string) => void; /** What the file step needs from this read; "" when no file is wanted. */ rowsForFile?: () => Promise<string> },
+  options: { model?: Model | string; today: string; notes?: string; /** Lasting facts the operator wants to keep. */ onLearned?: (lines: string[]) => void; onAnswer?: (text: string) => void; /** What the file step needs from this read; "" when no file is wanted. */ rowsForFile?: () => Promise<string> },
 ): Promise<Tool> {
   const cards = new Set<string>();
   const agent = await buildDatabaseOperatorAgent(
@@ -106,7 +120,8 @@ export async function buildAskDatabaseTool(
     inputBuilder: ({ params }) => params.input,
     runOptions: { maxTurns: DB_OPERATOR_MAX_TURNS },
     customOutputExtractor: async (result) => {
-      const text = typeof result.finalOutput === "string" ? result.finalOutput : String(result.finalOutput ?? "");
+      const { text, learned } = takeLearned(typeof result.finalOutput === "string" ? result.finalOutput : String(result.finalOutput ?? ""));
+      if (learned.length > 0) options.onLearned?.(learned);
       options.onAnswer?.(text);
       const rows = await (options.rowsForFile?.() ?? Promise.resolve("")).catch(() => "");
       const data = rows === "" ? "" : `\n\n${rows}`;
@@ -119,6 +134,8 @@ export async function buildAskDatabaseTool(
 
 /** Answers shorter than this are never replaced: a short reply is fine as it is. */
 const MIN_FULL_ANSWER_CHARS = 400;
+/** Beside a data card only a real long text is missing, not a few explaining lines. */
+const MIN_BESIDE_CARD_CHARS = 1_000;
 
 /**
  * The user sees only the Manager's answer, never the database answer. When the
@@ -134,9 +151,10 @@ export function completeDatabaseAnswer(
   cardShown = false,
 ): string {
   if (databaseAnswer === null) return finalText;
-  const answer = stripHandoffBlock(databaseAnswer);
+  // the line that names the tool and its inputs is for the Manager
+  const answer = stripHandoffBlock(databaseAnswer).replace(/^[ \t]*(?:\*\*)?Tools?(?: used)?(?:\*\*)?:.*$/gimu, "");
   const body = (cardShown ? answer.replace(/^\s*\|.*$/gm, "").replace(/\n{3,}/g, "\n\n") : answer).trim();
-  if (body.length < MIN_FULL_ANSWER_CHARS) return finalText;
+  if (body.length < (cardShown ? MIN_BESIDE_CARD_CHARS : MIN_FULL_ANSWER_CHARS)) return finalText;
   if (finalText.trim().length >= body.length * 0.6) return finalText;
   return finalText.includes("](") ? `${finalText.trimEnd()}\n\n${body}` : body;
 }

@@ -20,8 +20,8 @@ export const WEB_SEARCH_TOOL_NAME = "web_search";
 export const MAX_QUERY_CHARS = 300;
 export const MAX_RESULTS = 8;
 export const DEFAULT_MAX_RESULTS = 5;
-export const MAX_SNIPPET_CHARS = 500;
-export const MAX_TOTAL_CHARS = 6000;
+export const MAX_SNIPPET_CHARS = 1200;
+export const MAX_TOTAL_CHARS = 9000;
 export const WEB_SEARCH_TIMEOUT_MS = 15_000;
 
 /** Official Tavily client search function (the seam the tests replace). */
@@ -35,9 +35,12 @@ export const WEB_SEARCH_DESCRIPTION =
   "Searches the public web and returns the top results. Use it when you need " +
   "a current fact, a recent number or a source URL that is not in the " +
   "supplied material. Do not use it for facts already in the supplied " +
-  "material, for opinions, for math, or to look up private data. Returns up " +
-  "to 8 results, each with title, URL and a short snippet; returns 'Error: …' " +
-  "if search is off or fails.";
+  "material, for opinions, for math, for questions about dYna itself, or to " +
+  "look up private data. If the results miss a part (one of several prices, a " +
+  "newer date), search once more for exactly that part with other words. " +
+  "Returns up to 8 results, each with title, URL and the matching part of the " +
+  "page; a text that ends in '...' was cut, so a value that is not written " +
+  "there in full is not known. Returns 'Error: …' if search is off or fails.";
 
 export const webSearchParameters = z
   .object({
@@ -103,9 +106,13 @@ export function truncateSnippet(
   limit = MAX_SNIPPET_CHARS,
 ): string {
   const collapsed = text.replace(/\s+/g, " ").trim();
-  return collapsed.length <= limit
-    ? collapsed
-    : `${collapsed.slice(0, limit).trimEnd()}...`;
+  if (collapsed.length <= limit) return collapsed;
+  const cut = collapsed.slice(0, limit);
+  // never in the middle of a word or number: half a price looks like a price
+  const space = /\s/.test(collapsed.charAt(limit)) ? -1 : cut.lastIndexOf(" ");
+  // " ..." after a whole word, "..." right behind a word that had to be cut
+  if (space > limit * 0.5) return `${cut.slice(0, space).trimEnd()} ...`;
+  return `${cut.trimEnd()}${/\s/.test(collapsed.charAt(limit)) ? " " : ""}...`;
 }
 
 function formatBlock(index: number, result: TavilySearchResult): string {
@@ -147,7 +154,7 @@ export function formatSearchResults(
     blocks.length < results.length ? `${text}\n\n[results truncated]` : text;
   return withMarker.length <= MAX_TOTAL_CHARS
     ? withMarker
-    : `${withMarker.slice(0, MAX_TOTAL_CHARS - 3)}...`;
+    : truncateSnippet(withMarker, MAX_TOTAL_CHARS - 4);
 }
 
 /**
