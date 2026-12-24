@@ -53,8 +53,11 @@ const MAX_ANSWER = 8000;
 const FAILED = "Something went wrong and this answer could not be finished. Nothing was saved. Please send it again.";
 const TOO_LONG = "This took too long and was stopped. Nothing was saved. Please send it again, if you can in smaller parts.";
 const NO_ANSWER = "I could not find an answer to this. Please say it in other words.";
+/** Pictures of one chat that the model gets again with every message. */
+const MAX_PHOTOS = 4;
 /** A specialist that answers without reading anything is sent back once. */
 const READ_FIRST = "Check by the app: you answered without calling any tool. Facts about this shop come only from tools, and a sentence like \"I am checking\" is not an answer. Call the right tool now, then answer from what it returns. If a tool says it did not work, say that in one sentence.";
+const READ_PHOTO = "Check by the app: you answered without calling any tool. When the photo is a readable supplier bill, read it line by line and call check_bill now. When it cannot be read or is something else, say in one or two sentences what it is and what you need.";
 const NOT_SURE = "I could not confirm the figures for this answer, so I left them out. Please ask once more.";
 
 const partsOf = (message: ChatMessage): Parts => message.parts as Parts;
@@ -69,10 +72,17 @@ function screenNote(message: ChatMessage): string {
   return notes.length === 0 ? "" : `[on the screen: ${notes.join("; ")}]`;
 }
 
-function toItem(message: ChatMessage): AgentInputItem {
+type Photo = { name: string; dataUrl: string };
+
+function toItem(message: ChatMessage, photos: ReadonlyMap<string, Photo>): AgentInputItem {
   if (message.role === "user") {
-    const files = (partsOf(message).files ?? []).map((file) => `[attached file: ${JSON.stringify(file.name)}, file_id ${file.id}]`);
-    return user([message.text, ...files].filter((text) => text !== "").join("\n"));
+    const attached = partsOf(message).files ?? [];
+    const files = attached.map((file) => `[attached ${photos.has(file.id) ? "photo" : "file"}: ${JSON.stringify(file.name)}, file_id ${file.id}]`);
+    const text = [message.text, ...files].filter((part) => part !== "").join("\n");
+    const seen = attached.flatMap((file) => photos.get(file.id) ?? []);
+    if (seen.length === 0) return user(text);
+    // small handwriting is lost in a small picture
+    return user([{ type: "input_text", text }, ...seen.map(({ dataUrl }) => ({ type: "input_image" as const, image: dataUrl, detail: "high" }))]);
   }
   return assistant([message.text, screenNote(message)].filter((text) => text !== "").join("\n") || "[no answer]");
 }
@@ -82,10 +92,15 @@ const shorten = (text: string) => {
   return line.length <= 120 ? line : `${line.slice(0, 119)}…`;
 };
 
-async function filesOf(messages: readonly ChatMessage[], cards: Cards): Promise<Facts["files"]> {
-  const ids = [...new Set(messages.flatMap((message) => partsOf(message).files ?? []).map((file) => file.id))].slice(-2);
+/** The newest files of a chat: Excel files as their first rows, photos as pictures. */
+async function filesOf(messages: readonly ChatMessage[], cards: Cards, { shop, files }: Pick<ChatWork, "shop" | "files">) {
+  const ids = [...new Set(messages.flatMap((message) => partsOf(message).files ?? []).map((file) => file.id))].slice(-6);
+  const stored = await Promise.all(ids.map((id) => shop.file(id)));
+  const pictures = stored.filter((file) => file.mime.startsWith("image/")).slice(-MAX_PHOTOS);
+  const photos = new Map<string, Photo>(await Promise.all(pictures.map(async ({ id, name, mime, path }) =>
+    [id, { name, dataUrl: `data:${mime};base64,${(await files.download(path)).toString("base64")}` }] as const)));
   const found: Facts["files"] = [];
-  for (const id of ids) {
+  for (const { id } of stored.filter((file) => !file.mime.startsWith("image/")).slice(-2)) {
     const file = await cards.sheet(id);
     if (isProblem(file)) continue;
     const { name, sheet } = file;
@@ -94,7 +109,7 @@ async function filesOf(messages: readonly ChatMessage[], cards: Cards): Promise<
       first_rows: sheet.rows.slice(0, 3).map((row) => row.values),
     });
   }
-  return found;
+  return { found, photos };
 }
 
 /** Text of the model as the person may see it: no notes of the app, no ids, no second copy of a table. */
@@ -157,11 +172,13 @@ export async function answerMessage(work: ChatWork): Promise<void> {
         emit({ type: "card", card });
       },
     };
+    const { found: files, photos } = await filesOf(messages, cards, work);
     const facts: Facts = {
-      openCards, named, files: await filesOf(messages, cards),
+      openCards, named, files, photos: [...photos].map(([file_id, { name }]) => ({ file_id, name })),
       earlier: older.length === 0 && !chat.more ? null
         : `${chat.more ? "(the oldest are left out) " : ""}${older.filter((message) => message.role === "user").map((message) => JSON.stringify(shorten(message.text))).join(", ")}`,
     };
+    const newPhoto = (partsOf(messages.filter((message) => message.role === "user").at(-1)!).files ?? []).some((file) => photos.has(file.id));
     known.add([run.today, now.getUTCFullYear()]);
     known.add(facts.files.map((file) => [file.rows, file.columns, file.first_rows]));
     for (const message of recent) known.add(message.text);
@@ -173,12 +190,12 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       usage.output_tokens += spent.outputTokens;
       usage.agent = result.lastAgent?.name ?? usage.agent;
     };
-    let result = await runAgent(buildAgents(run, facts, work.model), recent.map(toItem), { maxTurns: MAX_TURNS, signal });
+    let result = await runAgent(buildAgents(run, facts, work.model), recent.map((message) => toItem(message, photos)), { maxTurns: MAX_TURNS, signal });
     count(result);
     const specialist = result.lastAgent;
     if (specialist !== undefined && specialist.name !== "front_desk" && calls === 0 && views.length === 0 && cardIds.length === 0) {
       // the specialist is there to read or prepare something; talk alone cannot be right
-      const again = await runAgent(specialist, [...result.history, system(READ_FIRST)], { maxTurns: MAX_TURNS, signal });
+      const again = await runAgent(specialist, [...result.history, system(newPhoto ? READ_PHOTO : READ_FIRST)], { maxTurns: MAX_TURNS, signal });
       count(again);
       result = again;
     }

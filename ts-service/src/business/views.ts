@@ -1,7 +1,10 @@
 import type { Card, Cell } from "./cards.js";
 import { money, qty, signed } from "./rules/money.js";
 import { moment, shortDay } from "./rules/dates.js";
-import type { Customer, Ledger, LedgerRow, Overview, Product, Sale, SaleRow, StockHistory } from "./store.js";
+import {
+  weOwe, type Customer, type Ledger, type LedgerRow, type Overview, type Product, type Purchase, type PurchaseRow, type Sale, type SaleRow,
+  type StockHistory, type SupplierLedger, type SupplierLedgerRow,
+} from "./store.js";
 
 /**
  * Tables and dashboards of an answer. The server draws them from the rows of the
@@ -69,6 +72,7 @@ export function wantedViews(views: readonly View[], cards: readonly Card[]): Vie
 export const REASONS: Record<string, string> = {
   opening: "Opening stock", received: "Goods came in", damaged: "Damaged", lost: "Lost", found: "Found",
   own_use: "Own use", expired: "Expired", count: "Stock count", sale: "Sale", sale_return: "Goods returned", sale_cancel: "Sale cancelled",
+  purchase: "Purchase", purchase_return: "Sent back to the supplier", purchase_cancel: "Purchase cancelled",
 };
 
 export function historyTable(history: StockHistory, zone: string, note: string): View {
@@ -158,6 +162,65 @@ export function ledgerTable(ledger: Ledger, currency: string, note: string): Vie
       money(row.amount, currency), balanceText(row.balance, currency),
     ]),
     marks: ledger.rows.map(() => null),
+  };
+}
+
+export const purchaseState = (row: Pick<PurchaseRow, "kind" | "cancelled" | "open">, currency: string): string =>
+  row.cancelled ? "Cancelled" : row.kind === "return" ? "Return" : row.open > 0 ? `${money(row.open, currency)} open` : "Paid";
+
+export function purchaseTable(title: string, rows: readonly PurchaseRow[], total: number, currency: string, note: string): View {
+  return {
+    type: "table", title, note, total,
+    columns: [
+      { label: "Number", number: false }, { label: "Day", number: false }, { label: "Supplier", number: false }, { label: "Bill", number: false },
+      { label: "Total", number: true }, { label: "State", number: false },
+    ],
+    rows: rows.map((row) => [
+      String(row.no), shortDay(row.day), row.person, row.bill_no ?? "—", money(row.kind === "return" ? -row.total : row.total, currency), purchaseState(row, currency),
+    ]),
+    marks: rows.map(() => null),
+  };
+}
+
+export function purchaseView(bill: Purchase, currency: string): View {
+  const back = bill.kind === "return";
+  const facts = [
+    shortDay(bill.day), bill.person.name, ...(back ? [`from purchase ${bill.of_purchase}`] : []), ...(bill.bill_no === null ? [] : [`bill ${bill.bill_no}`]),
+    ...(bill.extra_cost > 0 ? [`delivery ${money(bill.extra_cost, currency)}`] : []), ...(bill.tax > 0 ? [`tax ${money(bill.tax, currency)}`] : []),
+    `total ${money(bill.total, currency)}`, ...(bill.returned > 0 ? [`sent back ${money(bill.returned, currency)}`] : []),
+    ...(back ? [] : [purchaseState(bill, currency).replace(/^[CP]/, (letter) => letter.toLowerCase())]),
+  ];
+  return {
+    type: "table", title: `${back ? "Return to supplier" : "Purchase"} ${bill.no}`, note: facts.join(", "), total: bill.items.length,
+    columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Buy price", number: true }, { label: "Amount", number: true }],
+    rows: bill.items.map((item) => [item.name, `${qty(item.qty)} ${item.unit}`, money(item.price, currency), money(item.net, currency)]),
+    marks: bill.items.map(() => null),
+  };
+}
+
+export const SUPPLIER_WORDS: Record<SupplierLedgerRow["kind"], string> = {
+  opening: "We owed from before", purchase: "Purchase", payment: "We paid", return: "Goods sent back", refund: "Money came back", cancel: "Purchase cancelled",
+};
+
+export function supplierLedgerTable(ledger: SupplierLedger, currency: string, note: string): View {
+  return {
+    type: "table", title: `${ledger.person.name}: ledger`, total: ledger.total,
+    note: `${note}, we owed ${balanceText(ledger.opening, currency)} at the start, ${balanceText(ledger.closing, currency)} at the end`,
+    columns: [{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "We owe", number: true }],
+    rows: ledger.rows.map((row) => [
+      shortDay(row.day), `${SUPPLIER_WORDS[row.kind]}${row.purchase_no === null ? "" : ` ${row.purchase_no}`}${row.note === null ? "" : `: ${row.note}`}`,
+      money(row.amount, currency), balanceText(row.balance, currency),
+    ]),
+    marks: ledger.rows.map(() => null),
+  };
+}
+
+export function supplierTable(rows: readonly Customer[], total: number, currency: string): View {
+  return {
+    type: "table", title: "Suppliers", note: null, total,
+    columns: [{ label: "Name", number: false }, { label: "Phone", number: false }, { label: "We owe", number: true }],
+    rows: rows.map((row) => [row.name, row.phone ?? "—", balanceText(weOwe(row), currency)]),
+    marks: rows.map(() => null),
   };
 }
 

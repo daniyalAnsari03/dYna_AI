@@ -52,7 +52,7 @@ const WORDS: Record<string, string> = {
   too_little: "There is not enough stock for this.",
   unit_fixed: "The unit cannot change, because stock was recorded in it.",
   card_differs: "This card is not the newest one. Load the page again.",
-  file_type: "Only Excel files that end in .xlsx can be read. In Excel choose Save As and pick .xlsx.",
+  file_type: "This file cannot be read. Use an Excel file that ends in .xlsx, or a photo as JPG or PNG.",
   file_too_large: "This file is too large. The limit is 3 MB.",
   file_empty: "No list was found in this file. The first row needs headings.",
 };

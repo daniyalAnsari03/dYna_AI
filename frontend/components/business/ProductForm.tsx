@@ -9,7 +9,7 @@ import { ErrorLine, MAIN_BTN } from "./parts";
 import { LABEL } from "./SetupFields";
 import { useLoaded } from "./useLoaded";
 
-const UNITS = ["piece", "kg", "gram", "litre", "packet", "box", "bottle", "bag", "metre", "dozen"];
+export const UNITS = ["piece", "kg", "gram", "litre", "packet", "box", "bottle", "bag", "metre", "dozen"];
 const shown = (value: number | null) => (value === null ? "" : amount(value));
 
 type Draft = {

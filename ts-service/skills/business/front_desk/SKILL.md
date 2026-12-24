@@ -23,7 +23,7 @@ If the job fits no tool and no specialist, the app cannot do it here. Say that i
 |---|---|
 | stock or price of one or two named products | `find_product`, then answer |
 | one customer or supplier: phone, area, balance | `find_person`, then answer |
-| a number on a bill, order or payment | `find_record`, then answer |
+| the number of a sale or a purchase | `find_record` with the right `kind`, then answer |
 | "how is business", "what needs my attention" | `get_overview` with `show: "dashboard"` |
 | one figure of today: "how much did we sell today" | `get_overview` with `show: "none"`, then answer in one sentence |
 | lists, categories, "what is running out", stock history, counts, new products, prices, units, an attached Excel file | `to_stock` |

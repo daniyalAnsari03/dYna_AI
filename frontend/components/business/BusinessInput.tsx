@@ -3,19 +3,27 @@
 import { useEffect, useRef, useState } from "react";
 import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
+import { buys, leads, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { openDialog } from "@/lib/businessDialogs";
-import { uploadSheet, type SentFile } from "@/lib/businessWork";
+import { isPhoto, PHOTO_TYPES, uploadPhoto, uploadSheet, type SentFile } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { BOX, BusinessDialog, ErrorLine, IconBox, Row } from "./parts";
 
 const MOST_FILES = 3;
 
-type Action = "product" | "import" | "attach";
+type Action = "scan" | "purchase" | "product" | "import" | "attach";
 const ACTIONS: readonly { id: Action; label: string; sub: string; icon: IconName }[] = [
+  { id: "scan", label: "Scan a bill", sub: "From camera or gallery", icon: "camera" },
+  { id: "purchase", label: "New supplier bill", sub: "Goods that came in, with their prices", icon: "truck" },
   { id: "product", label: "New product", sub: "Name, price and stock", icon: "box" },
   { id: "import", label: "Import products", sub: "From an Excel file", icon: "file" },
   { id: "attach", label: "Attach Excel", sub: "Ask about a file in the chat", icon: "link" },
+];
+
+/** What this person may add here; the first photo or file of the list is what can be dropped. */
+export const addsOf = (business: MyBusiness): Action[] => [
+  ...(buys(business) ? (["scan", "purchase"] as const) : []), ...(leads(business) ? (["product", "import", "attach"] as const) : []),
 ];
 
 type Attached = { key: number; name: string; file: SentFile | null };
@@ -23,14 +31,13 @@ type Attached = { key: number; name: string; file: SentFile | null };
 /** The round input at the bottom of the overview and of every chat. */
 export default function BusinessInput({
   placeholder,
-  leader,
+  adds,
   busy = false,
   autoFocus = false,
   onSend,
 }: {
   placeholder: string;
-  /** may add products and attach files */
-  leader: boolean;
+  adds: readonly Action[];
   /** an answer is being written: typing goes on, sending waits */
   busy?: boolean;
   autoFocus?: boolean;
@@ -43,6 +50,8 @@ export default function BusinessInput({
   const [adding, setAdding] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const actions = ACTIONS.filter((action) => adds.includes(action.id));
   const next = useRef(0);
 
   useEffect(() => {
@@ -66,7 +75,7 @@ export default function BusinessInput({
     const key = next.current;
     setFiles((now) => [...now, { key, name: chosen.name, file: null }]);
     try {
-      const { id, name } = await uploadSheet(chosen);
+      const { id, name } = await (isPhoto(chosen.name) || chosen.type.startsWith("image/") ? uploadPhoto(chosen) : uploadSheet(chosen));
       setFiles((now) => now.map((item) => (item.key === key ? { ...item, file: { id, name } } : item)));
     } catch (reason) {
       setFiles((now) => now.filter((item) => item.key !== key));
@@ -84,6 +93,8 @@ export default function BusinessInput({
 
   const act = (id: Action) => {
     if (id === "attach") picker.current?.click();
+    else if (id === "scan") camera.current?.click();
+    else if (id === "purchase") openDialog({ kind: "new-purchase", person: null });
     else openDialog(id === "import" ? { kind: "import" } : { kind: "form", product: null });
   };
   const plus = <Icon name="plus" size={phone ? 20 : 18} />;
@@ -96,19 +107,23 @@ export default function BusinessInput({
         send();
       }}
     >
-      {leader && (
-        <input
-          ref={picker}
-          type="file"
-          accept=".xlsx"
-          hidden
-          aria-label="Excel file"
-          onChange={(event) => {
-            const chosen = event.target.files?.[0];
-            if (chosen !== undefined) void attach(chosen);
-            event.target.value = "";
-          }}
-        />
+      {([["attach", picker, ".xlsx", "Excel file"], ["scan", camera, PHOTO_TYPES, "Photo of a bill"]] as const).map(
+        ([id, ref, accept, label]) =>
+          adds.includes(id) && (
+            <input
+              key={id}
+              ref={ref}
+              type="file"
+              accept={accept}
+              hidden
+              aria-label={label}
+              onChange={(event) => {
+                const chosen = event.target.files?.[0];
+                if (chosen !== undefined) void attach(chosen);
+                event.target.value = "";
+              }}
+            />
+          ),
       )}
       {error !== null && (
         <div className="mb-2 px-3">
@@ -119,7 +134,7 @@ export default function BusinessInput({
         <ul className="mb-2 flex flex-wrap gap-2 px-1">
           {files.map((item) => (
             <li key={item.key} className="ui-chip min-w-0 max-w-full border border-input-line">
-              <Icon name="file" size={15} />
+              <Icon name={isPhoto(item.name) ? "image" : "file"} size={15} />
               <span className="min-w-0 truncate">{item.name}</span>
               {item.file === null ? (
                 <span role="status" className="text-text-secondary">
@@ -140,10 +155,10 @@ export default function BusinessInput({
         </ul>
       )}
       <div
-        className={`flex items-end rounded-[26px] border max-lg:min-h-12 max-lg:gap-3 max-lg:rounded-[24px] max-lg:p-[5px] lg:min-h-[51px] lg:border-input-line lg:bg-input lg:p-[7px] ${leader ? "lg:pl-[13px]" : "lg:pl-5 max-lg:pl-[17px]"}`}
+        className={`flex items-end rounded-[26px] border max-lg:min-h-12 max-lg:gap-3 max-lg:rounded-[24px] max-lg:p-[5px] lg:min-h-[51px] lg:border-input-line lg:bg-input lg:p-[7px] ${actions.length > 0 ? "lg:pl-[13px]" : "lg:pl-5 max-lg:pl-[17px]"}`}
         style={phone ? { background: "var(--m-input)", borderColor: "var(--m-input-line)" } : undefined}
       >
-        {leader &&
+        {actions.length > 0 &&
           (phone ? (
             <button
               type="button"
@@ -161,7 +176,7 @@ export default function BusinessInput({
               width={230}
               gap={12}
               triggerClassName="ui-focus mr-2 grid size-9 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-sel"
-              items={ACTIONS.map((action) => ({
+              items={actions.map((action) => ({
                 label: action.label,
                 icon: <Icon name={action.icon} size={17} strokeWidth={1.5} />,
                 onSelect: () => act(action.id),
@@ -188,7 +203,7 @@ export default function BusinessInput({
             }}
             onDrop={(event) => {
               const dropped = event.dataTransfer.files[0];
-              if (dropped === undefined || !leader) return;
+              if (dropped === undefined || !adds.includes(dropped.type.startsWith("image/") ? "scan" : "attach")) return;
               event.preventDefault();
               void attach(dropped);
             }}
@@ -206,7 +221,7 @@ export default function BusinessInput({
       </div>
       <BusinessDialog open={adding} title="Add" onClose={() => setAdding(false)}>
         <div className={`${BOX} shrink-0`}>
-          {ACTIONS.map((action) => (
+          {actions.map((action) => (
             <Row
               key={action.label}
               left={<IconBox name={action.icon} />}

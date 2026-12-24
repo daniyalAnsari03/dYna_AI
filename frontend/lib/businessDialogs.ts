@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Purchase, Supplier } from "./businessPurchases";
 import type { Customer, Sale } from "./businessSales";
 import type { Product } from "./businessWork";
 
@@ -18,7 +19,17 @@ export type BusinessDialogState =
   | { kind: "customer"; person: Customer }
   | { kind: "customer-form"; person: Customer | null }
   | { kind: "payment"; person: Customer }
-  | { kind: "ledger"; person: Customer };
+  | { kind: "ledger"; person: Customer }
+  | { kind: "add-buying" }
+  | { kind: "new-purchase"; person: Supplier | null }
+  | { kind: "purchase"; no: number }
+  | { kind: "purchase-photo"; no: number }
+  | { kind: "purchase-return"; bill: Purchase }
+  | { kind: "purchase-cancel"; bill: Purchase }
+  | { kind: "supplier"; person: Supplier }
+  | { kind: "supplier-form"; person: Supplier | null }
+  | { kind: "supplier-payment"; person: Supplier }
+  | { kind: "supplier-ledger"; person: Supplier };
 
 let shown: BusinessDialogState | null = null;
 /** a short line after saving, "Saved. ..." */

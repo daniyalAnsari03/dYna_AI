@@ -184,6 +184,10 @@ export function initials(name: string): string {
 /** The owner and the managers: they add, change and import. */
 export const leads = ({ me }: { me: { role: Role } }) => me.role === "owner" || me.role === "manager";
 
+/** Who enters supplier bills and sees what the shop owes. */
+export const buys = ({ shop, me }: MyBusiness) =>
+  me.role !== "salesman" && (shop.sections.includes("purchases") || shop.sections.includes("suppliers"));
+
 export const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? name;
 
 /** "Thursday, 24 December" */
@@ -289,6 +293,18 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: `${actor} took goods of sale ${String(details.sale_no)} back`, sub: figure(details.total) };
     case "sale.cancelled":
       return { title: `${actor} cancelled sale ${String(details.no)}`, sub: figure(details.total) };
+    case "supplier.created":
+      return { title: `${actor} added a supplier`, sub: name };
+    case "supplier.updated":
+      return { title: `${actor} changed a supplier`, sub: name };
+    case "supplier.paid":
+      return { title: `${actor} paid ${name}`, sub: figure(details.amount) };
+    case "purchase.created":
+      return { title: `${actor} entered purchase ${String(details.no)}`, sub: [name === "none" ? "" : name, figure(details.total)].filter(Boolean).join(", ") };
+    case "purchase.returned":
+      return { title: `${actor} sent goods of purchase ${String(details.purchase_no)} back`, sub: figure(details.total) };
+    case "purchase.cancelled":
+      return { title: `${actor} cancelled purchase ${String(details.no)}`, sub: figure(details.total) };
     default:
       return { title: `${actor} made a change`, sub: "" };
   }

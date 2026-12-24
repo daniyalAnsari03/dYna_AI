@@ -1,0 +1,332 @@
+"use client";
+
+import { useRef, useState } from "react";
+import Icon from "@/components/ui/icons";
+import { businessErrorMessage } from "@/lib/businessApi";
+import { closeDialog, openDialog } from "@/lib/businessDialogs";
+import {
+  checkPurchase,
+  checkPurchaseCancel,
+  checkPurchaseReturn,
+  findProducts,
+  listSuppliers,
+  type Purchase,
+  type PurchaseForm as Body,
+  type Supplier,
+} from "@/lib/businessPurchases";
+import { returnable, today, type Method } from "@/lib/businessSales";
+import { amount, PHOTO_TYPES, typedNumber, unitsOf, uploadPhoto, type Product, type SentFile } from "@/lib/businessWork";
+import { CheckedForm, useChecked } from "./CheckedCard";
+import { ChoiceField, EXAMPLE, NumberField, TextField } from "./forms";
+import { BOX, ErrorLine, IconBox, Row } from "./parts";
+import { UNITS } from "./ProductForm";
+import { DayField, Finder, MethodField } from "./SaleForms";
+import { owedLabel } from "./SupplierDialogs";
+
+type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
+
+/** product null: something new, with its own selling price */
+export type PurchaseLine = {
+  key: number; product: Product | null; name: string; qty: string; unit: string; cost: string; discount: string; retail: string; expiry: string;
+};
+export type PurchaseDraft = {
+  supplier: Pick<Supplier, "id"> | null;
+  billNo: string;
+  lines: readonly PurchaseLine[];
+  extra: string;
+  tax: string;
+  part: boolean;
+  paid: string;
+  method: Method;
+  date: string;
+  photo: SentFile | null;
+};
+
+/** What was typed, as the server wants it, or what is wrong with it. */
+export function readPurchase(draft: PurchaseDraft): { form: Body } | { mistake: string } {
+  if (draft.supplier === null) return { mistake: "Choose the supplier." };
+  if (draft.lines.length === 0) return { mistake: "Add at least one product." };
+  const items: Body["items"] = [];
+  for (const line of draft.lines) {
+    const [qty, cost, discount, retail] = [line.qty, line.cost, line.discount, line.retail].map(typedNumber) as (number | null)[];
+    if (qty === null || !(qty! > 0)) return { mistake: `${line.name}: write how many came, as a number.` };
+    if (line.unit.trim() === "") return { mistake: `${line.name}: write the unit, for example piece or kg.` };
+    // an empty price is not free: 0 has to be written
+    if (cost === null || Number.isNaN(cost)) return { mistake: `${line.name}: write the buy price as a number. For free goods write 0.` };
+    if (Number.isNaN(discount)) return { mistake: `${line.name}: write the discount as a number.` };
+    if (Number.isNaN(retail)) return { mistake: `${line.name}: write the retail price as a number.` };
+    items.push({
+      product_id: line.product?.id ?? null, new_product: line.product === null ? { name: line.name, category: null, retail: retail!, wholesale: null } : null,
+      qty: qty!, unit: line.unit.trim(), cost: cost!, discount: discount!, expiry: line.expiry || null,
+    });
+  }
+  const [extra, tax] = [typedNumber(draft.extra), typedNumber(draft.tax)];
+  if (Number.isNaN(extra)) return { mistake: "Delivery: write only a number." };
+  if (Number.isNaN(tax)) return { mistake: "Tax: write only a number." };
+  const paid = draft.part ? (typedNumber(draft.paid) ?? 0) : null;
+  if (Number.isNaN(paid)) return { mistake: "Paid now: write only a number." };
+  if (draft.date === "") return { mistake: "Choose the day of the bill." };
+  return {
+    form: {
+      person_id: draft.supplier.id, bill_no: draft.billNo.trim() || null, date: draft.date, items, extra_cost: extra, tax, paid,
+      method: paid === 0 ? null : draft.method, file_id: draft.photo?.id ?? null,
+    },
+  };
+}
+
+const purchaseNumber = (saved: string | null) => Number(/^Saved\. This is purchase (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
+
+export function PurchaseForm({ person, expiry, currency, busy, setBusy }: Busy & { person: Supplier | null; expiry: boolean; currency: string }) {
+  const [supplier, setSupplier] = useState<Supplier | null>(person);
+  const [billNo, setBillNo] = useState("");
+  const [lines, setLines] = useState<PurchaseLine[]>([]);
+  const [extra, setExtra] = useState("");
+  const [tax, setTax] = useState("");
+  const [part, setPart] = useState(false);
+  const [paid, setPaid] = useState("");
+  const [method, setMethod] = useState<Method>("cash");
+  const [date, setDate] = useState(today);
+  const [photo, setPhoto] = useState<SentFile | null>(null);
+  const next = useRef(0);
+  const checked = useChecked(setBusy, (card) => {
+    const no = purchaseNumber(card.saved);
+    if (Number.isNaN(no)) closeDialog();
+    else openDialog({ kind: "purchase", no });
+  });
+  const change = (key: number, more: Partial<PurchaseLine>) => setLines((now) => now.map((line) => (line.key === key ? { ...line, ...more } : line)));
+  const add = (product: Product | null, name: string) => {
+    checked.setError(null);
+    next.current += 1;
+    const key = next.current;
+    setLines((now) => [...now, { key, product, name, qty: "", unit: product?.base_unit ?? "piece", cost: "", discount: "", retail: "", expiry: "" }]);
+  };
+  const submit = () => {
+    const read = readPurchase({ supplier, billNo, lines, extra, tax, part, paid, method, date, photo });
+    if ("mistake" in read) checked.setError(read.mistake);
+    else void checked.check((id) => checkPurchase(id, read.form));
+  };
+
+  return (
+    <CheckedForm checked={checked} busy={busy} onCheck={submit}>
+      {supplier === null ? (
+        <Finder<Supplier>
+          label="Supplier"
+          autoFocus
+          find={async (query) => (await listSuppliers({ query, owing: false, offset: 0, limit: 6 })).rows}
+          row={(item) => ({ key: item.id, title: item.name, sub: item.phone ?? "", right: owedLabel(item.balance) })}
+          onPick={setSupplier}
+          none="No supplier was found. Add the supplier first."
+        />
+      ) : (
+        <div className={`${BOX} shrink-0`}>
+          <Row
+            left={<IconBox name="truck" />}
+            title={supplier.name}
+            sub={owedLabel(supplier.balance)}
+            right={<RemoveButton name={supplier.name} onClick={() => setSupplier(null)} />}
+          />
+        </div>
+      )}
+      <div className="flex gap-3">
+        <TextField label="Bill number" value={billNo} maxLength={40} placeholder={EXAMPLE} onChange={setBillNo} />
+        <DayField label="Day" value={date} max={today()} onChange={setDate} />
+      </div>
+
+      {lines.length > 0 && (
+        <div className={`${BOX} shrink-0`}>
+          {lines.map((line) => (
+            <LineFields key={line.key} line={line} expiry={expiry} onChange={(more) => change(line.key, more)} onRemove={() => setLines((now) => now.filter((item) => item.key !== line.key))} />
+          ))}
+        </div>
+      )}
+      <Finder<Product>
+        label={lines.length === 0 ? "Product" : "Another product"}
+        find={findProducts}
+        row={(item) => ({ key: item.id, title: item.name, sub: `${amount(item.stock)} ${item.base_unit} in stock`, right: item.cost === undefined || item.cost === null ? "" : `last ${amount(item.cost)}` })}
+        onPick={(product) => add(product, product.name)}
+        onNew={(name) => add(null, name)}
+        none="No product was found."
+      />
+
+      <div className="flex gap-3">
+        <NumberField label="Delivery cost" value={extra} after={currency} onChange={setExtra} />
+        <NumberField label="Tax on the bill" value={tax} after={currency} onChange={setTax} />
+      </div>
+      <div className="flex gap-3">
+        <ChoiceField
+          label="Payment"
+          value={part ? "On credit" : "Paid in full"}
+          choices={[
+            { label: "Paid in full", on: !part, pick: () => setPart(false) },
+            { label: "On credit", hint: "You pay nothing or a part now", on: part, pick: () => setPart(true) },
+          ]}
+        />
+        <MethodField value={method} onPick={setMethod} />
+      </div>
+      {part && <NumberField label="Paid now" value={paid} after={currency} onChange={setPaid} />}
+      <PhotoField photo={photo} onChange={setPhoto} />
+    </CheckedForm>
+  );
+}
+
+function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={`Remove ${name}`} onClick={onClick} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
+      <Icon name="close" size={17} />
+    </button>
+  );
+}
+
+function LineFields({
+  line,
+  expiry,
+  onChange,
+  onRemove,
+}: {
+  line: PurchaseLine;
+  expiry: boolean;
+  onChange: (more: Partial<PurchaseLine>) => void;
+  onRemove: () => void;
+}) {
+  const { product } = line;
+  const units = product === null ? [] : unitsOf(product);
+  const size = units.find((unit) => unit.name === line.unit)?.contains ?? 1;
+  const last = product?.cost ?? null;
+  return (
+    <fieldset className="flex flex-col gap-3 border-t border-row-line px-4 py-3.5 first:border-t-0">
+      <legend className="sr-only">{line.name}</legend>
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
+          {line.name}
+          <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">
+            {product === null ? "New product" : `${amount(product.stock)} ${product.base_unit} in stock`}
+          </span>
+        </p>
+        <RemoveButton name={line.name} onClick={onRemove} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <NumberField label="How many" value={line.qty} autoFocus after={units.length === 1 ? line.unit : undefined} onChange={(qty) => onChange({ qty })} />
+        {product === null ? (
+          <TextField label="Unit" value={line.unit} maxLength={30} suggestions={UNITS} onChange={(unit) => onChange({ unit })} />
+        ) : (
+          units.length > 1 && (
+            <ChoiceField
+              label="Unit"
+              value={line.unit}
+              width={220}
+              choices={units.map(({ name, contains }) => ({
+                label: name,
+                hint: contains === 1 ? undefined : `${amount(contains)} ${product.base_unit}`,
+                on: name === line.unit,
+                pick: () => onChange({ unit: name }),
+              }))}
+            />
+          )
+        )}
+        <NumberField
+          label={`Buy price per ${line.unit.trim() || "unit"}`}
+          value={line.cost}
+          placeholder={last === null ? "0" : `last ${amount(Math.round(last * size * 100) / 100)}`}
+          onChange={(cost) => onChange({ cost })}
+        />
+        <NumberField label="Discount" value={line.discount} onChange={(discount) => onChange({ discount })} />
+        {product === null && <NumberField label={`Retail price per ${line.unit.trim() || "unit"}`} value={line.retail} onChange={(retail) => onChange({ retail })} />}
+        {expiry && <DayField label="Expires" value={line.expiry} onChange={(day) => onChange({ expiry: day })} />}
+      </div>
+    </fieldset>
+  );
+}
+
+/** The photo is kept with the bill; it is not read here. */
+function PhotoField({ photo, onChange }: { photo: SentFile | null; onChange: (photo: SentFile | null) => void }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const read = async (chosen: File) => {
+    setReading(true);
+    setError(null);
+    try {
+      onChange(await uploadPhoto(chosen));
+    } catch (reason) {
+      setError(businessErrorMessage(reason));
+    } finally {
+      setReading(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <input
+        ref={picker}
+        type="file"
+        accept={PHOTO_TYPES}
+        hidden
+        aria-label="Photo of the bill"
+        onChange={(event) => {
+          const chosen = event.target.files?.[0];
+          if (chosen !== undefined) void read(chosen);
+          event.target.value = "";
+        }}
+      />
+      <div className={`${BOX} shrink-0`}>
+        {photo === null ? (
+          <Row left={<IconBox name="camera" />} title={reading ? "Reading…" : "Photo of the bill"} sub="Kept with the bill, if you want" onClick={() => !reading && picker.current?.click()} />
+        ) : (
+          <Row left={<IconBox name="image" />} title={photo.name} sub="Kept with the bill" right={<RemoveButton name="the photo" onClick={() => onChange(null)} />} />
+        )}
+      </div>
+      <ErrorLine>{error}</ErrorLine>
+    </div>
+  );
+}
+
+export function PurchaseReturnForm({ bill, busy, setBusy }: Busy & { bill: Purchase }) {
+  const items = returnable(bill);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [note, setNote] = useState("");
+  const checked = useChecked(setBusy, () => openDialog({ kind: "purchase", no: bill.no }));
+  const submit = () => {
+    const back: { product_id: string; qty: number; unit: string }[] = [];
+    for (const { product_id, name, unit } of items) {
+      const qty = typedNumber(typed[product_id] ?? "");
+      if (qty === null || qty === 0) continue;
+      if (Number.isNaN(qty)) return checked.setError(`${name}: write how many, as a number.`);
+      back.push({ product_id, qty, unit });
+    }
+    if (back.length === 0) return checked.setError("Write how many go back.");
+    void checked.check((id) => checkPurchaseReturn(id, bill.no, { items: back, note: note.trim() || null, date: today() }));
+  };
+  return (
+    <CheckedForm checked={checked} busy={busy} onCheck={submit}>
+      {items.map(({ product_id, name, unit, left }) => (
+        <NumberField
+          key={product_id}
+          label={`${name} (up to ${amount(left)})`}
+          value={typed[product_id] ?? ""}
+          after={unit}
+          onChange={(value) => setTyped((now) => ({ ...now, [product_id]: value }))}
+        />
+      ))}
+      <p className="leading-[1.5] text-text-secondary">You owe the supplier less by the value of these goods.</p>
+      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+    </CheckedForm>
+  );
+}
+
+export function PurchaseCancelForm({ bill, busy, setBusy }: Busy & { bill: Purchase }) {
+  const [reason, setReason] = useState("");
+  const checked = useChecked(setBusy, () => openDialog({ kind: "purchase", no: bill.no }));
+  return (
+    <CheckedForm
+      checked={checked}
+      busy={busy}
+      saveLabel="Cancel this bill"
+      onCheck={() => {
+        if (reason.trim() === "") checked.setError("Write why the bill is cancelled.");
+        else void checked.check((id) => checkPurchaseCancel(id, bill.no, { reason: reason.trim(), date: today() }));
+      }}
+    >
+      <p className="leading-[1.5] text-text-secondary">The goods leave the stock again. The bill stays in the list as cancelled.</p>
+      <TextField label="Why" value={reason} maxLength={200} placeholder={EXAMPLE} onChange={setReason} />
+    </CheckedForm>
+  );
+}

@@ -10,7 +10,7 @@ import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog"
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
-import { leads, whenText, type MyBusiness } from "@/lib/business";
+import { buys, leads, whenText, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import {
   loadChats,
@@ -23,10 +23,10 @@ import {
   useChatList,
   type Turn,
 } from "@/lib/businessChats";
-import type { ChatRow, SentFile } from "@/lib/businessWork";
+import { isPhoto, type ChatRow, type SentFile } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import BusinessCard from "./BusinessCard";
-import BusinessInput from "./BusinessInput";
+import BusinessInput, { addsOf } from "./BusinessInput";
 import { DataView } from "./DataView";
 import InputPage from "./InputPage";
 import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN, Row, TITLE } from "./parts";
@@ -61,10 +61,11 @@ export function deleteState(chat: ChatRow, done?: () => void): ConfirmState {
 export const NewChatPage = () => <WithBusiness>{(business) => <NewChat business={business} />}</WithBusiness>;
 
 /** Questions that work today, for the role of this person. */
-export function firstQuestions({ me }: MyBusiness): string[] {
-  if (me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?"];
+export function firstQuestions(business: MyBusiness): string[] {
+  const buying = buys(business) ? ["Whom do we have to pay?"] : [];
+  if (business.me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?", ...buying];
   const both = ["Which products are low in stock?", "Show me the sales of today", "Make a new sale"];
-  return leads({ me }) ? [...both, "What is my stock worth?"] : both;
+  return leads(business) ? [...both, "What is my stock worth?", ...buying] : both;
 }
 
 function NewChat({ business }: { business: MyBusiness }) {
@@ -73,7 +74,7 @@ function NewChat({ business }: { business: MyBusiness }) {
   return (
     <InputPage
       width={WIDTH}
-      footer={<BusinessInput autoFocus placeholder="Ask about your business" leader={leads(business)} onSend={start} />}
+      footer={<BusinessInput autoFocus placeholder="Ask about your business" adds={addsOf(business)} onSend={start} />}
     >
       <div>
         <h1 className={TITLE}>What do you need?</h1>
@@ -234,7 +235,7 @@ function Chat({ id, business }: { id: string; business: MyBusiness }) {
         <BusinessInput
           autoFocus
           placeholder="Reply"
-          leader={leads(business)}
+          adds={addsOf(business)}
           busy={chat.busy || chat.status === "loading"}
           onSend={(text, files) => sendMessage(id, text, files)}
         />
@@ -281,7 +282,7 @@ function Question({ turn }: { turn: Turn }) {
     <div className={`flex flex-col items-end gap-2 ${turn.fresh ? "ui-rise-in" : ""}`}>
       {turn.files.map((file) => (
         <span key={file.id} className="ui-chip max-w-[85%] !bg-bubble">
-          <Icon name="file" size={15} />
+          <Icon name={isPhoto(file.name) ? "image" : "file"} size={15} />
           <span className="min-w-0 truncate">{file.name}</span>
         </span>
       ))}

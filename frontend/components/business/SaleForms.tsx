@@ -19,7 +19,7 @@ import {
   type Sale,
   type SaleForm as SaleBody,
 } from "@/lib/businessSales";
-import { amount, listProducts, typedNumber, type Product } from "@/lib/businessWork";
+import { amount, listProducts, typedNumber, unitsOf, type Product } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { ChoiceField, EXAMPLE, NumberField, TextField } from "./forms";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
@@ -52,12 +52,13 @@ export function MethodField({ value, onPick }: { value: Method; onPick: (method:
 }
 
 /** Type a name, pick one of the rows below. */
-function Finder<T>({
+export function Finder<T>({
   label,
   find,
   row,
   onPick,
   none,
+  onNew,
   autoFocus,
 }: {
   label: string;
@@ -65,6 +66,8 @@ function Finder<T>({
   row: (item: T) => { key: string; title: string; sub: string; right: string };
   onPick: (item: T) => void;
   none: string;
+  /** offers what was typed as something new */
+  onNew?: (name: string) => void;
   autoFocus?: boolean;
 }) {
   const [typed, setTyped] = useState("");
@@ -121,7 +124,7 @@ function Finder<T>({
       <ErrorLine>{error}</ErrorLine>
       {rows !== null && (
         <div className={`${BOX} mt-2`}>
-          {rows.length === 0 && <p className="px-4 py-3 text-text-secondary">{none}</p>}
+          {rows.length === 0 && <p className="border-b border-row-line px-4 py-3 text-text-secondary last:border-b-0">{none}</p>}
           {rows.map((item) => {
             const { key, title, sub, right } = row(item);
             return (
@@ -137,6 +140,17 @@ function Finder<T>({
               />
             );
           })}
+          {onNew !== undefined && found?.query === query && (
+            <Row
+              left={<IconBox name="plus" />}
+              title={`Add "${query}"`}
+              sub="As something new"
+              onClick={() => {
+                onNew(query);
+                setTyped("");
+              }}
+            />
+          )}
         </div>
       )}
     </div>
@@ -145,7 +159,6 @@ function Finder<T>({
 
 type Line = { product: Product; qty: string; unit: string; price: string };
 type PriceKind = SaleBody["price_kind"];
-const unitsOf = (product: Product) => [{ name: product.base_unit, contains: 1 }, ...product.units];
 /** The saved price for one of the unit; the server uses it when no other one is typed. */
 const savedPrice = (line: Line, kind: PriceKind) => {
   const price = line.product[kind];

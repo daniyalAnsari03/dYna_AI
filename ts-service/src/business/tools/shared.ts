@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { Customer, Product } from "../store.js";
+import { weOwe, type Customer, type Product } from "../store.js";
 import { defineTool, type Run } from "../registry.js";
-import { peopleTable, productTable } from "../views.js";
+import { peopleTable, productTable, supplierTable } from "../views.js";
 import { ALL } from "./fields.js";
 
 /** A product as the model reads it: names that explain themselves, no field that its role may not see. */
@@ -30,6 +30,11 @@ export function remember(run: Run, products: readonly Pick<Product, "id" | "name
 /** balance_owed below zero is money the person left in advance. */
 export const personForModel = (person: Customer) => ({
   person_id: person.id, name: person.name, phone: person.phone, area: person.area, balance_owed: person.balance, credit_limit: person.credit_limit,
+});
+
+/** we_owe below zero is money the shop paid in advance. */
+export const supplierForModel = (person: Customer) => ({
+  person_id: person.id, name: person.name, phone: person.phone, we_owe: weOwe(person),
 });
 
 /** The name with the number that stands right behind it in the message: "mug" in "mug 5 ke 3 piece" gives "mug 5". */
@@ -88,7 +93,7 @@ export const findPerson = defineTool({
     "Use it for every person or firm that is named, and always before a tool that needs a person_id. " +
     "Do not use it for staff of the shop, and do not use it for a whole list of people who owe money; the dues report does that. " +
     "Nothing has to be called first. " +
-    "It returns the matches with person_id, phone, area and balance. Two people with the same name are two rows: ask which one, with the area or the phone, and never choose yourself.",
+    "It returns the matches with person_id, phone and the balance: balance_owed is what a customer owes the shop, we_owe is what the shop owes a supplier. Two people with the same name are two rows: ask which one, with the area or the phone, and never choose yourself.",
   input: {
     query: z.string().min(1).max(100).describe("The name or the phone number as the person said it, without titles such as sahib or bhai."),
     kind: z.enum(["customer", "supplier"]).describe("customer buys from the shop, supplier sells to the shop."),
@@ -100,12 +105,17 @@ export const findPerson = defineTool({
   example: { say: "what does Example Store owe us?", input: { query: "Example Store", kind: "customer" } },
   busy: "Looking up the person",
   async run({ query, kind }, run, show) {
-    const { rows } = await run.shop.findPeople(kind, query, 5);
+    const longer = numberedName(query, run.said);
+    const [found, numbered] = await Promise.all([
+      run.shop.findPeople(kind, query, 5), longer === null ? { rows: [] } : run.shop.findPeople(kind, longer, 1),
+    ]);
+    const exact = numbered.rows.filter((row) => row.name.toLowerCase() === longer?.toLowerCase());
+    const rows = [...exact, ...found.rows.filter((row) => row.id !== exact[0]?.id)].slice(0, 5);
     remember(run, rows.filter((row) => row.match >= 0.8).map((row) => ({ id: row.id, name: `${row.name} (${kind})` })).reverse());
     if (rows.length === 0) return { data: { rows: [], checked: `all ${kind}s of the shop for "${query}"` } };
     return {
-      data: { rows: rows.map((row) => ({ ...personForModel(row), match: row.match })), total_count: rows.length, complete: rows.length < 5 },
-      ...(show === "table" ? { view: peopleTable(kind === "customer" ? "Customers" : "Suppliers", rows, rows.length, run.mine.shop.currency) } : {}),
+      data: { rows: rows.map((row) => ({ ...(kind === "customer" ? personForModel(row) : supplierForModel(row)), match: row.match })), total_count: rows.length, complete: rows.length < 5 },
+      ...(show === "table" ? { view: kind === "customer" ? peopleTable("Customers", rows, rows.length, run.mine.shop.currency) : supplierTable(rows, rows.length, run.mine.shop.currency) } : {}),
     };
   },
 });

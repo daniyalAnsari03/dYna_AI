@@ -68,14 +68,14 @@ export function DataTable({ columns, rows, marks, label }: { columns: Column[]; 
 
 export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
   return (
-    <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-[13px] max-lg:grid-flow-row max-lg:grid-cols-2 max-lg:gap-2.5">
+    <div className={`grid shrink-0 gap-[13px] max-lg:grid-cols-2 max-lg:gap-2.5 ${tiles.length > 4 ? "lg:grid-cols-3" : "lg:auto-cols-fr lg:grid-flow-col"}`}>
       {tiles.map((tile) => (
         <div
           key={tile.label}
           className="min-w-0 rounded-[14px] border border-card-line bg-card px-[17px] py-[15px] last:odd:max-lg:col-span-2 max-lg:rounded-[18px]"
         >
           <p className="truncate text-[13px] text-text-secondary max-lg:text-[13.5px]">{tile.label}</p>
-          <p className={`mt-1.5 text-[23px] font-semibold leading-[1.25] tabular-nums [overflow-wrap:anywhere] ${tiles.length > 4 ? "lg:text-[19px]" : ""}`}>{tile.value}</p>
+          <p className={`mt-1.5 text-[23px] font-semibold leading-[1.25] tabular-nums [overflow-wrap:anywhere]`}>{tile.value}</p>
           {tile.note !== null && <p className="mt-1 text-[12.5px] leading-[1.35] text-text-secondary">{tile.note}</p>}
         </div>
       ))}

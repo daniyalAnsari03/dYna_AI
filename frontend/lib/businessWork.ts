@@ -151,13 +151,52 @@ export type SheetFile = {
 };
 export const MAX_FILE_BYTES = 3 * 1024 * 1024;
 
-const base64 = (file: File) =>
+const base64 = (file: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).replace(/^[^,]*,/, ""));
     reader.onerror = () => reject(new Error("The file could not be read."));
     reader.readAsDataURL(file);
   });
+
+// ---------------------------------------------------------------- photos of bills
+
+export const PHOTO_TYPES = "image/jpeg,image/png,image/webp";
+export const isPhoto = (name: string) => /\.(jpe?g|png|webp)$/i.test(name);
+/** Large enough to read small handwriting, small enough to send from a phone. */
+const PHOTO_SIDE = 2200;
+
+/** Turns the photo upright and makes it smaller; the picture itself when the browser cannot. */
+async function smaller(file: File): Promise<Blob> {
+  try {
+    const picture = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, PHOTO_SIDE / Math.max(picture.width, picture.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(picture.width * scale);
+    canvas.height = Math.round(picture.height * scale);
+    const context = canvas.getContext("2d");
+    if (context === null) return file;
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    picture.close();
+    for (const quality of [0.85, 0.6]) {
+      const made = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (made !== null && made.size <= MAX_FILE_BYTES) return made;
+    }
+    return file;
+  } catch {
+    return file;
+  }
+}
+
+export async function uploadPhoto(file: File): Promise<SentFile> {
+  if (!isPhoto(file.name) && !PHOTO_TYPES.split(",").includes(file.type)) throw new ApiError("file_type", 400, "file_type");
+  const picture = await smaller(file);
+  if (picture.size > MAX_FILE_BYTES) throw new ApiError("file_too_large", 413, "file_too_large");
+  const name = `${file.name.replace(/\.[^.]*$/, "").slice(-100) || "photo"}.jpg`;
+  return send<SentFile>("/business/files", "POST", { name, data: await base64(picture) });
+}
 
 /** Only .xlsx, up to 3 MB; anything else is refused before it is sent. */
 export async function uploadSheet(file: File): Promise<SheetFile> {
@@ -186,6 +225,7 @@ export type Product = {
   /** not sent to a role that may not see buy prices */
   cost?: number | null;
 };
+export const unitsOf = (product: Pick<Product, "base_unit" | "units">): Unit[] => [{ name: product.base_unit, contains: 1 }, ...product.units];
 export type ProductList = { total: number; rows: Product[]; categories: string[] };
 export type OverviewData = { tiles: Tile[]; attention: Attention[]; products: number | null; low: number };
 export type ProductForm = {
@@ -242,6 +282,9 @@ export const downloadProducts = () =>
     `/business/products/export?${new URLSearchParams({ timezone: zone() })}`,
     `products-${new Intl.DateTimeFormat("en-CA").format(new Date())}.xlsx`,
   );
+
+/** A picture of the server as an address for an img; give it back with URL.revokeObjectURL. */
+export const readPicture = async (path: string) => URL.createObjectURL(await (await open(path, {})).blob());
 
 /** A file of the server, saved by the browser. */
 export async function downloadFile(path: string, name: string): Promise<void> {

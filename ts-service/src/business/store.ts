@@ -75,7 +75,7 @@ export type Overview = {
   };
 };
 
-/** balance above zero: the person owes the shop. */
+/** balance above zero: the person owes the shop. What the shop owes a supplier is below zero, see weOwe. */
 export type Customer = {
   id: string; kind: "customer" | "supplier"; name: string; phone: string | null; area: string | null;
   credit_limit: number | null; balance: number; rev: number;
@@ -101,11 +101,40 @@ export type Sale = {
   items: SaleItem[]; payments: { day: string; amount: number; method: string }[];
 };
 
-export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import", "customer", "sale", "sale_return", "sale_cancel", "customer_payment"] as const;
+/** What the shop owes this supplier; below zero it paid in advance. */
+export const weOwe = (person: Pick<Customer, "balance">): number => (person.balance === 0 ? 0 : -person.balance);
+/** Amounts and balances from the side of the shop: above zero it owes. */
+export type SupplierLedgerRow = {
+  day: string; kind: "opening" | "purchase" | "payment" | "return" | "refund" | "cancel"; purchase_no: number | null;
+  amount: number; balance: number; note: string | null;
+};
+export type SupplierLedger = { person: Customer; opening: number; closing: number; total: number; rows: SupplierLedgerRow[] };
+export type PurchaseRow = {
+  no: number; kind: "purchase" | "return"; day: string; person_id: string; person: string; bill_no: string | null; total: number; open: number;
+  cancelled: boolean; by: string;
+};
+export type PurchaseItem = {
+  id: string; product_id: string; name: string; qty: number; unit: string; base_qty: number; price: number; discount: number; net: number;
+  /** with its share of the tax: what the supplier takes off for it */
+  value: number;
+  /** of one base unit, with tax and delivery */
+  cost: number;
+  expiry: string | null; returned_qty: number; returned_value: number;
+};
+export type Purchase = {
+  no: number; kind: "purchase" | "return"; day: string; bill_no: string | null; of_purchase: number | null; returns: number[];
+  person: Customer; subtotal: number; extra_cost: number; tax: number; total: number; paid_now: number; returned: number; open: number;
+  note: string | null; photo: boolean; cancelled: boolean; cancel_reason: string | null; by: string;
+  items: PurchaseItem[]; payments: { day: string; amount: number; method: string }[];
+};
+
+export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import", "customer", "sale", "sale_return", "sale_cancel", "customer_payment",
+  "supplier", "purchase", "purchase_return", "purchase_cancel", "supplier_payment"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type SavedResult = { product_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
-  sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string };
+  sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string;
+  purchase_no?: number; of_purchase?: number };
 export type Draft = {
   id: string; kind: DraftKind; card: Card; hash: string; state: DraftState; result: SavedResult | null;
 };
@@ -238,6 +267,22 @@ export class BusinessStore {
           ...who, p_from: list.from, p_to: list.to, p_person: list.person, p_state: list.state, p_limit: list.limit, p_offset: list.offset,
         }),
       sale: (no: number) => this.call<Sale>("biz_sale_get", { ...who, p_no: no }),
+
+      suppliers: (query: string | null, owing: boolean, limit: number, offset: number) =>
+        this.call<{ total: number; owed: number; rows: Customer[] }>("biz_supplier_list", { ...who, p_query: query, p_owing: owing, p_limit: limit, p_offset: offset }),
+      supplierLedger: (person: string, from: string, to: string, limit: number) =>
+        this.call<SupplierLedger>("biz_supplier_ledger", { ...who, p_person: person, p_from: from, p_to: to, p_limit: limit }),
+      purchases: (list: { from: string; to: string; person: string | null; state: SaleState; limit: number; offset: number }) =>
+        this.call<{ total: number; sum: number; open: number; rows: PurchaseRow[] }>("biz_purchase_list", {
+          ...who, p_from: list.from, p_to: list.to, p_person: list.person, p_state: list.state, p_limit: list.limit, p_offset: list.offset,
+        }),
+      purchase: (no: number) => this.call<Purchase>("biz_purchase_get", { ...who, p_no: no }),
+      /** bills that could be the same paper */
+      purchaseTwice: (bill: { person: string; bill_no: string | null; day: string; total: number }) =>
+        this.call<{ rows: { no: number; day: string; total: number; bill_no: string | null; same_number: boolean }[] }>("biz_purchase_twice", {
+          ...who, p_person: bill.person, p_bill: bill.bill_no, p_day: bill.day, p_total: bill.total,
+        }),
+      purchasePhoto: (no: number) => this.call<StoredFile>("biz_purchase_photo", { ...who, p_no: no }),
 
       startChat: (chat: { id: string; messageId: string; title: string; text: string; files: readonly string[] }) =>
         this.call<{ answer_id: string }>("biz_chat_start", {

@@ -25,6 +25,7 @@ const CHAT = "/business/chat";
 const LISTS: Record<string, { title: string; roles: readonly Role[]; add: BusinessDialogState }> = {
   "/business/products": { title: "Products & stock", roles: ["owner", "manager"], add: { kind: "add" } },
   "/business/sales": { title: "Sales", roles: ["owner", "manager", "salesman"], add: { kind: "new-sale", person: null } },
+  "/business/suppliers": { title: "Suppliers & purchases", roles: ["owner", "manager", "accounts"], add: { kind: "add-buying" } },
   "/business/customers": { title: "Customers", roles: ["owner", "manager", "salesman"], add: { kind: "customer-form", person: null } },
 };
 

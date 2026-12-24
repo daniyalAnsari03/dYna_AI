@@ -142,10 +142,10 @@ export const dayLabel = (day: string) =>
 
 export type Returnable = { product_id: string; name: string; unit: string; left: number };
 
-/** What can still come back, one entry per product, in the unit of the bill. */
-export function returnable(sale: Pick<Sale, "items">): Returnable[] {
+/** What can still come back from a sale, or go back to a supplier, one entry per product, in the unit of the bill. */
+export function returnable(bill: { items: readonly Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "returned_qty">[] }): Returnable[] {
   const found = new Map<string, Returnable & { size: number }>();
-  for (const item of sale.items) {
+  for (const item of bill.items) {
     const base = item.base_qty - item.returned_qty;
     const entry = found.get(item.product_id) ?? { product_id: item.product_id, name: item.name, unit: item.unit, left: 0, size: item.base_qty / item.qty };
     entry.left = Math.round((entry.left + base / entry.size) * 1000) / 1000;

@@ -8,6 +8,7 @@ import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import {
   businessNav,
+  buys,
   changeText,
   dayText,
   firstName,
@@ -27,7 +28,7 @@ import { openDialog } from "@/lib/businessDialogs";
 import { loadBusiness, setBusiness } from "@/lib/businessStore";
 import { getOverview } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
-import BusinessInput from "./BusinessInput";
+import BusinessInput, { addsOf } from "./BusinessInput";
 import { CHIP, useNewChat } from "./chatPages";
 import { Tiles } from "./DataView";
 import InputPage from "./InputPage";
@@ -44,6 +45,7 @@ import {
   type ShownLink,
 } from "./teamDialogs";
 import { useLoaded } from "./useLoaded";
+import { useScan } from "./useScan";
 import { useTeam } from "./useTeam";
 import { Leave, WithBusiness } from "./WithBusiness";
 
@@ -56,12 +58,14 @@ function Overview({ business }: { business: MyBusiness }) {
   const phone = useIsPhone();
   const router = useRouter();
   const start = useNewChat();
+  const scan = useScan(start);
   const version = useStockVersion();
   const { data, error } = useLoaded(`overview-${version}`, getOverview);
   const leader = leads(business);
   const stock = data !== null && data.products !== null;
   const chips: { label: string; icon: IconName; run: () => void }[] = [
     ...(me.role === "accounts" ? [] : [{ label: "New sale", icon: "sale" as const, run: () => openDialog({ kind: "new-sale", person: null }) }]),
+    ...(buys(business) ? [{ label: "Scan a bill", icon: "camera" as const, run: scan.pick }] : []),
     ...(leader
       ? [
           { label: "Add product", icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) },
@@ -85,7 +89,9 @@ function Overview({ business }: { business: MyBusiness }) {
               ))}
             </div>
           )}
-          <BusinessInput placeholder="Ask about your business" leader={leader} onSend={start} />
+          <ErrorLine>{scan.error}</ErrorLine>
+          {scan.input}
+          <BusinessInput placeholder="Ask about your business" adds={addsOf(business)} onSend={start} />
         </>
       }
     >
@@ -133,7 +139,7 @@ function Overview({ business }: { business: MyBusiness }) {
       </section>
       )}
       <p className="px-0.5 leading-[1.5] text-text-secondary">
-        Purchases, cash, expenses and orders are being built and open here one after another.
+        Cash, expenses and orders are being built and open here one after another.
       </p>
     </InputPage>
   );

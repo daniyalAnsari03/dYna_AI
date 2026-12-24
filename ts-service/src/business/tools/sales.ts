@@ -5,7 +5,7 @@ import { defineTool } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { LEDGER_WORDS, ledgerTable, saleTable, saleView } from "../views.js";
 import { ALL, BOOKS, HEADS, maybeMoney, method, money, note, page, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
-import { openSale, saleForModel } from "./reading.js";
+import { daysOf, openSale, saleForModel, WRONG_DAYS } from "./reading.js";
 import { personForModel, remember } from "./shared.js";
 
 /** Sales, customers, orders, quotations and price lists: steps 3 and 6. */
@@ -24,9 +24,6 @@ const saleItems = z.array(z.object({
   discount: maybeMoney("Discount on this line as an amount of money; null when none was said."),
 })).min(1).max(100).describe("One entry per product that is sold.");
 const returned = z.array(z.object({ product_id: productId, qty, unit })).min(1).max(100).describe("One entry per product that comes back.");
-
-const WRONG_DAYS = problem("wrong_dates", "These days are not a valid range.", "Work the days out again from today's date in the facts.");
-const daysOf = (from: string, to: string) => (from === to ? shortDay(from) : `${shortDay(from)} to ${shortDay(to)}`);
 
 export const listSales = defineTool({
   name: "list_sales", does: "read", agents: ["sales"], short: "list sales by date, customer or payment state",

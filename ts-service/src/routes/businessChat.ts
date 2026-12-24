@@ -7,12 +7,13 @@ import { zoneOf } from "../business/rules/dates.js";
 import { ROLES, type Role } from "../business/rules/roles.js";
 import type { ChatMessage } from "../business/store.js";
 import { FileProblem, guessColumns, MAX_FILE_BYTES, readWorkbook } from "../business/workbook.js";
+import { photoType } from "../business/photo.js";
 import { XLSX_MIME } from "../tools/fileSupport.js";
 import { idSchema, line, pageSchema, parse, parseId, Refused, type Door } from "./businessDoor.js";
 
 /** The business chat: messages, cards with Allow and Deny, and attached files. */
 
-const HEADS: readonly Role[] = ["owner", "manager"];
+const BOOKS: readonly Role[] = ["owner", "manager", "accounts"];
 
 const messageSchema = z.strictObject({
   message_id: z.string().uuid(),
@@ -24,9 +25,9 @@ const hashSchema = z.strictObject({ hash: z.string().regex(/^[0-9a-f]{64}$/) });
 const readSchema = z.strictObject({ before: z.coerce.number().int().positive().optional() });
 const fileSchema = z.strictObject({ name: line(120), data: z.string().min(1).max(Math.ceil((MAX_FILE_BYTES * 4) / 3) + 8) });
 
-const titleOf = (text: string): string => {
+const titleOf = (text: string, photo: boolean): string => {
   const words = text.replace(/[\p{Cc}\s]+/gu, " ").trim();
-  return words === "" ? "Excel file" : words.length <= 60 ? words : `${words.slice(0, 59).trimEnd()}…`;
+  return words === "" ? (photo ? "Photo of a bill" : "Excel file") : words.length <= 60 ? words : `${words.slice(0, 59).trimEnd()}…`;
 };
 
 /** A saved message as the page gets it; the ids of named products stay here. */
@@ -63,8 +64,9 @@ export function chatRoutes(app: FastifyInstance, door: Door): void {
     const { shop, mine } = await enter(request, ROLES);
     const { id: chatId } = parseId(idSchema, request.params);
     const body = parse(messageSchema, request.body);
+    const photo = body.text === "" && (await shop.file(body.files[0]!)).mime.startsWith("image/");
     const { answer_id: answerId } = await shop.startChat({
-      id: chatId, messageId: body.message_id, title: titleOf(body.text), text: body.text, files: body.files,
+      id: chatId, messageId: body.message_id, title: titleOf(body.text, photo), text: body.text, files: body.files,
     });
 
     // a hijacked answer does not carry the headers that were set before
@@ -113,10 +115,21 @@ export function chatRoutes(app: FastifyInstance, door: Door): void {
   // ---------------------------------------------------------------- files
 
   app.post("/business/files", { bodyLimit: 5 * 1024 * 1024 }, async (request, reply) => {
-    const { shop, mine } = await enter(request, HEADS);
+    const { shop, mine } = await enter(request, BOOKS);
     const { name, data } = parse(fileSchema, request.body);
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Refused(400, "invalid_request");
     const bytes = Buffer.from(data, "base64");
+    const picture = photoType(bytes);
+    if (picture !== null) {
+      if (bytes.length > MAX_FILE_BYTES) throw new Refused(413, "file_too_large");
+      const id = randomUUID();
+      const path = `business/${mine.shop_id}/${id}.${picture.ending}`;
+      await deps.files().upload({ path, data: bytes, contentType: picture.mime });
+      await shop.addFile({ id, name, mime: picture.mime, size: bytes.length, path });
+      return reply.code(201).send({ id, name, photo: true });
+    }
+    // a list of products is for the roles that may add products
+    if (mine.me.role === "accounts") throw new Refused(400, "file_type");
     const sheet = await readWorkbook(bytes).catch((error: unknown) => {
       if (error instanceof FileProblem) throw new Refused(error.code === "file_too_large" ? 413 : 400, error.code);
       throw error;

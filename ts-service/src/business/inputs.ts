@@ -63,7 +63,31 @@ export type SaleReturnInput = {
 };
 export type SaleCancelInput = { sale_no: number; reason: string; date: string };
 export type CustomerPaymentInput = { person_id: string; amount: number; method: Method; date: string; note: string | null };
+export type SupplierInput = { person_id: string | null; name: string; phone: string | null; opening_balance: number | null; date: string };
+export type PurchaseInput = {
+  person_id: string;
+  /** the number on the supplier's paper */
+  bill_no: string | null;
+  date: string;
+  items: {
+    /** exactly one of these two is set */
+    product_id: string | null;
+    new_product: { name: string; category: string | null; retail: number | null; wholesale: number | null } | null;
+    qty: number; unit: string; cost: number; discount: number | null; expiry: string | null;
+  }[];
+  extra_cost: number | null;
+  tax: number | null;
+  /** null: all of it */
+  paid: number | null;
+  method: Method | null;
+  file_id: string | null;
+};
+export type PurchaseReturnInput = { purchase_no: number; items: { product_id: string; qty: number; unit: string }[]; note: string | null; date: string };
+export type PurchaseCancelInput = { purchase_no: number; reason: string; date: string };
+export type SupplierPaymentInput = CustomerPaymentInput;
 export type Inputs = {
+  supplier: SupplierInput; purchase: PurchaseInput; purchase_return: PurchaseReturnInput; purchase_cancel: PurchaseCancelInput;
+  supplier_payment: SupplierPaymentInput;
   customer: CustomerInput; sale: SaleInput; sale_return: SaleReturnInput; sale_cancel: SaleCancelInput; customer_payment: CustomerPaymentInput;
   product: ProductInput; prices: PricesInput; adjust: AdjustInput;
   count: CountInput; archive: ArchiveInput; import: ImportInput;

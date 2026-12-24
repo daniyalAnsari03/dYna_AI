@@ -10,16 +10,16 @@ import type { Desk, Extra, WorkedOut } from "./workOut.js";
 
 /** The cards of sales, returns, customers and their payments: every figure is worked out here. */
 
-const squash = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
-const clean = (text: string | null, max: number) => (text === null ? null : squash(text).slice(0, max) || null);
+export const squash = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
+export const clean = (text: string | null, max: number) => (text === null ? null : squash(text).slice(0, max) || null);
 
 const NO_PERSON = problem("not_found", "This customer is not in the shop.", "Call find_person and use a person_id from its answer.");
 const NO_SALE = problem("not_found", "There is no sale with this number.", "Ask for the number on the bill, or look for it with list_sales.");
 
-const NO_DAY = problem("wrong_dates", "This day does not exist.", "Work the day out again from today's date in the facts.");
+export const NO_DAY = problem("wrong_dates", "This day does not exist.", "Work the day out again from today's date in the facts.");
 
 /** null for "not there"; everything else is a real failure. */
-async function orNull<T>(asked: Promise<T>): Promise<T | null> {
+export async function orNull<T>(asked: Promise<T>): Promise<T | null> {
   try {
     return await asked;
   } catch (error) {
@@ -32,7 +32,7 @@ const customerOf = async (desk: Desk, id: string): Promise<Customer | null> => {
   return person?.kind === "customer" ? person : null;
 };
 
-const moved = (from: number, to: number, currency: string): Cell => {
+export const moved = (from: number, to: number, currency: string): Cell => {
   const [before, after] = [balanceText(from, currency), balanceText(to, currency)];
   return before === after ? after : { from: before, to: after };
 };

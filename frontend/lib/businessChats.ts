@@ -5,6 +5,7 @@ import {
   ask,
   deleteChat,
   denyCard,
+  isPhoto,
   listChats,
   readChat,
   type ChatEvent,
@@ -306,7 +307,7 @@ export function sendMessage(id: string, text: string, files: readonly SentFile[]
     ...chat,
     status: "ready",
     problem: null,
-    title: chat.title || text.replace(/\s+/g, " ").trim().slice(0, 60) || "Excel file",
+    title: chat.title || text.replace(/\s+/g, " ").trim().slice(0, 60) || (files.some((file) => isPhoto(file.name)) ? "Photo of a bill" : "Excel file"),
     live: question,
     busy: true,
     turns: [

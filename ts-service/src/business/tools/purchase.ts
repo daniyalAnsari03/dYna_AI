@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { Day, Id } from "../inputs.js";
 import { defineTool } from "../registry.js";
+import { isDay } from "../rules/dates.js";
+import { checkBill as checked } from "../billCheck.js";
+import { purchaseTable, SUPPLIER_WORDS, supplierLedgerTable } from "../views.js";
 import { BOOKS, HEADS, maybeMoney, method, money, note, page, personId, productId, qty, range, unit } from "./fields.js";
+import { daysOf, WRONG_DAYS } from "./reading.js";
+import { remember, supplierForModel } from "./shared.js";
 
 /** Supplier bills, suppliers and what we owe them: step 4. */
 
@@ -42,16 +47,20 @@ export const checkBill = defineTool({
     },
   },
   busy: "Checking the bill",
+  async run(input, run, show) {
+    const { data, view } = checked(input, run.mine.shop.currency);
+    return { data, ...(show === "table" ? { view } : {}) };
+  },
 });
 
 export const listPurchases = defineTool({
   name: "list_purchases", does: "read", agents: ["purchase"], short: "list supplier bills",
   description:
     "Lists supplier bills of a range of days, for all suppliers or for one. " +
-    "Use it for 'what did we buy this week' or 'which bills are unpaid'. " +
+    "Use it for 'what did we buy this week' or 'which bills are unpaid'. An unpaid bill can be old: when no days were said, take from 2000-01-01 for unpaid ones. " +
     "Do not use it for the balance of a supplier (get_supplier_ledger). " +
     "Call find_person first when a supplier is named. " +
-    "It returns rows, total_count and complete.",
+    "It returns rows, total_count and complete. purchase_no is our own number, bill_no the one on the supplier's paper. For unpaid bills of everybody it also returns suppliers_we_owe with the whole balance of each: this answers whom we have to pay.",
   input: {
     ...range,
     person_id: Id.nullable().describe("The supplier from find_person; null for all suppliers."),
@@ -61,6 +70,29 @@ export const listPurchases = defineTool({
   show: ["none", "table"], roles: BOOKS, sections: ["purchases"], step: 4,
   example: { say: "which supplier bills are unpaid?", input: { from: "2026-01-01", to: "2026-01-31", person_id: null, state: "unpaid", limit: 50, offset: 0 } },
   busy: "Reading the supplier bills",
+  async run({ from, to, person_id, state, limit, offset }, run, show) {
+    if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
+    // a balance can come from before the app, without any bill
+    const [{ total, sum, open, rows }, owing] = await Promise.all([
+      run.shop.purchases({ from, to, person: person_id, state, limit, offset }),
+      state === "unpaid" && person_id === null ? run.shop.suppliers(null, true, 50, 0) : null,
+    ]);
+    const debts = owing === null ? {} : {
+      suppliers_we_owe: owing.rows.map((row) => ({ name: row.name, we_owe: supplierForModel(row).we_owe })),
+      suppliers_we_owe_count: owing.total, we_owe_all_suppliers: owing.owed,
+    };
+    const days = daysOf(from, to);
+    if (rows.length === 0) return { data: { rows: [], checked: `all supplier bills, state ${state}, ${days}`, total_count: total, ...debts } };
+    return {
+      data: {
+        total_count: total, complete: offset + rows.length >= total, sum_of_all_rows_less_returns_and_cancelled: sum, still_open_in_all_rows: open, ...debts,
+        rows: rows.map((row) => ({
+          purchase_no: row.no, is: row.cancelled ? "cancelled" : row.kind, day: row.day, supplier: row.person, bill_no: row.bill_no, total: row.total, still_open: row.open, entered_by: row.by,
+        })),
+      },
+      ...(show === "table" ? { view: purchaseTable(state === "unpaid" ? "Unpaid supplier bills" : state === "cancelled" ? "Cancelled supplier bills" : "Supplier bills", rows, total, run.mine.shop.currency, days) } : {}),
+    };
+  },
 });
 
 export const getSupplierLedger = defineTool({
@@ -75,6 +107,19 @@ export const getSupplierLedger = defineTool({
   show: ["none", "table"], roles: BOOKS, sections: ["suppliers"], step: 4,
   example: { say: "how much do we owe Example Wholesale?", input: { person_id: S, from: "2026-01-01", to: "2026-01-31" } },
   busy: "Reading the ledger",
+  async run({ person_id, from, to }, run, show) {
+    if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
+    const ledger = await run.shop.supplierLedger(person_id, from, to, 200);
+    remember(run, [{ id: ledger.person.id, name: `${ledger.person.name} (supplier)` }]);
+    return {
+      data: {
+        supplier: supplierForModel(ledger.person), we_owed_at_the_start: ledger.opening, we_owe_at_the_end: ledger.closing,
+        total_count: ledger.total, complete: ledger.rows.length >= ledger.total,
+        rows: ledger.rows.map((row) => ({ day: row.day, what: SUPPLIER_WORDS[row.kind], purchase_no: row.purchase_no, amount: row.amount, we_owe_after: row.balance, note: row.note })),
+      },
+      ...(show === "table" ? { view: supplierLedgerTable(ledger, run.mine.shop.currency, daysOf(from, to)) } : {}),
+    };
+  },
 });
 
 export const preparePurchase = defineTool({
@@ -118,6 +163,7 @@ export const preparePurchase = defineTool({
     },
   },
   busy: "Preparing the bill",
+  card: "purchase",
 });
 
 export const preparePurchaseReturn = defineTool({
@@ -126,7 +172,7 @@ export const preparePurchaseReturn = defineTool({
     `Prepares a card for goods that go back to a supplier. ${NOTHING_SAVED}` +
     "Use it when some goods of a purchase were broken, wrong or not wanted. " +
     "Do not use it when the bill itself was entered wrong (prepare_purchase_cancel). " +
-    "Call list_purchases first to find the purchase. " +
+    "Find the purchase with list_purchases first, and open it with find_record when its products are not clear. " +
     "It returns the stock after it and what we owe then.",
   input: {
     purchase_no: purchaseNo,
@@ -136,6 +182,8 @@ export const preparePurchaseReturn = defineTool({
   roles: BOOKS, sections: ["purchases"], step: 4,
   example: { say: "send 4 mugs of purchase 88 back", input: { purchase_no: 88, items: [{ product_id: P, qty: 4, unit: "piece" }], note: null } },
   busy: "Preparing the return",
+  card: "purchase_return",
+  toInput: (input, run) => ({ ...input, date: run.today }),
 });
 
 export const preparePurchaseCancel = defineTool({
@@ -150,6 +198,8 @@ export const preparePurchaseCancel = defineTool({
   roles: HEADS, sections: ["purchases"], step: 4,
   example: { say: "purchase 88 was entered twice, cancel it", input: { purchase_no: 88, reason: "entered twice" } },
   busy: "Preparing the cancellation",
+  card: "purchase_cancel",
+  toInput: (input, run) => ({ ...input, date: run.today }),
 });
 
 export const prepareSupplier = defineTool({
@@ -169,6 +219,8 @@ export const prepareSupplier = defineTool({
   roles: BOOKS, sections: ["suppliers"], step: 4,
   example: { say: "add supplier Example Wholesale, we owe 20 thousand", input: { person_id: null, name: "Example Wholesale", phone: null, opening_balance: 20000 } },
   busy: "Preparing the supplier",
+  card: "supplier",
+  toInput: (input, run) => ({ ...input, date: run.today }),
 });
 
 export const prepareSupplierPayment = defineTool({
@@ -189,4 +241,5 @@ export const prepareSupplierPayment = defineTool({
   roles: BOOKS, sections: ["suppliers"], step: 4,
   example: { say: "paid Example Wholesale 10000 from the bank", input: { person_id: S, amount: 10000, method: "bank", date: "2026-01-15", note: null } },
   busy: "Preparing the payment",
+  card: "supplier_payment",
 });

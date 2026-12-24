@@ -20,7 +20,7 @@ export type AgentId = (typeof AGENTS)[number];
 export const SPECIALISTS = AGENTS.filter((id): id is Exclude<AgentId, "front_desk"> => id !== "front_desk");
 
 /** Steps of the plan that are finished and switched on. */
-export const BUILT_STEP = 3;
+export const BUILT_STEP = 4;
 export type Step = 2 | 3 | 4 | 5 | 6 | 7;
 
 /** Everything one message of one person may touch. */

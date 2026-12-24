@@ -15,14 +15,18 @@ import { DataTable } from "./DataView";
 import ImportSteps from "./ImportSteps";
 import { BOX, BusinessDialog, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import ProductForm from "./ProductForm";
+import PurchaseDetails, { BillPhoto } from "./PurchaseDetails";
+import { PurchaseCancelForm, PurchaseForm, PurchaseReturnForm } from "./PurchaseForms";
 import SaleDetails from "./SaleDetails";
 import { CancelForm, PaymentForm, ReturnForm, SaleForm } from "./SaleForms";
 import { CountForm, StockForm } from "./StockForms";
+import { SupplierDetails, SupplierForm, SupplierLedgerView, SupplierPaymentForm } from "./SupplierDialogs";
 import { useLoaded } from "./useLoaded";
 
 function titleOf(dialog: BusinessDialogState | null): string {
   switch (dialog?.kind) {
     case "add":
+    case "add-buying":
       return "Add";
     case "form":
       return dialog.product === null ? "New product" : "Edit product";
@@ -47,8 +51,24 @@ function titleOf(dialog: BusinessDialogState | null): string {
       return dialog.person === null ? "New customer" : "Edit customer";
     case "payment":
       return `Payment of ${dialog.person.name}`;
+    case "new-purchase":
+      return "New supplier bill";
+    case "purchase":
+      return `Purchase ${dialog.no}`;
+    case "purchase-photo":
+      return `Bill of purchase ${dialog.no}`;
+    case "purchase-return":
+      return `Send back from purchase ${dialog.bill.no}`;
+    case "purchase-cancel":
+      return `Cancel purchase ${dialog.bill.no}`;
+    case "supplier-form":
+      return dialog.person === null ? "New supplier" : "Edit supplier";
+    case "supplier-payment":
+      return `Payment to ${dialog.person.name}`;
     case "customer":
     case "ledger":
+    case "supplier":
+    case "supplier-ledger":
       return dialog.person.name;
     default:
       return "";
@@ -56,7 +76,7 @@ function titleOf(dialog: BusinessDialogState | null): string {
 }
 
 /** dialogs with a table */
-const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "return", "ledger"];
+const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger"];
 
 /** Every form of the business pages, and the short line after saving. */
 export default function BusinessDialogs({ business, overInput }: { business: MyBusiness; overInput: boolean }) {
@@ -66,7 +86,7 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   const { currency } = business.shop;
 
   let content = null;
-  if (dialog?.kind === "add") content = <AddRows />;
+  if (dialog?.kind === "add") content = <AddRows rows={ADD} />;
   else if (dialog?.kind === "form") content = <ProductForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "stock") content = <StockForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "count") content = <CountForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
@@ -86,6 +106,17 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "customer-form") content = <CustomerForm person={dialog.person} leader={leads(business)} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "payment") content = <PaymentForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "ledger") content = <LedgerView person={dialog.person} currency={currency} />;
+  else if (dialog?.kind === "add-buying") content = <AddRows rows={ADD_BUYING} />;
+  else if (dialog?.kind === "new-purchase") {
+    content = <PurchaseForm person={dialog.person} expiry={business.shop.sections.includes("expiry")} currency={currency} busy={busy} setBusy={setBusy} />;
+  } else if (dialog?.kind === "purchase") content = <PurchaseDetails key={dialog.no} no={dialog.no} leader={leads(business)} currency={currency} />;
+  else if (dialog?.kind === "purchase-photo") content = <BillPhoto no={dialog.no} />;
+  else if (dialog?.kind === "purchase-return") content = <PurchaseReturnForm bill={dialog.bill} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "purchase-cancel") content = <PurchaseCancelForm bill={dialog.bill} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "supplier") content = <SupplierDetails person={dialog.person} currency={currency} />;
+  else if (dialog?.kind === "supplier-form") content = <SupplierForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "supplier-payment") content = <SupplierPaymentForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "supplier-ledger") content = <SupplierLedgerView person={dialog.person} currency={currency} />;
   return (
     <>
       <BusinessDialog
@@ -103,15 +134,21 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   );
 }
 
-const ADD: readonly { title: string; sub: string; icon: IconName; dialog: BusinessDialogState }[] = [
+type AddRow = { title: string; sub: string; icon: IconName; dialog: BusinessDialogState };
+const ADD: readonly AddRow[] = [
   { title: "New product", sub: "Name, price and stock", icon: "box", dialog: { kind: "form", product: null } },
   { title: "Import products", sub: "From an Excel file", icon: "file", dialog: { kind: "import" } },
 ];
 
-function AddRows() {
+const ADD_BUYING: readonly AddRow[] = [
+  { title: "New supplier bill", sub: "Goods that came in, with their prices", icon: "file", dialog: { kind: "new-purchase", person: null } },
+  { title: "New supplier", sub: "Name, phone and what you owe", icon: "truck", dialog: { kind: "supplier-form", person: null } },
+];
+
+function AddRows({ rows }: { rows: readonly AddRow[] }) {
   return (
     <div className={`${BOX} shrink-0`}>
-      {ADD.map((item) => (
+      {rows.map((item) => (
         <Row key={item.title} left={<IconBox name={item.icon} />} title={item.title} sub={item.sub} onClick={() => openDialog(item.dialog)} />
       ))}
     </div>

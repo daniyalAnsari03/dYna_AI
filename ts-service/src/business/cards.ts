@@ -59,6 +59,11 @@ export function savedLine(kind: DraftKind, result: SavedResult | null): string {
     case "sale_return": return `Saved. The goods of sale ${result?.of_sale ?? ""} are back in stock.`;
     case "sale_cancel": return `Saved. Sale ${result?.sale_no ?? ""} is cancelled.`;
     case "customer_payment": return `Saved. The payment of ${name} was recorded.`;
+    case "supplier": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
+    case "purchase": return `Saved. This is purchase ${result?.purchase_no ?? ""}.`;
+    case "purchase_return": return `Saved. The goods of purchase ${result?.of_purchase ?? ""} went back.`;
+    case "purchase_cancel": return `Saved. Purchase ${result?.purchase_no ?? ""} is cancelled.`;
+    case "supplier_payment": return `Saved. The payment to ${name} was recorded.`;
   }
 }
 
