@@ -52,6 +52,8 @@ const MAX_ANSWER = 8000;
 const FAILED = "Something went wrong and this answer could not be finished. Nothing was saved. Please send it again.";
 const TOO_LONG = "This took too long and was stopped. Nothing was saved. Please send it again, if you can in smaller parts.";
 const NO_ANSWER = "I could not find an answer to this. Please say it in other words.";
+/** A specialist that answers without reading anything is sent back once. */
+const READ_FIRST = "Check by the app: you answered without calling any tool. Facts about this shop come only from tools, and a sentence like \"I am checking\" is not an answer. Call the right tool now, then answer from what it returns. If a tool says it did not work, say that in one sentence.";
 const NOT_SURE = "I could not confirm the figures for this answer, so I left them out. Please ask once more.";
 
 const partsOf = (message: ChatMessage): Parts => message.parts as Parts;
@@ -111,6 +113,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
   const views: View[] = [];
   const cardIds: string[] = [];
   const known = new KnownFigures();
+  let calls = 0;
   const named = new Map<string, string>();
   const usage = { model: typeof work.model === "string" ? work.model : "test", requests: 0, input_tokens: 0, output_tokens: 0, agent: "front_desk" };
   const finish = async (text: string, status: "done" | "failed") => {
@@ -135,7 +138,10 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       .map((draft) => ({ id: draft.id, title: draft.card.title, about: draft.card.name }));
     const run: Run = {
       mine, shop, cards, zone: work.zone, today: dayIn(work.zone, now), now, chatId, answerId, known, named,
-      busy: (label) => emit({ type: "step", label }),
+      busy: (label) => {
+        calls += 1;
+        emit({ type: "step", label });
+      },
       drawn: (view) => {
         views.push(view);
         emit({ type: "view", view });
@@ -161,8 +167,15 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       usage.output_tokens += spent.outputTokens;
       usage.agent = result.lastAgent?.name ?? usage.agent;
     };
-    const result = await runAgent(buildAgents(run, facts, work.model), recent.map(toItem), { maxTurns: MAX_TURNS, signal });
+    let result = await runAgent(buildAgents(run, facts, work.model), recent.map(toItem), { maxTurns: MAX_TURNS, signal });
     count(result);
+    const specialist = result.lastAgent;
+    if (specialist !== undefined && specialist.name !== "front_desk" && calls === 0 && views.length === 0 && cardIds.length === 0) {
+      // the specialist is there to read or prepare something; talk alone cannot be right
+      const again = await runAgent(specialist, [...result.history, system(READ_FIRST)], { maxTurns: MAX_TURNS, signal });
+      count(again);
+      result = again;
+    }
     signal.throwIfAborted();
     let text = cleanText(result.finalOutput ?? "", views.length > 0);
 
