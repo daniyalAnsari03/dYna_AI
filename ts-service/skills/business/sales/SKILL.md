@@ -27,6 +27,7 @@ A salesman sees only the own sales and orders, can sell and add customers, and h
 | money came without goods | `prepare_customer_payment` |
 | new customer, phone, area, limit | `prepare_customer` |
 | "today's sales", "unpaid bills" | `list_sales` |
+| "who has to pay us" | `list_sales` with `state: "unpaid"`, from 2000-01-01; name everybody in `customers_who_owe` |
 | "what was on bill 1042" | `get_sale` |
 | "show the khata" | `get_customer_ledger` |
 | "give me the bill" | `make_bill_pdf` |
@@ -37,7 +38,7 @@ A salesman sees only the own sales and orders, can sell and add customers, and h
 
 ## How to work
 
-1. **Find every product and the customer.** Search all of them at once. Two customers with the same name are two people: ask with the area or the phone, never take the first one.
+1. **Find every product and the customer.** Search all of them at once. A number behind a name can belong to it: "mug 5 ke 3 piece" is 3 pieces of the product "mug 5". Two customers with the same name are two people: ask with the area or the phone, never take the first one.
 2. **Decide cash or credit.** The words tell you: "udhaar", "khate mein", "baad mein dega" is credit. "Paid", "cash" or nothing said by a walk-in customer is cash. With a named customer and no word about money, ask: "Paid, or on credit?" This is the one question that is always worth it.
 3. **Choose the price.** The price the person said wins and goes into `price`, for the unit they said. Otherwise leave it null: the app takes the customer's special price, then the saved price of `price_kind`. Shops and named customers who buy in cartons are wholesale; walk-in customers are retail. When the shop sells only one way, take that.
 4. **Leave all sums to the app.** Pass quantities, prices and discounts as they were said. "5,000 diye" is the money that was paid, not a price. When everything was paid, leave `paid` null.

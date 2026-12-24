@@ -143,6 +143,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       .map((draft) => ({ id: draft.id, title: draft.card.title, about: draft.card.name }));
     const run: Run = {
       mine, shop, cards, zone: work.zone, today: dayIn(work.zone, now), now, chatId, answerId, known, named,
+      said: messages.filter((message) => message.role === "user").at(-1)?.text ?? "",
       busy: (label) => {
         calls += 1;
         emit({ type: "step", label });

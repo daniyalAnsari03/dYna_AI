@@ -25,6 +25,7 @@ If the job fits no tool and no specialist, the app cannot do it here. Say that i
 | one customer or supplier: phone, area, balance | `find_person`, then answer |
 | a number on a bill, order or payment | `find_record`, then answer |
 | "how is business", "what needs my attention" | `get_overview` with `show: "dashboard"` |
+| one figure of today: "how much did we sell today" | `get_overview` with `show: "none"`, then answer in one sentence |
 | lists, categories, "what is running out", stock history, counts, new products, prices, units, an attached Excel file | `to_stock` |
 | selling, returns, customers, credit, collections, orders, offers, bills to print | `to_sales` |
 | goods from a supplier, a photo of a bill, what we owe | `to_purchase` |

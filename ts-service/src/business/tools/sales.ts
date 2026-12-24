@@ -32,10 +32,10 @@ export const listSales = defineTool({
   name: "list_sales", does: "read", agents: ["sales"], short: "list sales by date, customer or payment state",
   description:
     "Lists sales and returns of a range of days, for everybody or for one customer. " +
-    "Use it for 'today's sales' or 'which bills are unpaid'. " +
+    "Use it for 'today's sales', 'which bills are unpaid' and 'who has to pay us'. An unpaid bill can be old: when no days were said, take from 2000-01-01 for unpaid ones. " +
     "Do not use it for totals per product or month (the reports specialist) or for the balance of a customer (get_customer_ledger). " +
     "Call find_person first when a customer is named. " +
-    "It returns rows, total_count and complete; a cut list is not everything.",
+    "It returns rows, total_count and complete; a cut list is not everything. For unpaid bills of everybody it also returns customers_who_owe (not to a salesman), with the whole balance of each: this answers who has to pay.",
   input: {
     ...range,
     person_id: Id.nullable().describe("The customer from find_person; null for all customers."),
@@ -47,14 +47,22 @@ export const listSales = defineTool({
   busy: "Reading the sales",
   async run({ from, to, person_id, state, limit, offset }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
-    const { total, sum, open, rows } = await run.shop.sales({ from, to, person: person_id, state, limit, offset });
+    // a balance can come from before the app, without any bill
+    const [{ total, sum, open, rows }, owing] = await Promise.all([
+      run.shop.sales({ from, to, person: person_id, state, limit, offset }),
+      state === "unpaid" && person_id === null && run.mine.me.role !== "salesman" ? run.shop.customers(null, true, 50, 0) : null,
+    ]);
+    const debts = owing === null ? {} : {
+      customers_who_owe: owing.rows.map((row) => ({ name: row.name, balance_owed: row.balance })),
+      customers_who_owe_count: owing.total, owed_by_all_customers: owing.owed,
+    };
     const days = daysOf(from, to);
     const whose = run.mine.me.role === "salesman" ? "only the sales of this salesman" : "all sales of the shop";
-    if (rows.length === 0) return { data: { rows: [], checked: `${whose}, state ${state}, ${days}`, total_count: total } };
+    if (rows.length === 0) return { data: { rows: [], checked: `${whose}, state ${state}, ${days}`, total_count: total, ...debts } };
     return {
       data: {
         checked: whose, total_count: total, complete: offset + rows.length >= total,
-        sum_of_all_rows_less_returns_and_cancelled: sum, still_open_in_all_rows: open,
+        sum_of_all_rows_less_returns_and_cancelled: sum, still_open_in_all_rows: open, ...debts,
         rows: rows.map((row) => ({
           sale_no: row.no, is: row.cancelled ? "cancelled" : row.kind, day: row.day, customer: row.person, total: row.total, still_open: row.open, due_on: row.due_on, sold_by: row.by,
         })),
@@ -170,7 +178,7 @@ export const prepareSaleCancel = defineTool({
     "Do not use it when the customer brings goods back (prepare_sale_return). " +
     "Call get_sale first and be sure that it is the right bill. " +
     "It returns what goes back into stock and what happens to the balance.",
-  input: { sale_no: saleNo, reason: z.string().min(1).max(200).describe("Why, in the person's words. Ask when it was not said.") },
+  input: { sale_no: saleNo, reason: z.string().min(1).max(200).describe("Why, copied from the person's message without changing it. Ask when it was not said.") },
   roles: HEADS, sections: ["sales"], step: 3,
   example: { say: "cancel bill 1042, wrong customer", input: { sale_no: 1042, reason: "wrong customer" } },
   busy: "Preparing the cancellation",

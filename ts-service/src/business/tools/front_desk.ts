@@ -13,7 +13,7 @@ export const getOverview = defineTool({
   short: "today's key figures of the business",
   description:
     "Gives the key figures of the shop at this moment: today's sales, what customers owe, how many products there are, how many are low or out of stock, the value of the stock at buy price, and the products that need attention first. " +
-    "Use it for open questions such as 'how is business today' or 'what needs my attention'. " +
+    "Use it for open questions such as 'how is business today' or 'what needs my attention', and for one figure of today such as 'how much did we sell today', then with show none. " +
     "Do not use it for one product (find_product) or for the full list of low products (the stock specialist). " +
     "Nothing has to be called first. " +
     "It returns only what this person's role may see; not_here_yet names figures the app does not have yet, which is not the same as zero.",

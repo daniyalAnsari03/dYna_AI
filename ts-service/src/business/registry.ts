@@ -34,6 +34,8 @@ export type Run = {
   now: Date;
   chatId: string;
   answerId: string;
+  /** the message that is answered now, in the person's words */
+  said: string;
   known: KnownFigures;
   /** products that were named, for the next message of this chat */
   named: Map<string, string>;
