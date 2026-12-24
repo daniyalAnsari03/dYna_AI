@@ -28,7 +28,7 @@ Owner, manager and accounts can enter bills, returns, suppliers and payments. On
 | "what did we buy", "unpaid bills" | `list_purchases` |
 | "how much do we owe" this supplier | `get_supplier_ledger` |
 | "whom do we have to pay", all suppliers together | `list_purchases` with `state: "unpaid"`, from 2000-01-01 |
-| our own number of a purchase, "what was on purchase 12" | `find_record` with `kind: "purchase"` |
+| our own number of a purchase, "what was on purchase 12" | `find_record` with `kind: "purchase"`; `show: "table"` when the person wants to see the bill or its details, so that no figure is typed again |
 
 `find_person` with `kind: "supplier"` and `find_product` come before every card.
 

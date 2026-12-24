@@ -12,6 +12,7 @@ import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import { buys, leads, whenText, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
+import { hasCash } from "@/lib/businessMoney";
 import {
   loadChats,
   loadOlder,
@@ -63,9 +64,10 @@ export const NewChatPage = () => <WithBusiness>{(business) => <NewChat business=
 /** Questions that work today, for the role of this person. */
 export function firstQuestions(business: MyBusiness): string[] {
   const buying = buys(business) ? ["Whom do we have to pay?"] : [];
-  if (business.me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?", ...buying];
+  const cash = hasCash(business) ? ["How much cash is there?"] : [];
+  if (business.me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?", ...buying, ...cash];
   const both = ["Which products are low in stock?", "Show me the sales of today", "Make a new sale"];
-  return leads(business) ? [...both, "What is my stock worth?", ...buying] : both;
+  return leads(business) ? [...both, "What was my profit this month?", ...buying, ...cash] : both;
 }
 
 function NewChat({ business }: { business: MyBusiness }) {

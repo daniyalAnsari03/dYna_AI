@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { money, qty, signed } from "./rules/money.js";
+import type { Method } from "./inputs.js";
 import type { DraftKind, SavedResult } from "./store.js";
 
 /**
@@ -43,6 +44,10 @@ export const orDash = (value: number | null | undefined, write: (value: number) 
 
 const plural = (count: number, one: string, many: string) => `${qty(count)} ${count === 1 ? one : many}`;
 
+/** A way to pay and the place where that money is. */
+export const METHOD_NAMES: Record<Method, string> = { cash: "cash", bank: "bank", easypaisa: "Easypaisa", jazzcash: "JazzCash", cheque: "cheques" };
+export const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** The line after Allow. Written here, never by the model. */
 export function savedLine(kind: DraftKind, result: SavedResult | null): string {
   const name = result?.name ?? "";
@@ -64,6 +69,11 @@ export function savedLine(kind: DraftKind, result: SavedResult | null): string {
     case "purchase_return": return `Saved. The goods of purchase ${result?.of_purchase ?? ""} went back.`;
     case "purchase_cancel": return `Saved. Purchase ${result?.purchase_no ?? ""} is cancelled.`;
     case "supplier_payment": return `Saved. The payment to ${name} was recorded.`;
+    case "expense": return `Saved. This is expense ${result?.expense_no ?? ""}.`;
+    case "expense_cancel": return `Saved. Expense ${result?.expense_no ?? ""} is cancelled.`;
+    case "money_move": return "Saved. The money was moved.";
+    case "owner_money": return result?.new === true ? "Saved. The money the owner put in was recorded." : "Saved. The money the owner took out was recorded.";
+    case "day_closing": return name === "cash" ? "Saved. The counted cash was recorded." : `Saved. The balance of ${METHOD_NAMES[name as Method] ?? name} was recorded.`;
   }
 }
 

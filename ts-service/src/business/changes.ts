@@ -1,0 +1,74 @@
+import { METHOD_NAMES } from "./cards.js";
+import type { Method } from "./inputs.js";
+import { shortDay } from "./rules/dates.js";
+import { money, qty } from "./rules/money.js";
+import type { Change } from "./store.js";
+
+/** The change record in words, for reports and for the model. */
+
+type Details = Record<string, unknown>;
+type Cash = (value: unknown) => string;
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+const count = (value: unknown) => (typeof value === "number" ? qty(value) : "—");
+const role = (value: unknown) => (text(value) === "" ? "" : `as ${text(value)}`);
+const place = (value: unknown) => METHOD_NAMES[text(value) as Method] ?? text(value);
+
+function items(details: Details, write: (item: Details) => string): string {
+  const list = (Array.isArray(details.items) ? details.items : []) as Details[];
+  return `${list.slice(0, 3).map(write).join("; ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}`;
+}
+function prices(item: Details, cash: Cash): string {
+  const parts = ["retail", "wholesale"].flatMap((which) => {
+    const value = item[which] as { from?: unknown; to?: unknown } | null | undefined;
+    return typeof value === "object" && value !== null ? [`${which} ${cash(value.from)} to ${cash(value.to)}`] : [];
+  });
+  return [text(item.name), ...parts].join(" ");
+}
+function counted({ difference }: Details, cash: Cash): string {
+  if (typeof difference !== "number") return "first count";
+  return difference === 0 ? "no difference" : `${cash(Math.abs(difference))} ${difference < 0 ? "missing" : "too much"}`;
+}
+
+const named = (what: string): [string, (details: Details) => string[]] => [what, (d) => [text(d.name)]];
+/** action: what happened, and how its details are written */
+const WORDS: Record<string, [string, (details: Details, cash: Cash) => string[]]> = {
+  "shop.created": named("Created the business"),
+  "shop.updated": ["Changed the business settings", (d) => [Object.keys(d).join(", ")]],
+  "invite.created": ["Invited a person", (d) => [text(d.name), role(d.role)]],
+  "invite.renewed": named("Made a new invite link"),
+  "invite.cancelled": named("Cancelled an invite"),
+  "member.joined": ["Joined the business", (d) => [role(d.role)]],
+  "member.role_changed": ["Changed a role", (d) => [text(d.name), `${text(d.from)} to ${text(d.to)}`]],
+  "member.removed": named("Removed a person"),
+  "product.created": named("Added a product"),
+  "product.updated": named("Changed a product"),
+  "product.archived": named("Took a product off the list"),
+  "prices.changed": ["Changed prices", (d, cash) => [items(d, (item) => prices(item, cash))]],
+  "stock.adjusted": ["Changed the stock", (d) => [text(d.name), `${count(d.from)} to ${count(d.to)} ${text(d.unit)}`, text(d.reason).replaceAll("_", " ")]],
+  "stock.counted": ["Counted stock", (d) => [items(d, (item) => `${text(item.name)} ${count(item.from)} to ${count(item.to)}`)]],
+  "products.imported": ["Added products from Excel", (d) => [`${count(d.count)} products`, text(d.file)]],
+  "customer.created": named("Added a customer"),
+  "customer.updated": named("Changed a customer"),
+  "customer.paid": ["Recorded a payment of a customer", (d, cash) => [text(d.name), cash(d.amount)]],
+  "sale.created": ["Made a sale", (d, cash) => [`sale ${count(d.no)}`, text(d.name), cash(d.total)]],
+  "sale.returned": ["Took goods back", (d, cash) => [`from sale ${count(d.sale_no)}`, cash(d.total)]],
+  "sale.cancelled": ["Cancelled a sale", (d, cash) => [`sale ${count(d.no)}`, cash(d.total), text(d.reason)]],
+  "supplier.created": named("Added a supplier"),
+  "supplier.updated": named("Changed a supplier"),
+  "supplier.paid": ["Paid a supplier", (d, cash) => [text(d.name), cash(d.amount)]],
+  "purchase.created": ["Entered a supplier bill", (d, cash) => [`purchase ${count(d.no)}`, text(d.name), cash(d.total)]],
+  "purchase.returned": ["Sent goods back to a supplier", (d, cash) => [`from purchase ${count(d.purchase_no)}`, cash(d.total)]],
+  "purchase.cancelled": ["Cancelled a supplier bill", (d, cash) => [`purchase ${count(d.no)}`, cash(d.total), text(d.reason)]],
+  "expense.created": ["Entered an expense", (d, cash) => [`expense ${count(d.no)}`, text(d.name), cash(d.total)]],
+  "expense.cancelled": ["Cancelled an expense", (d, cash) => [`expense ${count(d.no)}`, text(d.name), cash(d.total), text(d.reason)]],
+  "money.moved": ["Moved money", (d, cash) => [`${place(d.from)} to ${place(d.to)}`, cash(d.total)]],
+  "owner.money_in": ["Entered money the owner put in", (d, cash) => [cash(d.total), place(d.name)]],
+  "owner.money_out": ["Entered money the owner took out", (d, cash) => [cash(d.total), place(d.name)]],
+  "money.counted": ["Counted money", (d, cash) => [place(d.name), text(d.day) === "" ? "" : shortDay(text(d.day)), cash(d.total), counted(d, cash)]],
+};
+
+export function changeWords({ action, details }: Pick<Change, "action" | "details">, currency: string): { what: string; details: string } {
+  const cash: Cash = (value) => (typeof value === "number" ? money(value, currency) : "—");
+  const [what, write] = WORDS[action] ?? ["Made a change", () => []];
+  return { what, details: write(details, cash).filter((part) => part !== "").join(", ") };
+}

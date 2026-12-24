@@ -156,8 +156,9 @@ const NAV: readonly NavRule[] = [
   { page: "products", label: "Products & stock", icon: "box", roles: [...LEADERS, "salesman"] },
   { page: "customers", label: "Customers", icon: "users", roles: ALL, any: ["customers"] },
   { page: "suppliers", label: "Suppliers & purchases", icon: "truck", roles: [...LEADERS, "accounts"], any: ["suppliers", "purchases"] },
-  { page: "cash", label: "Cash & expenses", icon: "cash", roles: [...LEADERS, "accounts"], any: ["cash", "expenses", "tax"] },
+  { page: "cash", label: "Cash & expenses", icon: "cash", roles: [...LEADERS, "accounts"], any: ["cash", "expenses"] },
   { page: "orders", label: "Orders & quotations", icon: "file", roles: [...LEADERS, "salesman"], any: ["orders", "quotations"] },
+  { page: "reports", label: "Reports", icon: "chart", roles: [...LEADERS, "accounts"] },
   { page: "team", label: "Team", icon: "shieldPlain", roles: LEADERS },
 ];
 
@@ -225,6 +226,8 @@ const STOCK_REASON: Record<string, string> = {
   received: "goods came in", found: "found", damaged: "damaged", lost: "lost", own_use: "own use", expired: "expired",
 };
 const figure = (value: unknown) => (typeof value === "number" ? value.toLocaleString("en-US", { maximumFractionDigits: 3 }) : "none");
+const PLACES: Record<string, string> = { easypaisa: "Easypaisa", jazzcash: "JazzCash", cheque: "cheques" };
+const place = (value: unknown) => PLACES[String(value)] ?? word(value);
 const items = (details: Record<string, unknown>) =>
   (Array.isArray(details.items) ? details.items : []) as { name?: unknown; from?: unknown; to?: unknown }[];
 
@@ -305,6 +308,24 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: `${actor} sent goods of purchase ${String(details.purchase_no)} back`, sub: figure(details.total) };
     case "purchase.cancelled":
       return { title: `${actor} cancelled purchase ${String(details.no)}`, sub: figure(details.total) };
+    case "expense.created":
+      return { title: `${actor} entered expense ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
+    case "expense.cancelled":
+      return { title: `${actor} cancelled expense ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
+    case "money.moved":
+      return { title: `${actor} moved money`, sub: `${place(details.from)} to ${place(details.to)}, ${figure(details.total)}` };
+    case "owner.money_in":
+      return { title: `${actor} entered money the owner put in`, sub: figure(details.total) };
+    case "owner.money_out":
+      return { title: `${actor} entered money the owner took out`, sub: figure(details.total) };
+    case "money.counted":
+      return {
+        title: name === "cash" ? `${actor} counted the cash` : `${actor} set the balance of ${place(name)}`,
+        sub: [
+          figure(details.total),
+          typeof details.difference !== "number" || details.difference === 0 ? "" : `${figure(Math.abs(details.difference))} ${details.difference < 0 ? "missing" : "too much"}`,
+        ].filter(Boolean).join(", "),
+      };
     default:
       return { title: `${actor} made a change`, sub: "" };
   }

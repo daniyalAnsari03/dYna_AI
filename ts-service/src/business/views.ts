@@ -13,13 +13,21 @@ import {
 
 export type Column = { label: string; number: boolean };
 export type Mark = "low" | "out" | null;
+export type Tile = { label: string; value: string; note: string | null };
+/** One series. columns stand for days or months, line for many of them, bars for names. */
+export type Chart = { form: "columns" | "line" | "bars"; label: string; points: { label: string; value: number; text: string }[] };
 export type View =
   | { type: "table"; title: string; note: string | null; columns: Column[]; rows: Cell[][]; marks: Mark[]; total: number }
   | {
     type: "dashboard"; title: string; note: string | null;
-    tiles: { label: string; value: string; note: string | null }[];
+    tiles: Tile[];
     attention: { text: string; value: string; mark: Mark }[];
+    chart?: Chart | null;
   }
+  /** the rows hold the same figures, for reading them one by one */
+  | { type: "chart"; title: string; note: string | null; chart: Chart; columns: Column[]; rows: string[][]; total: number }
+  /** a file of a report of this chat; the page gets it from the server when the person presses Download */
+  | { type: "report"; title: string; note: string | null; format: "excel" | "pdf"; chat: string; report: string }
   /** a bill the page gets from the server when the person presses Download */
   | { type: "bill"; title: string; note: string | null; no: number };
 
@@ -90,8 +98,8 @@ export function historyTable(history: StockHistory, zone: string, note: string):
   };
 }
 
-export function overviewTiles(overview: NonNullable<Overview["stock"]>, currency: string): Extract<View, { type: "dashboard" }>["tiles"] {
-  const tiles: Extract<View, { type: "dashboard" }>["tiles"] = [
+export function overviewTiles(overview: NonNullable<Overview["stock"]>, currency: string): Tile[] {
+  const tiles: Tile[] = [
     { label: "Products", value: qty(overview.products), note: null },
     { label: "Low stock", value: qty(overview.low), note: overview.out > 0 ? `${qty(overview.out)} out of stock` : null },
   ];

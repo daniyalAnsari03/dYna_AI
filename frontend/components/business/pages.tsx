@@ -26,6 +26,7 @@ import { businessErrorMessage, updateBusiness } from "@/lib/businessApi";
 import { useStockVersion } from "@/lib/businessChats";
 import { openDialog } from "@/lib/businessDialogs";
 import { loadBusiness, setBusiness } from "@/lib/businessStore";
+import { hasExpenses } from "@/lib/businessMoney";
 import { getOverview } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import BusinessInput, { addsOf } from "./BusinessInput";
@@ -66,11 +67,12 @@ function Overview({ business }: { business: MyBusiness }) {
   const chips: { label: string; icon: IconName; run: () => void }[] = [
     ...(me.role === "accounts" ? [] : [{ label: "New sale", icon: "sale" as const, run: () => openDialog({ kind: "new-sale", person: null }) }]),
     ...(buys(business) ? [{ label: "Scan a bill", icon: "camera" as const, run: scan.pick }] : []),
+    ...(hasExpenses(business) ? [{ label: "New expense", icon: "cash" as const, run: () => openDialog({ kind: "expense-form" }) }] : []),
+    ...(shop.sections.includes("customers") && me.role !== "salesman"
+      ? [{ label: "Who owes me", icon: "users" as const, run: () => router.push("/business/reports?report=dues") }]
+      : []),
     ...(leader
-      ? [
-          { label: "Add product", icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) },
-          { label: "Import Excel", icon: "file" as const, run: () => openDialog({ kind: "import" }) },
-        ]
+      ? [{ label: "Add product", icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) }]
       : []),
     ...(me.role === "accounts" ? [] : [{ label: "Low stock", icon: "chart" as const, run: () => router.push(LOW_STOCK) }]),
   ];
@@ -139,7 +141,7 @@ function Overview({ business }: { business: MyBusiness }) {
       </section>
       )}
       <p className="px-0.5 leading-[1.5] text-text-secondary">
-        Cash, expenses and orders are being built and open here one after another.
+        Orders, rate lists, salary and tax are being built and open here one after another.
       </p>
     </InputPage>
   );
@@ -150,9 +152,9 @@ const LOW_STOCK = "/business/products?filter=low";
 function TileLines() {
   return (
     <DelayedSkeleton>
-      <div className="grid grid-cols-3 gap-[13px] max-lg:grid-cols-2">
-        {[1, 2, 3].map((item) => (
-          <Skeleton key={item} className="h-[104px] w-full !rounded-[14px] max-lg:last:col-span-2" />
+      <div className="grid grid-cols-4 gap-[13px] max-lg:grid-cols-2">
+        {[1, 2, 3, 4].map((item) => (
+          <Skeleton key={item} className="h-[104px] w-full !rounded-[14px]" />
         ))}
       </div>
     </DelayedSkeleton>

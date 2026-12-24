@@ -1,4 +1,6 @@
 import type { Card } from "./cards.js";
+import type { Method } from "./inputs.js";
+import type { Report } from "./reports.js";
 import type { Kind, Role, Section, StaffRole } from "./rules/roles.js";
 import type { Unit } from "./rules/units.js";
 
@@ -128,13 +130,77 @@ export type Purchase = {
   items: PurchaseItem[]; payments: { day: string; amount: number; method: string }[];
 };
 
+export type MoneyAccount = {
+  id: string; method: Method;
+  /** null: nobody has counted it yet, which is not zero */
+  balance: number | null;
+  used: boolean;
+  /** difference is null for the first count */
+  last_count: { day: string; counted: number; difference: number | null; by: string; at: string } | null;
+};
+/** total: of the accounts whose balance is known, null when there is none */
+export type Balances = { total: number | null; accounts: MoneyAccount[] };
+export type MoneyKind =
+  | "sale" | "sale_cancel" | "refund" | "collection" | "purchase" | "purchase_cancel" | "supplier_payment" | "expense"
+  | "move_in" | "move_out" | "owner_in" | "owner_out" | "count" | "start";
+export type CashRow = {
+  day: string; at: string; method: Method; kind: MoneyKind; no: number | null; name: string | null; note: string | null;
+  amount: number; balance: number | null; by: string;
+};
+export type CashBook = {
+  accounts: { id: string; method: Method; opening: number | null; closing: number | null; in: number; out: number; difference: number }[];
+  kinds: { kind: MoneyKind; sum: number; count: number }[];
+  total: number;
+  /** the newest ones, oldest first */
+  rows: CashRow[];
+};
+export type Expense = {
+  no: number; category: string; amount: number; day: string; note: string | null; cancelled: boolean; cancel_reason: string | null;
+  account_id: string; method: Method; by: string;
+};
+export type ExpenseList = {
+  total: number; sum: number; kinds: { category: string; sum: number; count: number }[];
+  /** every kind that was ever used, the most used first */
+  used: string[];
+  rows: Expense[];
+};
+export type ProfitGroup = "none" | "day" | "month" | "product" | "category" | "customer";
+export type SalesGroup = "day" | "month" | "product" | "category" | "customer" | "salesman";
+export type ProfitFigures = {
+  sales: number; cost: number; returned: number; expenses: number; bills: number;
+  unknown_pieces: number; waiting_pieces: number; unknown_products: string[]; first_day: string | null;
+  expense_kinds: { category: string; sum: number }[];
+  /** expenses is null where they cannot be split */
+  rows: { label: string | null; sales: number; cost: number; expenses: number | null; unknown_pieces: number }[];
+};
+export type SalesFigures = {
+  sales: number; returned: number; bills: number; first_day: string | null;
+  rows: { label: string | null; sales: number; bills: number; qty: number | null; unit: string | null }[];
+};
+export type Dues = {
+  total: number; owed: number;
+  rows: {
+    person_id: string; name: string; phone: string | null; area: string | null; owed: number; to_30: number; to_60: number; over_60: number;
+    oldest_day: string; due_on: string | null; parts: { day: string; amount: number }[]; last_payment: { day: string; amount: number } | null;
+  }[];
+};
+export type StockWorth = {
+  total: number; value: number; unknown_products: number;
+  rows: { product_id: string; name: string; stock: number; base_unit: string; value: number; unknown: number; last_sale: string | null; since: string }[];
+};
+export type RunningOut = {
+  total: number; too_little_history: string[];
+  rows: { product_id: string; name: string; stock: number; base_unit: string; per_day: number; days_left: number; need_30: number }[];
+};
+
 export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import", "customer", "sale", "sale_return", "sale_cancel", "customer_payment",
-  "supplier", "purchase", "purchase_return", "purchase_cancel", "supplier_payment"] as const;
+  "supplier", "purchase", "purchase_return", "purchase_cancel", "supplier_payment",
+  "expense", "expense_cancel", "money_move", "owner_money", "day_closing"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type SavedResult = { product_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
   sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string;
-  purchase_no?: number; of_purchase?: number };
+  purchase_no?: number; of_purchase?: number; expense_no?: number };
 export type Draft = {
   id: string; kind: DraftKind; card: Card; hash: string; state: DraftState; result: SavedResult | null;
 };
@@ -283,6 +349,32 @@ export class BusinessStore {
           ...who, p_person: bill.person, p_bill: bill.bill_no, p_day: bill.day, p_total: bill.total,
         }),
       purchasePhoto: (no: number) => this.call<StoredFile>("biz_purchase_photo", { ...who, p_no: no }),
+
+      balances: () => this.call<Balances>("biz_balances", who),
+      cashBook: (account: string | null, from: string, to: string, limit: number) =>
+        this.call<CashBook>("biz_cash_book", { ...who, p_account: account, p_from: from, p_to: to, p_limit: limit }),
+      expenses: (list: { from: string; to: string; category: string | null; limit: number; offset: number }) =>
+        this.call<ExpenseList>("biz_expense_list", {
+          ...who, p_from: list.from, p_to: list.to, p_category: list.category, p_limit: list.limit, p_offset: list.offset,
+        }),
+      /** in_balance: today's balance still holds it, nobody counted since */
+      expense: (no: number) => this.call<Expense & { in_balance: boolean }>("biz_expense_get", { ...who, p_no: no }),
+
+      profitReport: (from: string, to: string, group: ProfitGroup) =>
+        this.call<ProfitFigures>("biz_profit_report", { ...who, p_from: from, p_to: to, p_group: group }),
+      salesReport: (from: string, to: string, group: SalesGroup) =>
+        this.call<SalesFigures>("biz_sales_report", { ...who, p_from: from, p_to: to, p_group: group }),
+      duesReport: (kind: "collect" | "pay", today: string) => this.call<Dues>("biz_dues_report", { ...who, p_kind: kind, p_today: today }),
+      stockWorth: (kind: "value" | "not_selling", days: number, today: string, zone: string) =>
+        this.call<StockWorth>("biz_stock_report", { ...who, p_kind: kind, p_days: days, p_today: today, p_zone: zone }),
+      runningOut: (days: number, today: string, zone: string) =>
+        this.call<RunningOut>("biz_stock_report", { ...who, p_kind: "running_out", p_days: days, p_today: today, p_zone: zone }),
+      changeReport: (list: { from: string; to: string; zone: string; member: string | null; limit: number; offset: number }) =>
+        this.call<{ total: number; members: string[]; rows: Change[] }>("biz_change_report", {
+          ...who, p_from: list.from, p_to: list.to, p_zone: list.zone, p_member: list.member, p_limit: list.limit, p_offset: list.offset,
+        }),
+      /** a report of an own chat, exactly as it was shown there */
+      chatReport: (chat: string, report: string) => this.call<Report>("biz_chat_report", { ...who, p_chat: chat, p_report: report }),
 
       startChat: (chat: { id: string; messageId: string; title: string; text: string; files: readonly string[] }) =>
         this.call<{ answer_id: string }>("biz_chat_start", {

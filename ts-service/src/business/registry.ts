@@ -7,6 +7,7 @@ import type { Inputs } from "./inputs.js";
 import { isProblem, problem, type Problem } from "./problems.js";
 import type { Role, Section } from "./rules/roles.js";
 import { BusinessProblem, type DraftKind, type Mine, type ShopDoor } from "./store.js";
+import type { Report } from "./reports.js";
 import type { View } from "./views.js";
 
 /**
@@ -20,7 +21,7 @@ export type AgentId = (typeof AGENTS)[number];
 export const SPECIALISTS = AGENTS.filter((id): id is Exclude<AgentId, "front_desk"> => id !== "front_desk");
 
 /** Steps of the plan that are finished and switched on. */
-export const BUILT_STEP = 4;
+export const BUILT_STEP = 5;
 export type Step = 2 | 3 | 4 | 5 | 6 | 7;
 
 /** Everything one message of one person may touch. */
@@ -42,6 +43,10 @@ export type Run = {
   /** what the page shows while a tool works */
   busy: (label: string) => void;
   drawn: (view: View) => void;
+  /** kept with the answer, so that its file shows the same figures later */
+  reported: (report: Report) => void;
+  /** a report that was made in this chat, also in an earlier answer */
+  reportOf: (id: string) => Promise<Report | null>;
   carded: (card: ShownCard) => void;
 };
 
@@ -55,7 +60,7 @@ export type Answer = {
 const SHOW = {
   none: "none: the rows are for you, to find an id, to check something before a card, to count, or to answer in one sentence; take this whenever the person did not ask to see these rows",
   table: "table: the person asked to see exactly these rows, a list, a ledger, a comparison",
-  chart: "chart: a change over time, or shares of a whole",
+  chart: "chart: a change over days or months, or names against each other",
   dashboard: "dashboard: an overview or several key figures were asked for",
 } as const;
 export type Show = keyof typeof SHOW;

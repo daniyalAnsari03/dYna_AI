@@ -9,11 +9,13 @@ import { leads, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged } from "@/lib/businessChats";
 import { closeDialog, openDialog, say, useBusinessDialog, useSaid, type BusinessDialogState } from "@/lib/businessDialogs";
+import { hasCash, hasExpenses } from "@/lib/businessMoney";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
 import { CustomerDetails, CustomerForm, LedgerView } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
 import ImportSteps from "./ImportSteps";
 import { BOX, BusinessDialog, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
+import { CountMoneyForm, ExpenseCancelForm, ExpenseDetails, ExpenseForm, MoveForm, OwnerMoneyForm } from "./MoneyForms";
 import ProductForm from "./ProductForm";
 import PurchaseDetails, { BillPhoto } from "./PurchaseDetails";
 import { PurchaseCancelForm, PurchaseForm, PurchaseReturnForm } from "./PurchaseForms";
@@ -27,7 +29,20 @@ function titleOf(dialog: BusinessDialogState | null): string {
   switch (dialog?.kind) {
     case "add":
     case "add-buying":
+    case "add-money":
       return "Add";
+    case "expense-form":
+      return "New expense";
+    case "expense":
+      return `Expense ${dialog.expense.no}, ${dialog.expense.category}`;
+    case "expense-cancel":
+      return `Cancel expense ${dialog.expense.no}`;
+    case "money-move":
+      return "Move money";
+    case "owner-money":
+      return "Money of the owner";
+    case "count-money":
+      return dialog.closing ? "Close the day" : "Set a balance";
     case "form":
       return dialog.product === null ? "New product" : "Edit product";
     case "stock":
@@ -116,6 +131,13 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "supplier") content = <SupplierDetails person={dialog.person} currency={currency} />;
   else if (dialog?.kind === "supplier-form") content = <SupplierForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "supplier-payment") content = <SupplierPaymentForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "add-money") content = <AddRows rows={addMoney(business)} />;
+  else if (dialog?.kind === "expense-form") content = <ExpenseForm currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "expense") content = <ExpenseDetails expense={dialog.expense} leader={leads(business)} currency={currency} />;
+  else if (dialog?.kind === "expense-cancel") content = <ExpenseCancelForm expense={dialog.expense} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "money-move") content = <MoveForm currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "owner-money") content = <OwnerMoneyForm currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "count-money") content = <CountMoneyForm key={String(dialog.closing)} closing={dialog.closing} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "supplier-ledger") content = <SupplierLedgerView person={dialog.person} currency={currency} />;
   return (
     <>
@@ -143,6 +165,18 @@ const ADD: readonly AddRow[] = [
 const ADD_BUYING: readonly AddRow[] = [
   { title: "New supplier bill", sub: "Goods that came in, with their prices", icon: "file", dialog: { kind: "new-purchase", person: null } },
   { title: "New supplier", sub: "Name, phone and what you owe", icon: "truck", dialog: { kind: "supplier-form", person: null } },
+];
+
+const addMoney = (business: MyBusiness): AddRow[] => [
+  ...(hasExpenses(business) ? [{ title: "New expense", sub: "Rent, electricity, tea and the like", icon: "cash" as const, dialog: { kind: "expense-form" as const } }] : []),
+  ...(hasCash(business)
+    ? [
+        { title: "Close the day", sub: "Compare the counted cash with the record", icon: "check" as const, dialog: { kind: "count-money" as const, closing: true } },
+        { title: "Move money", sub: "For example from cash to the bank", icon: "arrowRight" as const, dialog: { kind: "money-move" as const } },
+        ...(leads(business) ? [{ title: "Money of the owner", sub: "Taken out or put in", icon: "users" as const, dialog: { kind: "owner-money" as const } }] : []),
+        { title: "Set a balance", sub: "What the bank or the wallet shows now", icon: "pencil" as const, dialog: { kind: "count-money" as const, closing: false } },
+      ]
+    : []),
 ];
 
 function AddRows({ rows }: { rows: readonly AddRow[] }) {

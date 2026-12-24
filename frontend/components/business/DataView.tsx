@@ -1,7 +1,9 @@
 "use client";
 
-import type { Attention, Cell, Column, Mark, Tile, View } from "@/lib/businessWork";
+import { useState } from "react";
+import type { Attention, Cell, ChartView, Column, Mark, Tile, View } from "@/lib/businessWork";
 import { BOX, GHOST_BTN, IconBox, Pill, Row } from "./parts";
+import ReportChart, { ChatReportButton } from "./ReportChart";
 import { BillButton } from "./SaleDetails";
 
 /** Tables, tiles and lists. Every figure comes finished from the server. */
@@ -68,7 +70,7 @@ export function DataTable({ columns, rows, marks, label }: { columns: Column[]; 
 
 export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
   return (
-    <div className={`grid shrink-0 gap-[13px] max-lg:grid-cols-2 max-lg:gap-2.5 ${tiles.length > 4 ? "lg:grid-cols-3" : "lg:auto-cols-fr lg:grid-flow-col"}`}>
+    <div className={`grid shrink-0 gap-[13px] max-lg:grid-cols-2 max-lg:gap-2.5 ${tiles.length > 6 ? "lg:grid-cols-4" : tiles.length > 4 ? "lg:grid-cols-3" : "lg:auto-cols-fr lg:grid-flow-col"}`}>
       {tiles.map((tile) => (
         <div
           key={tile.label}
@@ -93,12 +95,37 @@ export function AttentionRows({ rows }: { rows: readonly Attention[] }) {
   );
 }
 
-/** A table or a small dashboard inside an answer. */
+/** The chart, and its figures as a table when somebody wants to read them. */
+function ChartWithRows({ view }: { view: ChartView }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <ReportChart chart={view.chart} />
+      {open && (
+        <div className={BOX}>
+          <DataTable columns={view.columns} rows={view.rows} label={view.title} />
+        </div>
+      )}
+      <button type="button" aria-expanded={open} onClick={() => setOpen((now) => !now)} className="ui-focus w-fit rounded px-0.5 text-[13px] text-text-secondary hover:text-text">
+        {open ? "Hide the table" : "Show as a table"}
+      </button>
+    </>
+  );
+}
+
+/** A table, a chart or a small dashboard inside an answer. */
 export function DataView({ view }: { view: View }) {
   if (view.type === "bill") {
     return (
       <section aria-label={view.title} className={`ui-step-in ${BOX}`}>
         <Row left={<IconBox name="file" />} title={view.title} sub={view.note ?? ""} right={<BillButton sale={{ no: view.no, kind: view.title.startsWith("Return") ? "return" : "sale" }} className={`${GHOST_BTN} shrink-0 !px-4`} />} />
+      </section>
+    );
+  }
+  if (view.type === "report") {
+    return (
+      <section aria-label={view.title} className={`ui-step-in ${BOX}`}>
+        <Row left={<IconBox name="file" />} title={view.title} sub={[view.format === "excel" ? "Excel" : "PDF", view.note].filter(Boolean).join(", ")} right={<ChatReportButton view={view} />} />
       </section>
     );
   }
@@ -122,9 +149,12 @@ export function DataView({ view }: { view: View }) {
             </p>
           )}
         </div>
+      ) : view.type === "chart" ? (
+        <ChartWithRows view={view} />
       ) : (
         <>
           <Tiles tiles={view.tiles} />
+          {view.chart && <ReportChart chart={view.chart} />}
           {view.attention.length > 0 && <AttentionRows rows={view.attention} />}
         </>
       )}

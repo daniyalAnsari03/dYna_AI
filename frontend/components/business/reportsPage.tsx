@@ -1,0 +1,202 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import Icon from "@/components/ui/icons";
+import type { MyBusiness } from "@/lib/business";
+import { businessErrorMessage } from "@/lib/businessApi";
+import { useStockVersion } from "@/lib/businessChats";
+import {
+  daysFor,
+  downloadReport,
+  getReport,
+  reportsOf,
+  TIMES,
+  type ReportFormat,
+  type ReportName,
+  type ReportQuery,
+  type Time,
+} from "@/lib/businessMoney";
+import { today } from "@/lib/businessSales";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { DataTable, Tiles } from "./DataView";
+import { Empty, Filter, Lines, TOGGLE } from "./listParts";
+import { BOX, ErrorLine, TITLE } from "./parts";
+import ReportChart from "./ReportChart";
+import { DayField } from "./SaleForms";
+import { useLoaded } from "./useLoaded";
+import { Leave, WithBusiness } from "./WithBusiness";
+
+/** Every report with its figures, a chart where it helps, and the same figures as Excel or PDF. */
+
+export const ReportsPage = () => <WithBusiness>{(business) => (reportsOf(business).length > 0 ? <Reports business={business} /> : <Leave />)}</WithBusiness>;
+
+type Choice = { key: string; label: string };
+const GROUPS: Partial<Record<ReportName, readonly Choice[]>> = {
+  profit: [
+    { key: "none", label: "In total" }, { key: "day", label: "By day" }, { key: "month", label: "By month" },
+    { key: "product", label: "By product" }, { key: "category", label: "By category" }, { key: "customer", label: "By customer" },
+  ],
+  sales: [
+    { key: "day", label: "By day" }, { key: "month", label: "By month" }, { key: "product", label: "By product" },
+    { key: "category", label: "By category" }, { key: "customer", label: "By customer" }, { key: "salesman", label: "By salesman" },
+  ],
+};
+const DUES: readonly Choice[] = [{ key: "collect", label: "Customers owe you" }, { key: "pay", label: "You owe suppliers" }];
+const AGES: readonly Choice[] = [{ key: "0", label: "Any age" }, { key: "30", label: "Older than 30 days" }, { key: "60", label: "Older than 60 days" }];
+const STOCK: readonly Choice[] = [{ key: "value", label: "Value of the stock" }, { key: "not_selling", label: "Does not sell" }, { key: "running_out", label: "Runs out soon" }];
+const WAITS: Record<string, readonly Choice[]> = {
+  not_selling: [{ key: "30", label: "For 30 days" }, { key: "60", label: "For 60 days" }, { key: "90", label: "For 90 days" }],
+  running_out: [{ key: "7", label: "Within 7 days" }, { key: "14", label: "Within 14 days" }, { key: "30", label: "Within 30 days" }],
+};
+
+function Reports({ business }: { business: MyBusiness }) {
+  const phone = useIsPhone();
+  const reports = reportsOf(business);
+  const wanted = useSearchParams().get("report");
+  const [name, setName] = useState<ReportName>(() => reports.find((item) => item.key === wanted)?.key ?? reports[0]!.key);
+  const [time, setTime] = useState<Time>("month");
+  const [own, setOwn] = useState(() => daysFor("month"));
+  const [group, setGroup] = useState<Partial<Record<ReportName, string>>>({});
+  const [dues, setDues] = useState("collect");
+  const [age, setAge] = useState("0");
+  const [stock, setStock] = useState("value");
+  const [wait, setWait] = useState<Record<string, string>>({ not_selling: "60", running_out: "14" });
+  const [member, setMember] = useState("");
+
+  const days = time === "own" ? own : daysFor(time);
+  const wrongDays = days.from === "" || days.to === "" || days.from > days.to;
+  const groups = GROUPS[name];
+  const by = group[name] ?? groups?.[0]?.key ?? "";
+  const timed = name !== "dues" && name !== "stock";
+  const query: ReportQuery =
+    name === "dues" ? { kind: dues, days: age }
+      : name === "stock" ? { kind: stock, days: wait[stock] ?? "60" }
+        : { ...days, ...(groups === undefined ? {} : { group: by }), ...(name === "changes" && member !== "" ? { member } : {}) };
+
+  return (
+    <>
+      <h1 className={`${TITLE} shrink-0 max-lg:sr-only`}>Reports</h1>
+      {!phone && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          {reports.map((item) => (
+            <button key={item.key} type="button" aria-pressed={item.key === name} onClick={() => setName(item.key)} className={`${TOGGLE} ${item.key === name ? "!bg-sel" : ""}`}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+        {phone && <Filter label="Report" value={name} options={reports} onPick={setName} />}
+        {timed && <Filter label="Time" value={time} options={TIMES} onPick={setTime} />}
+        {groups !== undefined && <Filter label="Split" value={by} options={groups} onPick={(key) => setGroup((now) => ({ ...now, [name]: key }))} />}
+        {name === "dues" && (
+          <>
+            <Filter label="Who owes" value={dues} options={DUES} onPick={setDues} />
+            <Filter label="Age" value={age} options={AGES} onPick={setAge} />
+          </>
+        )}
+        {name === "stock" && <Filter label="Question" value={stock} options={STOCK} onPick={setStock} />}
+        {name === "stock" && WAITS[stock] !== undefined && (
+          <Filter label="Days" value={wait[stock]!} options={WAITS[stock]} onPick={(key) => setWait((now) => ({ ...now, [stock]: key }))} />
+        )}
+      </div>
+      {timed && time === "own" && (
+        <div className="flex max-w-[440px] shrink-0 gap-3">
+          <DayField label="From" value={own.from} max={today()} onChange={(from) => setOwn((now) => ({ ...now, from }))} />
+          <DayField label="To" value={own.to} max={today()} onChange={(to) => setOwn((now) => ({ ...now, to }))} />
+        </div>
+      )}
+      {timed && wrongDays ? (
+        <p className="leading-[1.5] text-text-secondary">Choose a first and a last day.</p>
+      ) : (
+        <Shown name={name} query={query} member={member} onMember={setMember} />
+      )}
+    </>
+  );
+}
+
+function Shown({ name, query, member, onMember }: { name: ReportName; query: ReportQuery; member: string; onMember: (name: string) => void }) {
+  const version = useStockVersion();
+  const key = JSON.stringify([name, query, version]);
+  const { data, error } = useLoaded(key, async () => ({ key, ...(await getReport(name, query)) }));
+  if (data === null) return error === null ? <Lines /> : <ErrorLine>{error}</ErrorLine>;
+  const { report, team } = data;
+  // the report before stays until the new one is there, but it cannot be downloaded under a new name
+  const old = data.key !== key;
+  const empty = report.rows.length === 0;
+  return (
+    <section aria-label={report.title} aria-busy={old} className={`flex min-w-0 shrink-0 flex-col gap-[18px] transition-opacity duration-150 max-lg:gap-3.5 ${old && error === null ? "opacity-60" : ""}`}>
+      <ErrorLine>{error}</ErrorLine>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h2 className="mr-auto min-w-0 font-medium max-lg:basis-full">
+          {report.title}
+          <span className="ml-2 font-normal text-text-secondary">{report.note}</span>
+        </h2>
+        {team !== undefined && team.length > 1 && (
+          <Filter label="Person" value={team.includes(member) ? member : ""} options={[{ key: "", label: "Everybody" }, ...team.map((person) => ({ key: person, label: person }))]} onPick={onMember} />
+        )}
+        {!empty && <Files disabled={old} onSave={(format) => downloadReport(name, query, `${report.title}, ${report.note}`, format)} />}
+      </div>
+      {report.tiles.length > 0 && !empty && <Tiles tiles={report.tiles} />}
+      {report.chart !== null && <ReportChart chart={report.chart} />}
+      {empty ? (
+        <Empty icon="chart" text={EMPTY[name]} button={null} onClick={() => undefined} />
+      ) : (
+        <div className={BOX}>
+          <DataTable columns={report.columns} rows={report.rows} label={report.title} />
+          {report.total > report.rows.length && (
+            <p className="border-t border-row-line px-[17px] py-2.5 text-[12.5px] text-text-secondary">
+              {report.rows.length} of {report.total} are shown
+            </p>
+          )}
+        </div>
+      )}
+      <Remarks lines={report.remarks} />
+    </section>
+  );
+}
+
+const EMPTY: Record<ReportName, string> = {
+  profit: "Nothing was sold or spent in this time.",
+  sales: "Nothing was sold in this time.",
+  dues: "Nobody has an open balance here.",
+  stock: "No product fits this question.",
+  money: "No money came or went in this time.",
+  changes: "Nothing was changed in this time.",
+};
+
+const Remarks = ({ lines }: { lines: readonly string[] }) =>
+  lines.length === 0 ? null : (
+    <div className="flex flex-col gap-1 px-0.5 text-[12.5px] leading-[1.5] text-text-secondary">
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  );
+
+function Files({ disabled, onSave }: { disabled: boolean; onSave: (format: ReportFormat) => Promise<void> }) {
+  const [busy, setBusy] = useState<ReportFormat | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (format: ReportFormat) => {
+    setBusy(format);
+    setError(null);
+    try {
+      await onSave(format);
+    } catch (reason) {
+      setError(businessErrorMessage(reason));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      {(["excel", "pdf"] as const).map((format) => (
+        <button key={format} type="button" disabled={disabled || busy !== null} onClick={() => void save(format)} className={TOGGLE}>
+          <Icon name="download" size={15} /> {busy === format ? "Making it…" : format === "excel" ? "Excel" : "PDF"}
+        </button>
+      ))}
+      <ErrorLine>{error}</ErrorLine>
+    </>
+  );
+}

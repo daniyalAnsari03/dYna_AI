@@ -3,8 +3,9 @@ import { defineTool } from "../registry.js";
 import { problem } from "../problems.js";
 import { shortDay } from "../rules/dates.js";
 import { attention, overviewTiles, purchaseView, saleView, type View } from "../views.js";
+import { expenseTable } from "../moneyViews.js";
 import { ALL } from "./fields.js";
-import { BUYING, openPurchase, openSale, purchaseForModel, saleForModel, salesToday, sees } from "./reading.js";
+import { BUYING, expenseForModel, openExpense, openPurchase, openSale, purchaseForModel, saleForModel, salesToday, sees, SPENDING } from "./reading.js";
 import { remember } from "./shared.js";
 
 export const getOverview = defineTool({
@@ -13,11 +14,11 @@ export const getOverview = defineTool({
   agents: ["front_desk"],
   short: "today's key figures of the business",
   description:
-    "Gives the key figures of the shop at this moment: today's sales, what customers owe, what the shop owes its suppliers, how many products there are, how many are low or out of stock, the value of the stock at buy price, and the products that need attention first. " +
+    "Gives the key figures of the shop at this moment: today's sales, what customers owe, what the shop owes its suppliers, the profit and the expenses of this month, the cash in the drawer, how many products there are, how many are low or out of stock, the value of the stock at buy price, and the products that need attention first. " +
     "Use it for open questions such as 'how is business today' or 'what needs my attention', and for one figure of today such as 'how much did we sell today', then with show none. " +
     "Do not use it for one product (find_product) or for the full list of low products (the stock specialist). " +
     "Nothing has to be called first. " +
-    "It returns only what this person's role may see; not_here_yet names figures the app does not have yet, which is not the same as zero.",
+    "It returns only what this person's role may see. Cash that was never counted is not known, which is not the same as zero.",
   input: {},
   show: ["none", "dashboard"],
   roles: ALL,
@@ -28,17 +29,15 @@ export const getOverview = defineTool({
   async run(_input, run, show) {
     const [{ stock }, sold] = await Promise.all([run.shop.overview(), salesToday(run, run.today)]);
     const day = shortDay(run.today);
-    // the parts of the later steps, named so that nobody takes them for zero
-    const missing = ["cash", "expenses", "profit"];
     const view = (tiles: typeof sold.tiles, list: ReturnType<typeof attention>): { view?: View } =>
       (show === "dashboard" ? { view: { type: "dashboard", title: "Your business", note: day, tiles, attention: list } } : {});
-    if (stock === null) return { data: { day, ...sold.data, not_here_yet: missing }, ...view(sold.tiles, []) };
+    if (stock === null) return { data: { day, ...sold.data }, ...view(sold.tiles, []) };
     remember(run, stock.attention);
     return {
       data: {
         day, ...sold.data, products: stock.products, low_stock: stock.low, out_of_stock: stock.out,
         ...(stock.value === undefined ? {} : { stock_value_at_buy_price: stock.value, products_without_buy_price: stock.value_unknown }),
-        needs_attention: stock.attention.map(({ id, ...row }) => ({ product_id: id, ...row })), not_here_yet: missing,
+        needs_attention: stock.attention.map(({ id, ...row }) => ({ product_id: id, ...row })),
       },
       ...view([...sold.tiles, ...overviewTiles(stock, run.mine.shop.currency)], attention(stock)),
     };
@@ -49,16 +48,16 @@ export const findRecord = defineTool({
   name: "find_record",
   does: "read",
   agents: ["front_desk", "purchase"],
-  short: "open a sale or a purchase by its number",
+  short: "open a sale, a purchase or an expense by its number",
   description:
-    "Opens one record of the shop by the number that the app gave it: a sale or a return, or a purchase from a supplier. " +
+    "Opens one record of the shop by the number that the app gave it: a sale or a return, a purchase from a supplier, or an expense. " +
     "Use it when a person names a number, such as 'show me bill 1042' or 'what was on purchase 12'. " +
     "Do not use it to search by name, by date or by the bill number of a supplier; the specialists have lists for that. " +
-    "Nothing has to be called first. Sales and purchases are counted separately, so sale 12 and purchase 12 are two different records. " +
+    "Nothing has to be called first. Sales, purchases and expenses are counted separately, so sale 12 and purchase 12 are two different records. " +
     "It returns the record with its lines and payments, or no row when this number does not exist or belongs to another person's work.",
   input: {
     number: z.string().min(1).max(30).describe("The number exactly as the person wrote it, for example 1042."),
-    kind: z.enum(["sale", "purchase"]).describe("sale for a bill of our own to a customer, also when only 'bill' or a number was said; purchase for goods that came from a supplier."),
+    kind: z.enum(["sale", "purchase", "expense"]).describe("sale for a bill of our own to a customer, also when only 'bill' or a number was said; purchase for goods that came from a supplier; expense for costs such as rent."),
   },
   show: ["none", "table"],
   roles: ALL,
@@ -74,6 +73,12 @@ export const findRecord = defineTool({
       const bill = real ? await openPurchase(run, no) : null;
       if (bill === null) return { data: { rows: [], checked: `purchases and returns to suppliers with the number ${number}` } };
       return { data: purchaseForModel(bill), ...(show === "table" ? { view: purchaseView(bill, run.mine.shop.currency) } : {}) };
+    }
+    if (kind === "expense") {
+      if (!sees(run.mine, ...SPENDING)) return problem("not_allowed", "This role may not see expenses, or the shop does not use them.", "Say so plainly.");
+      const row = real ? await openExpense(run, no) : null;
+      if (row === null) return { data: { rows: [], checked: `expenses with the number ${number}` } };
+      return { data: expenseForModel(row), ...(show === "table" ? { view: expenseTable(`Expense ${row.no}`, [row], 1, run.mine.shop.currency, shortDay(row.day)) } : {}) };
     }
     const sale = real ? await openSale(run, no) : null;
     if (sale === null) return { data: { rows: [], checked: `sales and returns with the number ${number}` } };

@@ -85,7 +85,14 @@ export type PurchaseInput = {
 export type PurchaseReturnInput = { purchase_no: number; items: { product_id: string; qty: number; unit: string }[]; note: string | null; date: string };
 export type PurchaseCancelInput = { purchase_no: number; reason: string; date: string };
 export type SupplierPaymentInput = CustomerPaymentInput;
+export type ExpenseInput = { category: string; amount: number; method: Method; date: string; note: string | null };
+export type ExpenseCancelInput = { expense_no: number; reason: string };
+export type MoneyMoveInput = { from_id: string; to_id: string; amount: number; date: string; note: string | null };
+export type OwnerMoneyInput = { kind: "in" | "out"; amount: number; method: Method; date: string; note: string | null };
+/** cash: the day closing; another method: the balance as the bank or the wallet shows it */
+export type DayClosingInput = { method: Method; date: string; counted: number; note: string | null };
 export type Inputs = {
+  expense: ExpenseInput; expense_cancel: ExpenseCancelInput; money_move: MoneyMoveInput; owner_money: OwnerMoneyInput; day_closing: DayClosingInput;
   supplier: SupplierInput; purchase: PurchaseInput; purchase_return: PurchaseReturnInput; purchase_cancel: PurchaseCancelInput;
   supplier_payment: SupplierPaymentInput;
   customer: CustomerInput; sale: SaleInput; sale_return: SaleReturnInput; sale_cancel: SaleCancelInput; customer_payment: CustomerPaymentInput;

@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { Day, Id } from "../inputs.js";
+import { METHOD_NAMES } from "../cards.js";
+import { balanceTable, cashTable, expenseTable, whatText } from "../moneyViews.js";
 import { defineTool } from "../registry.js";
+import { cashEnds } from "../reports.js";
+import { isDay } from "../rules/dates.js";
+import { daysOf, expenseForModel, WRONG_DAYS } from "./reading.js";
 import { BOOKS, HEADS, maybeMoney, method, money, note, page, range } from "./fields.js";
 
 /** Cash, bank, expenses, day closing, salary and tax: steps 5 and 7. */
@@ -20,11 +25,32 @@ export const getCashBook = defineTool({
     "Use it for 'where did the cash go today'. " +
     "Do not use it for the balance of this moment (get_balances) or for profit (the reports specialist). " +
     "Call get_balances first when one account is meant. " +
-    "It returns the opening balance, the rows and the closing balance. When no opening balance was ever entered it says so; that is not zero.",
+    "It returns the opening balance, the newest rows and the closing balance. When no opening balance was ever entered it says so; that is not zero.",
   input: { account_id: Id.nullable().describe("One account from get_balances; null for all of them."), ...range },
   show: ["none", "table"], roles: BOOKS, sections: ["cash"], step: 5,
   example: { say: "show today's cash book", input: { account_id: null, from: "2026-01-15", to: "2026-01-15" } },
   busy: "Reading the cash book",
+  async run({ account_id, from, to }, run, show) {
+    if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
+    const book = await run.shop.cashBook(account_id, from, to, 100);
+    const [ends, days] = [cashEnds(book), daysOf(from, to)];
+    const unknown = "not known, it was never counted";
+    return {
+      data: {
+        accounts: book.accounts.map((account) => ({
+          account: METHOD_NAMES[account.method], opening: account.opening ?? unknown, came_in: account.in, went_out: account.out,
+          ...(account.difference === 0 ? {} : { difference_found_at_counts: account.difference }), closing: account.closing ?? unknown,
+        })),
+        opening_balance: ends.opening ?? unknown, closing_balance: ends.closing ?? unknown,
+        total_count: book.total, complete: book.total <= Math.min(book.rows.length, 40),
+        ...(book.total === 0 ? { nothing_recorded: `no money came or went, ${days}` } : {}),
+        rows: book.rows.slice(-40).map((row) => ({
+          day: row.day, what: whatText(row), account: METHOD_NAMES[row.method], [row.amount < 0 ? "out" : "in"]: Math.abs(row.amount), entered_by: row.by,
+        })),
+      },
+      ...(show === "table" ? { view: cashTable(book, run.mine.shop.currency, days) } : {}),
+    };
+  },
 });
 
 export const getBalances = defineTool({
@@ -39,6 +65,20 @@ export const getBalances = defineTool({
   show: ["none", "table"], roles: BOOKS, sections: ["cash"], step: 5,
   example: { say: "how much is in the bank?", input: {} },
   busy: "Reading the balances",
+  async run(_input, run, show) {
+    const all = await run.shop.balances();
+    return {
+      data: {
+        rows: all.accounts.map((account) => ({
+          account_id: account.id, account: METHOD_NAMES[account.method], balance: account.balance ?? "not known, it was never counted",
+          ...(account.used ? {} : { never_used: true }),
+          ...(account.last_count === null ? {} : { last_counted: account.last_count.day, counted_then: account.last_count.counted, difference_then: account.last_count.difference ?? "it was the first count" }),
+        })),
+        total_of_the_known_ones: all.total ?? "none is known",
+      },
+      ...(show === "table" ? { view: balanceTable(all, run.mine.shop.currency) } : {}),
+    };
+  },
 });
 
 export const listExpenses = defineTool({
@@ -53,6 +93,19 @@ export const listExpenses = defineTool({
   show: ["none", "table"], roles: BOOKS, sections: ["expenses"], step: 5,
   example: { say: "expenses of this month", input: { from: "2026-01-01", to: "2026-01-31", category: null, limit: 50, offset: 0 } },
   busy: "Reading the expenses",
+  async run({ from, to, category, limit, offset }, run, show) {
+    if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
+    const { total, sum, kinds, used, rows } = await run.shop.expenses({ from, to, category, limit, offset });
+    const days = daysOf(from, to);
+    return {
+      data: {
+        total_count: total, complete: offset + rows.length >= total, sum_without_cancelled_ones: sum, sum_by_kind: kinds,
+        ...(total === 0 ? { checked: `expenses${category === null ? "" : ` of the kind ${category}`}, ${days}`, kinds_ever_used: used.slice(0, 40) } : {}),
+        rows: rows.map(expenseForModel),
+      },
+      ...(show === "table" && rows.length > 0 ? { view: expenseTable(category === null ? "Expenses" : `Expenses: ${category}`, rows, total, run.mine.shop.currency, days) } : {}),
+    };
+  },
 });
 
 export const prepareExpense = defineTool({
@@ -70,6 +123,7 @@ export const prepareExpense = defineTool({
   roles: BOOKS, sections: ["expenses"], step: 5,
   example: { say: "paid 12000 for electricity", input: { category: "electricity", amount: 12000, method: "cash", date: "2026-01-15", note: null } },
   busy: "Preparing the expense",
+  card: "expense",
 });
 
 export const prepareExpenseCancel = defineTool({
@@ -84,6 +138,7 @@ export const prepareExpenseCancel = defineTool({
   roles: HEADS, sections: ["expenses"], step: 5,
   example: { say: "expense 31 was wrong", input: { expense_no: 31, reason: "entered wrong" } },
   busy: "Preparing the cancellation",
+  card: "expense_cancel",
 });
 
 export const prepareMoneyMove = defineTool({
@@ -98,6 +153,8 @@ export const prepareMoneyMove = defineTool({
   roles: BOOKS, sections: ["cash"], step: 5,
   example: { say: "put 50 thousand from cash in the bank", input: { from_id: A, to_id: B, amount: 50000, date: "2026-01-15" } },
   busy: "Preparing the move",
+  card: "money_move",
+  toInput: (input) => ({ ...input, note: null }),
 });
 
 export const prepareOwnerMoney = defineTool({
@@ -115,6 +172,7 @@ export const prepareOwnerMoney = defineTool({
   roles: HEADS, sections: ["cash"], step: 5,
   example: { say: "I took 20 thousand home", input: { kind: "out", amount: 20000, method: "cash", date: "2026-01-15", note: null } },
   busy: "Preparing the entry",
+  card: "owner_money",
 });
 
 export const prepareDayClosing = defineTool({
@@ -124,11 +182,13 @@ export const prepareDayClosing = defineTool({
     "Use it when the person counted the drawer in the evening. " +
     "Do not use it without a counted number; ask for it. " +
     "Nothing has to be called first. " +
-    "It returns what the record says and the difference. A difference is named, never explained away.",
+    "It returns what the record says and the difference. A difference is named, never explained away. The first count ever has no difference: it is the opening balance.",
   input: { date: Day.describe("The day that is closed; today unless another day was said."), counted: money("The cash that was really counted."), note },
   roles: BOOKS, sections: ["cash"], step: 5,
   example: { say: "close the day, 48200 counted", input: { date: "2026-01-15", counted: 48200, note: null } },
   busy: "Preparing the closing",
+  card: "day_closing",
+  toInput: (input) => ({ ...input, method: "cash" }),
 });
 
 export const listAttendance = defineTool({

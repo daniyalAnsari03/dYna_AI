@@ -3,8 +3,9 @@ import { money } from "../rules/money.js";
 import { problem } from "../problems.js";
 import { shortDay } from "../rules/dates.js";
 import type { Role, Section } from "../rules/roles.js";
-import { BusinessProblem, type Mine, type Product, type Purchase, type Sale } from "../store.js";
-import type { View } from "../views.js";
+import { monthProfit } from "../reports.js";
+import { BusinessProblem, type Expense, type Mine, type Product, type Purchase, type Sale } from "../store.js";
+import type { Tile } from "../views.js";
 import { personForModel, remember, supplierForModel } from "./shared.js";
 
 /** What several tools read in the same way. Not in a file of tools: there, everything that is exported is a tool. */
@@ -78,24 +79,59 @@ export async function toPay({ shop, mine }: Pick<Run, "shop" | "mine">) {
   };
 }
 
+export const MONEY: [readonly Role[], readonly Section[]] = [["owner", "manager", "accounts"], ["cash"]];
+export const SPENDING: [readonly Role[], readonly Section[]] = [["owner", "manager", "accounts"], ["expenses"]];
+
+/** The cash in the drawer; null for a role or a shop without it. */
+async function inCash({ shop, mine }: Pick<Run, "shop" | "mine">) {
+  if (!sees(mine, ...MONEY)) return null;
+  const cash = (await shop.balances()).accounts.find((account) => account.method === "cash")!;
+  const { balance, last_count } = cash;
+  return {
+    tile: {
+      label: "Cash", value: balance === null ? "Not known" : money(balance, mine.shop.currency),
+      note: last_count === null ? "count it once to start" : `counted on ${shortDay(last_count.day)}`,
+    },
+    data: { cash_in_the_shop: balance ?? "not known, it was never counted" },
+  };
+}
+
+/** One expense, or null when it is not there. */
+export async function openExpense(run: Run, no: number): Promise<Expense | null> {
+  try {
+    return await run.shop.expense(no);
+  } catch (error) {
+    if (error instanceof BusinessProblem && error.code === "not_found") return null;
+    throw error;
+  }
+}
+/** An expense as the model reads it. */
+export const expenseForModel = (row: Expense) => ({
+  expense_no: row.no, is: row.cancelled ? "a cancelled expense" : "an expense", kind: row.category, amount: row.amount, paid_by: row.method, day: row.day,
+  note: row.note, entered_by: row.by, ...(row.cancelled ? { cancel_reason: row.cancel_reason } : {}),
+});
+
 /** Today's sales, what customers owe and what the shop owes, as far as the role sees them. */
 export async function salesToday({ shop, mine }: Pick<Run, "shop" | "mine">, today: string) {
   const own = mine.me.role === "salesman";
-  const [day, customers, pay] = await Promise.all([
-    shop.sales({ from: today, to: today, person: null, state: "all", limit: 1, offset: 0 }), own ? null : shop.customers(null, true, 1, 0), toPay({ shop, mine }),
-  ]);
   const { currency } = mine.shop;
-  const tiles: Extract<View, { type: "dashboard" }>["tiles"] = [
+  const [day, customers, pay, cash, profit] = await Promise.all([
+    shop.sales({ from: today, to: today, person: null, state: "all", limit: 1, offset: 0 }), own ? null : shop.customers(null, true, 1, 0), toPay({ shop, mine }),
+    inCash({ shop, mine }), mine.me.role === "owner" || mine.me.role === "manager" ? monthProfit({ shop, currency, today }) : null,
+  ]);
+  const tiles: Tile[] = [
     { label: own ? "My sales today" : "Sales today", value: money(day.sum, currency), note: day.open > 0 ? `${money(day.open, currency)} not paid yet` : null },
     ...(customers === null ? [] : [{ label: "Customers owe", value: money(customers.owed, currency), note: customers.total === 0 ? null : `${customers.total} ${customers.total === 1 ? "customer" : "customers"}` }]),
     ...(pay === null ? [] : [pay.tile]),
+    ...(profit === null ? [] : [profit.tile]),
+    ...(cash === null ? [] : [cash.tile]),
   ];
   return {
     tiles,
     data: {
       [own ? "own_sales_today" : "sales_today"]: day.sum, of_that_not_paid_yet: day.open,
       ...(customers === null ? {} : { customers_owe_in_total: customers.owed, customers_who_owe: customers.total }),
-      ...pay?.data,
+      ...pay?.data, ...profit?.data, ...cash?.data,
     },
   };
 }

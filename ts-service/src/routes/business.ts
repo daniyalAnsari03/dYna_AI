@@ -10,6 +10,7 @@ import { checkRegistry } from "../business/registry.js";
 import { TOOLS } from "../business/tools/index.js";
 import { chatRoutes } from "./businessChat.js";
 import { doorOf, idSchema, line, pageSchema, parse, parseId, Refused, STATUS, type BusinessDeps } from "./businessDoor.js";
+import { moneyRoutes } from "./businessMoney.js";
 import { purchaseRoutes } from "./businessPurchases.js";
 import { salesRoutes } from "./businessSales.js";
 import { stockRoutes } from "./businessStock.js";
@@ -158,4 +159,5 @@ export const businessRoutes: FastifyPluginAsync<{ deps: BusinessDeps }> = async 
   stockRoutes(app, door);
   salesRoutes(app, door);
   purchaseRoutes(app, door);
+  moneyRoutes(app, door);
 };

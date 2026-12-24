@@ -26,6 +26,8 @@ const LISTS: Record<string, { title: string; roles: readonly Role[]; add: Busine
   "/business/products": { title: "Products & stock", roles: ["owner", "manager"], add: { kind: "add" } },
   "/business/sales": { title: "Sales", roles: ["owner", "manager", "salesman"], add: { kind: "new-sale", person: null } },
   "/business/suppliers": { title: "Suppliers & purchases", roles: ["owner", "manager", "accounts"], add: { kind: "add-buying" } },
+  "/business/cash": { title: "Cash & expenses", roles: ["owner", "manager", "accounts"], add: { kind: "add-money" } },
+  "/business/reports": { title: "Reports", roles: [], add: { kind: "add" } },
   "/business/customers": { title: "Customers", roles: ["owner", "manager", "salesman"], add: { kind: "customer-form", person: null } },
 };
 

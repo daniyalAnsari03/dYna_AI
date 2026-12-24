@@ -4,8 +4,9 @@ import { shownCard, Cards, type Files, type ShownCard } from "./drafts.js";
 import { KnownFigures } from "./figures.js";
 import { isProblem } from "./problems.js";
 import type { Run } from "./registry.js";
+import { reportTitle, type Report } from "./reports.js";
 import { dayIn } from "./rules/dates.js";
-import type { ChatMessage, Mine, ShopDoor } from "./store.js";
+import { BusinessProblem, type ChatMessage, type Mine, type ShopDoor } from "./store.js";
 import type { Card } from "./cards.js";
 import { wantedViews, type View } from "./views.js";
 
@@ -28,6 +29,7 @@ export type Parts = {
   views?: View[];
   named?: [id: string, name: string][];
   files?: { id: string; name: string }[];
+  reports?: Report[];
 };
 
 export type ChatWork = {
@@ -132,12 +134,13 @@ export async function answerMessage(work: ChatWork): Promise<void> {
   const known = new KnownFigures();
   let calls = 0;
   const named = new Map<string, string>();
+  const reports: Report[] = [];
   const usage = { model: typeof work.model === "string" ? work.model : "test", requests: 0, input_tokens: 0, output_tokens: 0, agent: "front_desk" };
   const finish = async (text: string, status: "done" | "failed") => {
     // drawn at the end, when it is known which tables were only read for a card
     const wanted = wantedViews(views, made);
     for (const view of wanted) emit({ type: "view", view });
-    const parts: Parts = { views: wanted, named: [...named].slice(-12) };
+    const parts: Parts = { views: wanted, named: [...named].slice(-12), ...(reports.length === 0 ? {} : { reports }) };
     if (text !== "") emit({ type: "text", text });
     await shop.finishChat({ id: answerId, text, parts, status, usage });
     emit({ type: "done", status });
@@ -166,6 +169,13 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       drawn: (view) => {
         views.push(view);
       },
+      reported: (report) => {
+        reports.push(report);
+      },
+      reportOf: async (id) => reports.find((report) => report.id === id) ?? await shop.chatReport(chatId, id).catch((error: unknown) => {
+        if (error instanceof BusinessProblem && error.code === "not_found") return null;
+        throw error;
+      }),
       carded: (card) => {
         cardIds.push(card.id);
         made.push(card.card);
@@ -175,6 +185,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     const { found: files, photos } = await filesOf(messages, cards, work);
     const facts: Facts = {
       openCards, named, files, photos: [...photos].map(([file_id, { name }]) => ({ file_id, name })),
+      reports: messages.flatMap((message) => partsOf(message).reports ?? []).slice(-8).map((report) => ({ report_id: report.id, title: reportTitle(report) })),
       earlier: older.length === 0 && !chat.more ? null
         : `${chat.more ? "(the oldest are left out) " : ""}${older.filter((message) => message.role === "user").map((message) => JSON.stringify(shorten(message.text))).join(", ")}`,
     };

@@ -40,10 +40,10 @@ export function DayField({ label, value, onChange, max }: { label: string; value
   );
 }
 
-export function MethodField({ value, onPick }: { value: Method; onPick: (method: Method) => void }) {
+export function MethodField({ value, onPick, label = "Paid by" }: { value: Method; onPick: (method: Method) => void; label?: string }) {
   return (
     <ChoiceField
-      label="Paid by"
+      label={label}
       value={METHODS.find((item) => item.method === value)!.label}
       width={220}
       choices={METHODS.map((item) => ({ label: item.label, on: item.method === value, pick: () => onPick(item.method) }))}
