@@ -30,6 +30,7 @@ export function remember(run: Run, products: readonly Pick<Product, "id" | "name
 /** balance_owed below zero is money the person left in advance. */
 export const personForModel = (person: Customer) => ({
   person_id: person.id, name: person.name, phone: person.phone, area: person.area, balance_owed: person.balance, credit_limit: person.credit_limit,
+  ...(person.rate_list ? { special_prices_of_the_list: person.rate_list.name } : {}),
 });
 
 /** we_owe below zero is money the shop paid in advance. */

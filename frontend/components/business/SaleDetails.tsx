@@ -18,14 +18,18 @@ export function StatePill({ sale }: { sale: Pick<Sale, "kind" | "cancelled" | "o
 }
 
 /** The PDF bill; the server makes it from the saved sale. */
-export function BillButton({ sale, className = MAIN_BTN }: { sale: Pick<Sale, "no" | "kind">; className?: string }) {
+export const BillButton = ({ sale, className }: { sale: Pick<Sale, "no" | "kind">; className?: string }) => (
+  <PdfButton label="Download bill" run={() => downloadBill(sale)} className={className} />
+);
+
+export function PdfButton({ label, run, className = MAIN_BTN }: { label: string; run: () => Promise<void>; className?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      await downloadBill(sale);
+      await run();
     } catch (reason) {
       setError(businessErrorMessage(reason));
     } finally {
@@ -35,7 +39,7 @@ export function BillButton({ sale, className = MAIN_BTN }: { sale: Pick<Sale, "n
   return (
     <>
       <button type="button" disabled={busy} onClick={() => void save()} className={className}>
-        <Icon name="download" size={16} /> {busy ? "Making the PDF…" : "Download bill"}
+        <Icon name="download" size={16} /> {busy ? "Making the PDF…" : label}
       </button>
       <ErrorLine>{error}</ErrorLine>
     </>

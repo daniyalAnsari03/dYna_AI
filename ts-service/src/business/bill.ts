@@ -3,7 +3,8 @@ import type { Pair, PdfDoc } from "../files/pdf/model.js";
 import { cleanText, mostlyUrdu } from "../files/pdf/text.js";
 import { shortDay } from "./rules/dates.js";
 import { money, qty } from "./rules/money.js";
-import type { Sale, Shop } from "./store.js";
+import type { Order, Sale, Shop } from "./store.js";
+import { ORDER_NAMES } from "./views.js";
 
 /** The bill of a saved sale, or the slip of a return. Every figure is the saved one; nothing is worked out by a model. */
 
@@ -55,3 +56,38 @@ export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sa
 
 export const drawBill = (shop: Pick<Shop, "name" | "city" | "currency">, sale: Sale): Promise<Buffer> =>
   drawPdf(billDoc(shop, sale), { layout: "clean_invoice", color: "navy" });
+
+/** The paper of an order or a quotation. It is no bill: nothing was handed over yet. */
+export function orderDoc(shop: Pick<Shop, "name" | "city" | "currency">, order: Order): PdfDoc {
+  const cash = (value: number) => money(value, shop.currency);
+  const discounted = order.items.some((item) => item.discount > 0);
+  const { person } = order;
+  const maker = order.by === null ? "" : `Written by ${tidy(order.by)}`;
+  return {
+    title: `${ORDER_NAMES[order.kind]} ${order.no}`,
+    subtitle: order.state === "cancelled" ? "CANCELLED" : order.state === "delivered" ? `Delivered with bill ${order.sale_no}` : "",
+    date: shortDay(order.day), business: tidy(shop.name), businessInfo: [shop.city ?? "", maker].filter((part) => part !== "").join("\n"),
+    details: [
+      { label: "Date", value: shortDay(order.day) },
+      ...(person === null ? [] : [{ label: "Customer", value: tidy(person.name) }]),
+      ...(person?.phone ? [{ label: "Phone", value: tidy(person.phone) }] : []),
+      ...(person?.area ? [{ label: "Area", value: tidy(person.area) }] : []),
+      ...(order.for_day === null ? [] : [{ label: order.kind === "order" ? "Wanted on" : "Valid until", value: shortDay(order.for_day) }]),
+    ],
+    numbers: [], totals: [{ label: "Total", value: cash(order.total) }],
+    rtl: mostlyUrdu([shop.name, person?.name ?? "", ...order.items.map((item) => item.name)]),
+    sections: [{
+      heading: "Items",
+      blocks: [{
+        kind: "table", total: false,
+        columns: ["Product", "Quantity", "Price", ...(discounted ? ["Discount"] : []), "Amount"],
+        rows: order.items.map((item) => [
+          tidy(item.name), `${qty(item.qty)} ${tidy(item.unit)}`, cash(item.price), ...(discounted ? [item.discount > 0 ? cash(item.discount) : "—"] : []), cash(item.net),
+        ]),
+      }],
+    }, ...(order.note === null ? [] : [{ heading: "Note", blocks: [{ kind: "text" as const, text: tidy(order.note) }] }])],
+  };
+}
+
+export const drawOrder = (shop: Pick<Shop, "name" | "city" | "currency">, order: Order): Promise<Buffer> =>
+  drawPdf(orderDoc(shop, order), { layout: "clean_invoice", color: "navy" });

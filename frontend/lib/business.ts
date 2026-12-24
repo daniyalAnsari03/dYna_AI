@@ -147,7 +147,7 @@ export function toggleSection(sections: readonly Section[], key: Section): Secti
 
 export type NavItem = { href: string; label: string; icon: IconName };
 
-type NavRule = { page: string; label: string; icon: IconName; roles: readonly Role[]; any?: readonly Section[] };
+type NavRule = { page: string; label: string; icon: IconName; roles: readonly Role[]; any?: readonly Section[]; none?: readonly Section[] };
 const ALL: readonly Role[] = ["owner", "manager", "accounts", "salesman"];
 const LEADERS: readonly Role[] = ["owner", "manager"];
 const NAV: readonly NavRule[] = [
@@ -158,6 +158,7 @@ const NAV: readonly NavRule[] = [
   { page: "suppliers", label: "Suppliers & purchases", icon: "truck", roles: [...LEADERS, "accounts"], any: ["suppliers", "purchases"] },
   { page: "cash", label: "Cash & expenses", icon: "cash", roles: [...LEADERS, "accounts"], any: ["cash", "expenses"] },
   { page: "orders", label: "Orders & quotations", icon: "file", roles: [...LEADERS, "salesman"], any: ["orders", "quotations"] },
+  { page: "orders", label: "Areas", icon: "users", roles: LEADERS, any: ["salesmen"], none: ["orders", "quotations"] },
   { page: "reports", label: "Reports", icon: "chart", roles: [...LEADERS, "accounts"] },
   { page: "team", label: "Team", icon: "shieldPlain", roles: LEADERS },
 ];
@@ -165,7 +166,10 @@ const NAV: readonly NavRule[] = [
 /** The rows of the sidebar: only sections that are on, and only what the role sees. */
 export function businessNav(role: Role, sections: readonly Section[]): NavItem[] {
   return NAV.filter(
-    (rule) => rule.roles.includes(role) && (rule.any === undefined || rule.any.some((key) => sections.includes(key))),
+    (rule) =>
+      rule.roles.includes(role) &&
+      (rule.any === undefined || rule.any.some((key) => sections.includes(key))) &&
+      !rule.none?.some((key) => sections.includes(key)),
   ).map(({ page, label, icon }) => ({ href: page === "" ? "/business" : `/business/${page}`, label, icon }));
 }
 
@@ -296,6 +300,25 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: `${actor} took goods of sale ${String(details.sale_no)} back`, sub: figure(details.total) };
     case "sale.cancelled":
       return { title: `${actor} cancelled sale ${String(details.no)}`, sub: figure(details.total) };
+    case "order.created":
+      return { title: `${actor} took order ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
+    case "order.delivered":
+      return { title: `${actor} delivered order ${String(details.no)}`, sub: `sale ${String(details.sale_no)}, ${name}, ${figure(details.total)}` };
+    case "order.cancelled":
+      return { title: `${actor} cancelled order ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
+    case "quotation.created":
+      return { title: `${actor} made quotation ${String(details.no)}`, sub: [name === "none" ? "" : name, figure(details.total)].filter(Boolean).join(", ") };
+    case "rates.created":
+      return { title: `${actor} made the price list ${name}`, sub: `prices: ${figure(details.prices)}, customers: ${figure(details.customers)}` };
+    case "rates.updated":
+      return { title: `${actor} changed the price list ${name}`, sub: `prices: ${figure(details.prices)}, customers: ${figure(details.customers)}` };
+    case "rates.removed":
+      return { title: `${actor} took a price list away`, sub: name };
+    case "area.saved":
+      return {
+        title: `${actor} changed the area ${name}`,
+        sub: [word(details.from) === "none" || details.from === details.name ? "" : `before: ${word(details.from)}`, word(details.seller) === "none" ? "" : `looked after by ${word(details.seller)}`].filter(Boolean).join(", "),
+      };
     case "supplier.created":
       return { title: `${actor} added a supplier`, sub: name };
     case "supplier.updated":

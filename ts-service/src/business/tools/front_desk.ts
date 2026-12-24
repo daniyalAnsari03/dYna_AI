@@ -2,10 +2,10 @@ import { z } from "zod";
 import { defineTool } from "../registry.js";
 import { problem } from "../problems.js";
 import { shortDay } from "../rules/dates.js";
-import { attention, overviewTiles, purchaseView, saleView, type View } from "../views.js";
+import { attention, ORDER_NAMES, orderView, overviewTiles, purchaseView, saleView, type View } from "../views.js";
 import { expenseTable } from "../moneyViews.js";
 import { ALL } from "./fields.js";
-import { BUYING, expenseForModel, openExpense, openPurchase, openSale, purchaseForModel, saleForModel, salesToday, sees, SPENDING } from "./reading.js";
+import { BUYING, expenseForModel, OFFERS, openExpense, openOrder, openPurchase, openSale, orderForModel, ORDERS, purchaseForModel, saleForModel, salesToday, sees, SPENDING } from "./reading.js";
 import { remember } from "./shared.js";
 
 export const getOverview = defineTool({
@@ -14,7 +14,7 @@ export const getOverview = defineTool({
   agents: ["front_desk"],
   short: "today's key figures of the business",
   description:
-    "Gives the key figures of the shop at this moment: today's sales, what customers owe, what the shop owes its suppliers, the profit and the expenses of this month, the cash in the drawer, how many products there are, how many are low or out of stock, the value of the stock at buy price, and the products that need attention first. " +
+    "Gives the key figures of the shop at this moment: today's sales, what customers owe, what the shop owes its suppliers, the profit and the expenses of this month, the cash in the drawer, the open orders and how many of them are due, how many products there are, how many are low or out of stock, the value of the stock at buy price, and the products that need attention first. " +
     "Use it for open questions such as 'how is business today' or 'what needs my attention', and for one figure of today such as 'how much did we sell today', then with show none. " +
     "Do not use it for one product (find_product) or for the full list of low products (the stock specialist). " +
     "Nothing has to be called first. " +
@@ -48,20 +48,20 @@ export const findRecord = defineTool({
   name: "find_record",
   does: "read",
   agents: ["front_desk", "purchase"],
-  short: "open a sale, a purchase or an expense by its number",
+  short: "open a sale, a purchase, an expense, an order or a quotation by its number",
   description:
-    "Opens one record of the shop by the number that the app gave it: a sale or a return, a purchase from a supplier, or an expense. " +
+    "Opens one record of the shop by the number that the app gave it: a sale or a return, a purchase from a supplier, an expense, an order or a quotation. " +
     "Use it when a person names a number, such as 'show me bill 1042' or 'what was on purchase 12'. " +
     "Do not use it to search by name, by date or by the bill number of a supplier; the specialists have lists for that. " +
-    "Nothing has to be called first. Sales, purchases and expenses are counted separately, so sale 12 and purchase 12 are two different records. " +
+    "Nothing has to be called first. Every kind is counted by itself, so sale 12 and purchase 12 are two different records. " +
     "It returns the record with its lines and payments, or no row when this number does not exist or belongs to another person's work.",
   input: {
     number: z.string().min(1).max(30).describe("The number exactly as the person wrote it, for example 1042."),
-    kind: z.enum(["sale", "purchase", "expense"]).describe("sale for a bill of our own to a customer, also when only 'bill' or a number was said; purchase for goods that came from a supplier; expense for costs such as rent."),
+    kind: z.enum(["sale", "purchase", "expense", "order", "quotation"]).describe("sale for a bill of our own to a customer, also when only 'bill' or a number was said; purchase for goods that came from a supplier; expense for costs such as rent; order for goods a customer wants later; quotation for a price offer."),
   },
   show: ["none", "table"],
   roles: ALL,
-  sections: ["sales", "purchases", "orders", "cash", "expenses"],
+  sections: ["sales", "purchases", "orders", "quotations", "cash", "expenses"],
   step: 3,
   example: { say: "show me bill 1042", input: { number: "1042", kind: "sale" } },
   busy: "Opening the record",
@@ -79,6 +79,12 @@ export const findRecord = defineTool({
       const row = real ? await openExpense(run, no) : null;
       if (row === null) return { data: { rows: [], checked: `expenses with the number ${number}` } };
       return { data: expenseForModel(row), ...(show === "table" ? { view: expenseTable(`Expense ${row.no}`, [row], 1, run.mine.shop.currency, shortDay(row.day)) } : {}) };
+    }
+    if (kind === "order" || kind === "quotation") {
+      if (!sees(run.mine, ...(kind === "order" ? ORDERS : OFFERS))) return problem("not_allowed", `This role may not see ${kind}s, or the shop does not use them.`, "Say so plainly.");
+      const row = real ? await openOrder(run, kind, no) : null;
+      if (row === null) return { data: { rows: [], checked: `${ORDER_NAMES[kind].toLowerCase()}s with the number ${number}` } };
+      return { data: orderForModel(row), ...(show === "table" ? { view: orderView(row, run.mine.shop.currency) } : {}) };
     }
     const sale = real ? await openSale(run, no) : null;
     if (sale === null) return { data: { rows: [], checked: `sales and returns with the number ${number}` } };

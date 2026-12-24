@@ -10,12 +10,15 @@ import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged } from "@/lib/businessChats";
 import { closeDialog, openDialog, say, useBusinessDialog, useSaid, type BusinessDialogState } from "@/lib/businessDialogs";
 import { hasCash, hasExpenses } from "@/lib/businessMoney";
+import { PAPER, takesOrders } from "@/lib/businessOrders";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
 import { CustomerDetails, CustomerForm, LedgerView } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
 import ImportSteps from "./ImportSteps";
 import { BOX, BusinessDialog, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { CountMoneyForm, ExpenseCancelForm, ExpenseDetails, ExpenseForm, MoveForm, OwnerMoneyForm } from "./MoneyForms";
+import { AreaForm, OrderDetails, OrderForm, OrderStatusForm, RatesDetails, RatesForm, RatesRemoveForm } from "./OrderForms";
+import { tabsOf } from "./ordersPage";
 import ProductForm from "./ProductForm";
 import PurchaseDetails, { BillPhoto } from "./PurchaseDetails";
 import { PurchaseCancelForm, PurchaseForm, PurchaseReturnForm } from "./PurchaseForms";
@@ -30,7 +33,22 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "add":
     case "add-buying":
     case "add-money":
+    case "add-order":
       return "Add";
+    case "new-order":
+      return `New ${dialog.paper}`;
+    case "order":
+      return `${PAPER[dialog.paper]} ${dialog.no}`;
+    case "order-status":
+      return `${dialog.status === "delivered" ? "Deliver" : "Cancel"} order ${dialog.order.no}`;
+    case "rates":
+      return dialog.name;
+    case "rates-form":
+      return dialog.list === null ? "New price list" : "Edit price list";
+    case "rates-remove":
+      return `Take ${dialog.list.name} away`;
+    case "area-form":
+      return dialog.area === null ? "New area" : "Edit area";
     case "expense-form":
       return "New expense";
     case "expense":
@@ -91,7 +109,7 @@ function titleOf(dialog: BusinessDialogState | null): string {
 }
 
 /** dialogs with a table */
-const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger"];
+const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form"];
 
 /** Every form of the business pages, and the short line after saving. */
 export default function BusinessDialogs({ business, overInput }: { business: MyBusiness; overInput: boolean }) {
@@ -117,7 +135,7 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   } else if (dialog?.kind === "sale") content = <SaleDetails key={dialog.no} no={dialog.no} leader={leads(business)} currency={currency} />;
   else if (dialog?.kind === "return") content = <ReturnForm sale={dialog.sale} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "cancel") content = <CancelForm sale={dialog.sale} busy={busy} setBusy={setBusy} />;
-  else if (dialog?.kind === "customer") content = <CustomerDetails person={dialog.person} role={business.me.role} currency={currency} />;
+  else if (dialog?.kind === "customer") content = <CustomerDetails person={dialog.person} role={business.me.role} orders={takesOrders(business)} currency={currency} />;
   else if (dialog?.kind === "customer-form") content = <CustomerForm person={dialog.person} leader={leads(business)} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "payment") content = <PaymentForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "ledger") content = <LedgerView person={dialog.person} currency={currency} />;
@@ -139,6 +157,18 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "owner-money") content = <OwnerMoneyForm currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "count-money") content = <CountMoneyForm key={String(dialog.closing)} closing={dialog.closing} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "supplier-ledger") content = <SupplierLedgerView person={dialog.person} currency={currency} />;
+  else if (dialog?.kind === "add-order") content = <AddRows rows={addOrder(business)} />;
+  else if (dialog?.kind === "new-order") {
+    const { kind, sections } = business.shop;
+    content = (
+      <OrderForm key={`${dialog.paper}-${dialog.from?.no ?? 0}`} paper={dialog.paper} person={dialog.person} from={dialog.from} shopKind={kind} customers={sections.includes("customers")} currency={currency} busy={busy} setBusy={setBusy} />
+    );
+  } else if (dialog?.kind === "order") content = <OrderDetails key={`${dialog.paper}-${dialog.no}`} paper={dialog.paper} no={dialog.no} leader={leads(business)} orders={takesOrders(business)} currency={currency} />;
+  else if (dialog?.kind === "order-status") content = <OrderStatusForm order={dialog.order} status={dialog.status} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "rates") content = <RatesDetails id={dialog.id} leader={leads(business)} currency={currency} />;
+  else if (dialog?.kind === "rates-form") content = <RatesForm list={dialog.list} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "rates-remove") content = <RatesRemoveForm list={dialog.list} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "area-form") content = <AreaForm area={dialog.area} busy={busy} setBusy={setBusy} />;
   return (
     <>
       <BusinessDialog
@@ -166,6 +196,15 @@ const ADD_BUYING: readonly AddRow[] = [
   { title: "New supplier bill", sub: "Goods that came in, with their prices", icon: "file", dialog: { kind: "new-purchase", person: null } },
   { title: "New supplier", sub: "Name, phone and what you owe", icon: "truck", dialog: { kind: "supplier-form", person: null } },
 ];
+
+const ORDER_ROWS = {
+  orders: { sub: "Goods for another day", icon: "truck" },
+  quotations: { sub: "Your prices on paper", icon: "file" },
+  rates: { sub: "Special prices of a customer", icon: "pencil" },
+  areas: { sub: "And who looks after it", icon: "users" },
+} as const;
+const addOrder = (business: MyBusiness): AddRow[] =>
+  tabsOf(business).flatMap(({ key, button, add }) => (button === null ? [] : [{ title: button, ...ORDER_ROWS[key], dialog: add }]));
 
 const addMoney = (business: MyBusiness): AddRow[] => [
   ...(hasExpenses(business) ? [{ title: "New expense", sub: "Rent, electricity, tea and the like", icon: "cash" as const, dialog: { kind: "expense-form" as const } }] : []),

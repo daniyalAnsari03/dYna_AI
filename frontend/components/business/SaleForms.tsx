@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Icon from "@/components/ui/icons";
 import type { Kind } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { closeDialog, openDialog } from "@/lib/businessDialogs";
+import { getRates } from "@/lib/businessOrders";
 import {
   checkCancel,
   checkPayment,
@@ -157,11 +158,15 @@ export function Finder<T>({
   );
 }
 
-type Line = { product: Product; qty: string; unit: string; price: string };
-type PriceKind = SaleBody["price_kind"];
-/** The saved price for one of the unit; the server uses it when no other one is typed. */
-const savedPrice = (line: Line, kind: PriceKind) => {
-  const price = line.product[kind];
+/** discount: only on a line that was opened from a quotation */
+export type Line = { product: Product; qty: string; unit: string; price: string; discount?: number | null };
+export type PriceKind = SaleBody["price_kind"];
+/** The special prices of a customer: product id to the price of one base unit. */
+export type Special = ReadonlyMap<string, number>;
+const NO_SPECIAL: Special = new Map();
+/** What the server takes when no price is typed: the special price of the customer, then the saved one. */
+const savedPrice = (line: Line, kind: PriceKind, special: Special) => {
+  const price = special.get(line.product.id) ?? line.product[kind];
   const size = unitsOf(line.product).find((item) => item.name === line.unit)?.contains ?? 1;
   return price === null ? null : Math.round(price * size * 100) / 100;
 };
@@ -177,20 +182,28 @@ export type SaleDraft = {
   due: string;
   date: string;
   note: string;
+  special?: Special;
 };
 
-/** What was typed, as the server wants it, or what is wrong with it. */
-export function readSale(draft: SaleDraft): { form: SaleBody } | { mistake: string } {
-  if (draft.lines.length === 0) return { mistake: "Add at least one product." };
+/** The typed lines, as the server wants them, or what is wrong with them. */
+export function readLines(lines: readonly Line[], kind: PriceKind, special: Special = NO_SPECIAL): { items: SaleBody["items"] } | { mistake: string } {
+  if (lines.length === 0) return { mistake: "Add at least one product." };
   const items: SaleBody["items"] = [];
-  for (const line of draft.lines) {
+  for (const line of lines) {
     const qty = typedNumber(line.qty);
     const price = typedNumber(line.price);
     if (qty === null || !(qty > 0)) return { mistake: `${line.product.name}: write how many, as a number.` };
     if (Number.isNaN(price)) return { mistake: `${line.product.name}: write the price as a number.` };
-    if (price === null && line.product[draft.kind] === null) return { mistake: `${line.product.name} has no ${draft.kind} price. Write one.` };
-    items.push({ product_id: line.product.id, qty, unit: line.unit, price, discount: null });
+    if (price === null && savedPrice(line, kind, special) === null) return { mistake: `${line.product.name} has no ${kind} price. Write one.` };
+    items.push({ product_id: line.product.id, qty, unit: line.unit, price, discount: line.discount ?? null });
   }
+  return { items };
+}
+
+/** What was typed, as the server wants it, or what is wrong with it. */
+export function readSale(draft: SaleDraft): { form: SaleBody } | { mistake: string } {
+  const read = readLines(draft.lines, draft.kind, draft.special);
+  if ("mistake" in read) return read;
   const discount = typedNumber(draft.discount);
   if (Number.isNaN(discount)) return { mistake: "Discount: write only a number." };
   const paid = draft.part ? (typedNumber(draft.paid) ?? 0) : null;
@@ -199,79 +212,93 @@ export function readSale(draft: SaleDraft): { form: SaleBody } | { mistake: stri
   if (draft.date === "") return { mistake: "Choose the day of the sale." };
   return {
     form: {
-      person_id: draft.customer?.id ?? null, price_kind: draft.kind, items, bill_discount: discount, paid,
+      person_id: draft.customer?.id ?? null, price_kind: draft.kind, items: read.items, bill_discount: discount, paid,
       method: paid === 0 ? null : draft.method, due_on: draft.part && draft.due !== "" ? draft.due : null, date: draft.date, note: draft.note.trim() || null,
     },
   };
 }
 
 /** After saving, the sale opens, because its bill is wanted next. */
-const saleNumber = (saved: string | null) => Number(/^Saved\. This is sale (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
+export const saleNumber = (saved: string | null) => Number(/This is sale (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
 
-export function SaleForm({ person, shopKind, customers, currency, busy, setBusy }: Busy & { person: Customer | null; shopKind: Kind; customers: boolean; currency: string }) {
-  const [customer, setCustomer] = useState<Customer | null>(person);
-  const [kind, setKind] = useState<PriceKind>(shopKind === "wholesale" ? "wholesale" : "retail");
-  const [lines, setLines] = useState<Line[]>([]);
-  const [discount, setDiscount] = useState("");
-  const [part, setPart] = useState(false);
-  const [paid, setPaid] = useState("");
-  const [method, setMethod] = useState<Method>("cash");
-  const [due, setDue] = useState("");
-  const [date, setDate] = useState(today);
-  const [note, setNote] = useState("");
-  const checked = useChecked(setBusy, (card) => {
-    const no = saleNumber(card.saved);
-    if (Number.isNaN(no)) closeDialog();
-    else openDialog({ kind: "sale", no });
-  });
-  const change = (at: number, next: Partial<Line>) => setLines((now) => now.map((line, index) => (index === at ? { ...line, ...next } : line)));
-
-  const submit = () => {
-    const read = readSale({ customer, kind, lines, discount, part, paid, method, due, date, note });
-    if ("mistake" in read) checked.setError(read.mistake);
-    else void checked.check((id) => checkSale(id, read.form));
-  };
-
+/** Search a customer, or the chosen one with a cross. */
+export function CustomerField({ customer, label, onPick }: { customer: Customer | null; label: string; onPick: (customer: Customer | null) => void }) {
+  if (customer === null) {
+    return (
+      <Finder<Customer>
+        label={label}
+        find={async (query) => (await listCustomers({ query, owing: false, offset: 0, limit: 6 })).rows}
+        row={(item) => ({ key: item.id, title: item.name, sub: personLine(item), right: balanceLabel(item.balance) })}
+        onPick={onPick}
+        none="No customer was found. Add the customer first."
+      />
+    );
+  }
   return (
-    <CheckedForm checked={checked} busy={busy} onCheck={submit}>
-      {customer === null ? (
-        customers && (
-          <Finder<Customer>
-            label="Customer (empty for a walk-in customer)"
-            find={async (query) => (await listCustomers({ query, owing: false, offset: 0, limit: 6 })).rows}
-            row={(item) => ({ key: item.id, title: item.name, sub: personLine(item), right: balanceLabel(item.balance) })}
-            onPick={setCustomer}
-            none="No customer was found. Add the customer first."
-          />
-        )
-      ) : (
-        <div className={`${BOX} shrink-0`}>
-          <Row
-            left={<IconBox name="users" />}
-            title={customer.name}
-            sub={balanceLabel(customer.balance)}
-            right={
-              <button type="button" aria-label={`Remove ${customer.name}`} onClick={() => setCustomer(null)} className="ui-focus rounded p-1 text-text-secondary hover:text-text">
-                <Icon name="close" size={17} />
-              </button>
-            }
-          />
-        </div>
-      )}
+    <div className={`${BOX} shrink-0`}>
+      <Row
+        left={<IconBox name="users" />}
+        title={customer.name}
+        sub={[balanceLabel(customer.balance), customer.rate_list ? `special prices ${customer.rate_list.name}` : ""].filter(Boolean).join(", ")}
+        right={
+          <button type="button" aria-label={`Remove ${customer.name}`} onClick={() => onPick(null)} className="ui-focus rounded p-1 text-text-secondary hover:text-text">
+            <Icon name="close" size={17} />
+          </button>
+        }
+      />
+    </div>
+  );
+}
 
+/** The special prices of the chosen customer; empty while they load, the server uses them anyway. */
+export function useSpecials(customer: Pick<Customer, "rate_list"> | null): Special {
+  const id = customer?.rate_list?.id ?? null;
+  const [found, setFound] = useState<{ id: string; prices: Special } | null>(null);
+  useEffect(() => {
+    if (id === null) return;
+    let open = true;
+    getRates(id).then(
+      ({ items }) => open && setFound({ id, prices: new Map(items.map((item) => [item.product_id, item.price])) }),
+      () => undefined,
+    );
+    return () => {
+      open = false;
+    };
+  }, [id]);
+  return id !== null && found?.id === id ? found.prices : NO_SPECIAL;
+}
+
+/** The products of a sale, an order or a quotation, and the search for the next one. */
+export function LinesField({
+  lines,
+  setLines,
+  kind,
+  special,
+  onPick,
+}: {
+  lines: readonly Line[];
+  setLines: Dispatch<SetStateAction<Line[]>>;
+  kind: PriceKind;
+  special: Special;
+  onPick: () => void;
+}) {
+  const change = (at: number, next: Partial<Line>) => setLines((now) => now.map((line, index) => (index === at ? { ...line, ...next } : line)));
+  return (
+    <>
       {lines.length > 0 && (
         <div className={`${BOX} shrink-0`}>
           {lines.map((line, at) => {
             const units = unitsOf(line.product);
-            const saved = savedPrice(line, kind);
+            const saved = savedPrice(line, kind, special);
             return (
-              <fieldset key={line.product.id} className="flex flex-col gap-3 border-t border-row-line px-4 py-3.5 first:border-t-0">
+              <fieldset key={`${line.product.id}-${at}`} className="flex flex-col gap-3 border-t border-row-line px-4 py-3.5 first:border-t-0">
                 <legend className="sr-only">{line.product.name}</legend>
                 <div className="flex items-start justify-between gap-3">
                   <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
                     {line.product.name}
                     <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">
                       {amount(line.product.stock)} {line.product.base_unit} in stock
+                      {line.discount ? `, discount ${amount(line.discount)}` : ""}
                     </span>
                   </p>
                   <button
@@ -310,15 +337,46 @@ export function SaleForm({ person, shopKind, customers, currency, busy, setBusy 
       <Finder<Product>
         label={lines.length === 0 ? "Product" : "Another product"}
         find={async (query) => (await listProducts({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
-        row={(item) => ({ key: item.id, title: item.name, sub: `${amount(item.stock)} ${item.base_unit} in stock`, right: amount(item[kind]) })}
+        row={(item) => ({ key: item.id, title: item.name, sub: `${amount(item.stock)} ${item.base_unit} in stock`, right: amount(special.get(item.id) ?? item[kind]) })}
         onPick={(product) => {
-          checked.setError(null);
+          onPick();
           // the same product twice would be two lines of one thing
           setLines((now) => (now.some((line) => line.product.id === product.id) ? now : [...now, { product, qty: "", unit: product.base_unit, price: "" }]));
         }}
         none="No product was found."
       />
+    </>
+  );
+}
 
+export function SaleForm({ person, shopKind, customers, currency, busy, setBusy }: Busy & { person: Customer | null; shopKind: Kind; customers: boolean; currency: string }) {
+  const [customer, setCustomer] = useState<Customer | null>(person);
+  const [kind, setKind] = useState<PriceKind>(shopKind === "wholesale" ? "wholesale" : "retail");
+  const [lines, setLines] = useState<Line[]>([]);
+  const [discount, setDiscount] = useState("");
+  const [part, setPart] = useState(false);
+  const [paid, setPaid] = useState("");
+  const [method, setMethod] = useState<Method>("cash");
+  const [due, setDue] = useState("");
+  const [date, setDate] = useState(today);
+  const [note, setNote] = useState("");
+  const special = useSpecials(customer);
+  const checked = useChecked(setBusy, (card) => {
+    const no = saleNumber(card.saved);
+    if (Number.isNaN(no)) closeDialog();
+    else openDialog({ kind: "sale", no });
+  });
+
+  const submit = () => {
+    const read = readSale({ customer, kind, lines, discount, part, paid, method, due, date, note, special });
+    if ("mistake" in read) checked.setError(read.mistake);
+    else void checked.check((id) => checkSale(id, read.form));
+  };
+
+  return (
+    <CheckedForm checked={checked} busy={busy} onCheck={submit}>
+      {customers && <CustomerField customer={customer} label="Customer (empty for a walk-in customer)" onPick={setCustomer} />}
+      <LinesField lines={lines} setLines={setLines} kind={kind} special={special} onPick={() => checked.setError(null)} />
       {shopKind === "both" && (
         <ChoiceField
           label="Prices"

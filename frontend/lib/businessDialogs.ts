@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Expense } from "./businessMoney";
+import type { Area, Order, OrderKind, RateList } from "./businessOrders";
 import type { Purchase, Supplier } from "./businessPurchases";
 import type { Customer, Sale } from "./businessSales";
 import type { Product } from "./businessWork";
@@ -37,7 +38,16 @@ export type BusinessDialogState =
   | { kind: "expense-cancel"; expense: Expense }
   | { kind: "money-move" }
   | { kind: "owner-money" }
-  | { kind: "count-money"; closing: boolean };
+  | { kind: "count-money"; closing: boolean }
+  | { kind: "add-order" }
+  /** from: a quotation that the customer took */
+  | { kind: "new-order"; paper: OrderKind; person: Customer | null; from: Order | null }
+  | { kind: "order"; paper: OrderKind; no: number }
+  | { kind: "order-status"; order: Order; status: "delivered" | "cancelled" }
+  | { kind: "rates"; id: string; name: string }
+  | { kind: "rates-form"; list: RateList | null }
+  | { kind: "rates-remove"; list: RateList }
+  | { kind: "area-form"; area: Area | null };
 
 let shown: BusinessDialogState | null = null;
 /** a short line after saving, "Saved. ..." */

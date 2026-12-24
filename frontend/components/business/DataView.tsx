@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { Attention, Cell, ChartView, Column, Mark, Tile, View } from "@/lib/businessWork";
+import { downloadOrder } from "@/lib/businessOrders";
+import type { Attention, BillView, Cell, ChartView, Column, Mark, Tile, View } from "@/lib/businessWork";
 import { BOX, GHOST_BTN, IconBox, Pill, Row } from "./parts";
 import ReportChart, { ChatReportButton } from "./ReportChart";
-import { BillButton } from "./SaleDetails";
+import { BillButton, PdfButton } from "./SaleDetails";
 
 /** Tables, tiles and lists. Every figure comes finished from the server. */
 
@@ -113,12 +114,18 @@ function ChartWithRows({ view }: { view: ChartView }) {
   );
 }
 
+function BillDownload({ view: { no, title, paper } }: { view: BillView }) {
+  const look = `${GHOST_BTN} shrink-0 !px-4`;
+  if (paper !== undefined) return <PdfButton label="Download PDF" run={() => downloadOrder(paper, no)} className={look} />;
+  return <BillButton sale={{ no, kind: title.startsWith("Return") ? "return" : "sale" }} className={look} />;
+}
+
 /** A table, a chart or a small dashboard inside an answer. */
 export function DataView({ view }: { view: View }) {
   if (view.type === "bill") {
     return (
       <section aria-label={view.title} className={`ui-step-in ${BOX}`}>
-        <Row left={<IconBox name="file" />} title={view.title} sub={view.note ?? ""} right={<BillButton sale={{ no: view.no, kind: view.title.startsWith("Return") ? "return" : "sale" }} className={`${GHOST_BTN} shrink-0 !px-4`} />} />
+        <Row left={<IconBox name="file" />} title={view.title} sub={view.note ?? ""} right={<BillDownload view={view} />} />
       </section>
     );
   }

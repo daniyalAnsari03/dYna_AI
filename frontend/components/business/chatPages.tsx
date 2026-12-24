@@ -13,6 +13,7 @@ import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import { buys, leads, whenText, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { hasCash } from "@/lib/businessMoney";
+import { takesOrders } from "@/lib/businessOrders";
 import {
   loadChats,
   loadOlder,
@@ -66,7 +67,7 @@ export function firstQuestions(business: MyBusiness): string[] {
   const buying = buys(business) ? ["Whom do we have to pay?"] : [];
   const cash = hasCash(business) ? ["How much cash is there?"] : [];
   if (business.me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?", ...buying, ...cash];
-  const both = ["Which products are low in stock?", "Show me the sales of today", "Make a new sale"];
+  const both = ["Which products are low in stock?", "Show me the sales of today", "Make a new sale", ...(takesOrders(business) ? ["Which orders have to go out?"] : [])];
   return leads(business) ? [...both, "What was my profit this month?", ...buying, ...cash] : both;
 }
 

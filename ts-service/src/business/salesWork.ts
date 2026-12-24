@@ -13,7 +13,7 @@ import type { Desk, Extra, WorkedOut } from "./workOut.js";
 export const squash = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
 export const clean = (text: string | null, max: number) => (text === null ? null : squash(text).slice(0, max) || null);
 
-const NO_PERSON = problem("not_found", "This customer is not in the shop.", "Call find_person and use a person_id from its answer.");
+export const NO_PERSON = problem("not_found", "This customer is not in the shop.", "Call find_person and use a person_id from its answer.");
 const NO_SALE = problem("not_found", "There is no sale with this number.", "Ask for the number on the bill, or look for it with list_sales.");
 
 export const NO_DAY = problem("wrong_dates", "This day does not exist.", "Work the day out again from today's date in the facts.");
@@ -27,7 +27,7 @@ export async function orNull<T>(asked: Promise<T>): Promise<T | null> {
     throw error;
   }
 }
-const customerOf = async (desk: Desk, id: string): Promise<Customer | null> => {
+export const customerOf = async (desk: Desk, id: string): Promise<Customer | null> => {
   const person = await orNull(desk.shop.person(id));
   return person?.kind === "customer" ? person : null;
 };
@@ -93,16 +93,26 @@ export async function customer(input: CustomerInput, desk: Desk, extra: Extra): 
   };
 }
 
-export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Problem> {
+type Line = { product: Product; qty: number; unit: string; base: number; price: number; discount: number; total: number };
+/** Lines with their prices: what was said, then the special prices of the customer, then the saved price. */
+export type Priced = {
+  lines: Line[];
+  /** base units of each product */
+  leaving: { product: Product; base: number }[];
+  /** the price list that was used */
+  rates: string | null;
+};
+
+/** Fills the table of the card, and warns when a price is below the buy price. */
+export async function priced(input: Pick<SaleInput, "items" | "price_kind">, buyer: Customer | null, desk: Desk, card: Card): Promise<Priced | Problem> {
   const { currency } = desk;
-  if (!isDay(input.date) || (input.due_on !== null && !isDay(input.due_on))) return NO_DAY;
-  const buyer = input.person_id === null ? null : await customerOf(desk, input.person_id);
-  if (input.person_id !== null && buyer === null) return NO_PERSON;
+  const list = buyer?.rate_list ? await orNull(desk.shop.rateList(buyer.rate_list.id)) : null;
+  const special = new Map(list?.items.map((item) => [item.product_id, item.price]));
+  let rates: string | null = null;
   const found = new Map((await desk.shop.products([...new Set(input.items.map((item) => item.product_id))])).map((item) => [item.id, item]));
 
-  const lines: { product: Product; qty: number; unit: string; base: number; price: number; discount: number; total: number }[] = [];
+  const lines: Line[] = [];
   const leaving = new Map<string, number>();
-  const card = emptyCard("Save this sale?", buyer?.name ?? null);
   for (const item of input.items) {
     const product = found.get(item.product_id);
     if (product === undefined) return problem("not_found", "This product is not in the shop.", "Call find_product and use a product_id from its answer.");
@@ -113,7 +123,9 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
     const count = roundQty(item.qty);
     const base = roundQty(count * unit.contains);
     if (count <= 0 || base <= 0 || base > MAX_QTY) return problem("wrong_quantity", "This quantity is too small or too large.", "Ask for the quantity again.");
-    const saved = product[input.price_kind];
+    const rate = item.price === null ? special.get(product.id) : undefined;
+    if (rate !== undefined) rates = list!.name;
+    const saved = rate ?? product[input.price_kind];
     if (item.price === null && saved === null) {
       return problem("no_price", `${product.name} has no ${input.price_kind} price.`, "Ask for the price of this sale.");
     }
@@ -128,8 +140,31 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
       card.warnings.push(`${product.name}: this price is below the buy price ${money(product.cost, currency)} per ${product.base_unit}.`);
     }
   }
-  for (const [id, base] of leaving) {
-    const { name, stock, base_unit, low_stock_at } = found.get(id)!;
+  const discounted = lines.some((line) => line.discount > 0);
+  card.table = {
+    columns: [
+      { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true },
+      ...(discounted ? [{ label: "Discount", number: true }] : []), { label: "Amount", number: true },
+    ],
+    rows: lines.map((line) => [
+      line.product.name, `${qty(line.qty)} ${line.unit}`, money(line.price, currency),
+      ...(discounted ? [line.discount === 0 ? "—" : money(line.discount, currency)] : []), money(line.total, currency),
+    ]),
+    more: 0,
+  };
+  return { lines, leaving: [...leaving].map(([id, base]) => ({ product: found.get(id)!, base })), rates };
+}
+
+export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Problem> {
+  const { currency } = desk;
+  if (!isDay(input.date) || (input.due_on !== null && !isDay(input.due_on))) return NO_DAY;
+  const buyer = input.person_id === null ? null : await customerOf(desk, input.person_id);
+  if (input.person_id !== null && buyer === null) return NO_PERSON;
+  const card = emptyCard("Save this sale?", buyer?.name ?? null);
+  const ready = await priced(input, buyer, desk, card);
+  if ("problem" in ready) return ready;
+  const { lines, leaving, rates } = ready;
+  for (const { product: { name, stock, base_unit, low_stock_at }, base } of leaving) {
     // the goods may be there and only the record behind, so this warns and does not stop
     if (base > stock) card.warnings.push(`${name}: only ${qty(Math.max(stock, 0))} ${base_unit} are in stock. After this sale the stock is ${qty(roundQty(stock - base))} ${base_unit}.`);
     else if (low_stock_at !== null && stock - base <= low_stock_at) card.warnings.push(`${name} will be low in stock: ${qty(stock - base)} ${base_unit} left.`);
@@ -151,20 +186,9 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
   const method = paid === 0 ? null : (input.method ?? "cash");
 
   const shares = spread(billDiscount, lines.map((line) => line.total));
-  const discounted = lines.some((line) => line.discount > 0);
-  card.table = {
-    columns: [
-      { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true },
-      ...(discounted ? [{ label: "Discount", number: true }] : []), { label: "Amount", number: true },
-    ],
-    rows: lines.map((line) => [
-      line.product.name, `${qty(line.qty)} ${line.unit}`, money(line.price, currency),
-      ...(discounted ? [line.discount === 0 ? "—" : money(line.discount, currency)] : []), money(line.total, currency),
-    ]),
-    more: 0,
-  };
   if (buyer === null) card.lines.push({ label: "Customer", value: "Without a name" });
   card.lines.push({ label: "Day", value: shortDay(input.date) });
+  if (rates !== null) card.lines.push({ label: "Special prices", value: rates });
   if (billDiscount > 0) card.lines.push({ label: "Before discount", value: money(subtotal, currency) }, { label: "Discount on the bill", value: money(billDiscount, currency) });
   card.lines.push({ label: "Paid now", value: method === null ? money(0, currency) : `${money(paid, currency)} (${method})` });
   const after = buyer === null ? null : roundMoney(buyer.balance + total - paid);

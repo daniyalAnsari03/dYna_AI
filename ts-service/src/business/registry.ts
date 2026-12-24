@@ -21,7 +21,7 @@ export type AgentId = (typeof AGENTS)[number];
 export const SPECIALISTS = AGENTS.filter((id): id is Exclude<AgentId, "front_desk"> => id !== "front_desk");
 
 /** Steps of the plan that are finished and switched on. */
-export const BUILT_STEP = 5;
+export const BUILT_STEP = 6;
 export type Step = 2 | 3 | 4 | 5 | 6 | 7;
 
 /** Everything one message of one person may touch. */
@@ -187,7 +187,8 @@ async function call(item: Tool, input: unknown, run: Run): Promise<unknown> {
     try {
       const answer = await item.execute(input, run);
       if (isProblem(answer)) return answer;
-      if (answer.view === undefined) return answer.data;
+      // an empty table says nothing that the answer does not say
+      if (answer.view === undefined || (answer.view.type === "table" && answer.view.rows.length === 0)) return answer.data;
       run.drawn(answer.view);
       return { ...answer.data, shown: "The person sees these rows on the screen now. Do not write them again." };
     } catch (error) {

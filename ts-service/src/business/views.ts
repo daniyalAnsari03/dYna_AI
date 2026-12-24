@@ -2,8 +2,8 @@ import type { Card, Cell } from "./cards.js";
 import { money, qty, signed } from "./rules/money.js";
 import { moment, shortDay } from "./rules/dates.js";
 import {
-  weOwe, type Customer, type Ledger, type LedgerRow, type Overview, type Product, type Purchase, type PurchaseRow, type Sale, type SaleRow,
-  type StockHistory, type SupplierLedger, type SupplierLedgerRow,
+  weOwe, type Customer, type Ledger, type LedgerRow, type Order, type OrderKind, type OrderRow, type Overview, type Product, type Purchase, type PurchaseRow, type Sale, type SaleRow,
+  type StockHistory, type SupplierLedger, type SupplierLedgerRow, type RateList, type RateListRow,
 } from "./store.js";
 
 /**
@@ -28,8 +28,8 @@ export type View =
   | { type: "chart"; title: string; note: string | null; chart: Chart; columns: Column[]; rows: string[][]; total: number }
   /** a file of a report of this chat; the page gets it from the server when the person presses Download */
   | { type: "report"; title: string; note: string | null; format: "excel" | "pdf"; chat: string; report: string }
-  /** a bill the page gets from the server when the person presses Download */
-  | { type: "bill"; title: string; note: string | null; no: number };
+  /** a bill, or the paper of an order or a quotation; the page gets it from the server when the person presses Download */
+  | { type: "bill"; title: string; note: string | null; no: number; paper?: OrderKind };
 
 const stock = (product: Pick<Product, "stock" | "base_unit">) => `${qty(product.stock)} ${product.base_unit}`;
 const price = (value: number | null | undefined, currency: string) => (value === null || value === undefined ? "—" : money(value, currency));
@@ -237,6 +237,65 @@ export function peopleTable(title: string, rows: readonly Customer[], total: num
     type: "table", title, note: null, total,
     columns: [{ label: "Name", number: false }, { label: "Phone", number: false }, { label: "Area", number: false }, { label: "Balance", number: true }],
     rows: rows.map((row) => [row.name, row.phone ?? "—", row.area ?? "—", balanceText(row.balance, currency)]),
+    marks: rows.map(() => null),
+  };
+}
+
+export const ORDER_NAMES: Record<OrderKind, string> = { order: "Order", quotation: "Quotation" };
+
+export const orderState = (row: Pick<OrderRow, "state" | "sale_no">): string =>
+  row.state === "delivered" ? `Delivered, sale ${row.sale_no}` : row.state === "cancelled" ? "Cancelled" : "Open";
+
+/** "10 piece Mug, 2 carton Cup and 3 more" */
+const goodsText = ({ items, lines }: Pick<OrderRow, "items" | "lines">): string => {
+  const shown = items.slice(0, 3).map((item) => `${qty(item.qty)} ${item.unit} ${item.name}`).join(", ");
+  return lines > 3 ? `${shown} and ${lines - 3} more` : shown;
+};
+
+export function orderTable(title: string, kind: OrderKind, rows: readonly OrderRow[], total: number, currency: string, note: string | null): View {
+  return {
+    type: "table", title, note, total,
+    columns: [
+      { label: "Number", number: false }, { label: "Customer", number: false }, { label: "Goods", number: false },
+      { label: kind === "order" ? "Wanted on" : "Valid until", number: false }, { label: "Total", number: true }, ...(kind === "order" ? [{ label: "State", number: false }] : []),
+    ],
+    rows: rows.map((row) => [
+      String(row.no), row.person ?? "Without a name", goodsText(row), row.for_day === null ? "—" : shortDay(row.for_day), money(row.total, currency), ...(kind === "order" ? [orderState(row)] : []),
+    ]),
+    marks: rows.map(() => null),
+  };
+}
+
+export function orderView(order: Order, currency: string): View {
+  const facts = [
+    shortDay(order.day), order.person?.name ?? "Without a name",
+    ...(order.for_day === null ? [] : [`${order.kind === "order" ? "wanted on" : "valid until"} ${shortDay(order.for_day)}`]),
+    `total ${money(order.total, currency)}`, ...(order.kind === "order" ? [orderState(order).toLowerCase()] : []),
+  ];
+  return {
+    type: "table", title: `${ORDER_NAMES[order.kind]} ${order.no}`, note: facts.join(", "), total: order.items.length,
+    columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true }, { label: "Amount", number: true }],
+    rows: order.items.map((item) => [item.name, `${qty(item.qty)} ${item.unit}`, money(item.price, currency), money(item.net, currency)]),
+    marks: order.items.map(() => null),
+  };
+}
+
+export function rateTable(list: RateList, currency: string): View {
+  const names = list.people.map((row) => row.name);
+  return {
+    type: "table", title: `Special prices: ${list.name}`, total: list.items.length,
+    note: names.length === 0 ? "for nobody yet" : `for ${names.length <= 5 ? names.join(", ") : `${names.length} customers`}`,
+    columns: [{ label: "Product", number: false }, { label: "Special", number: true }, { label: "Retail", number: true }, { label: "Wholesale", number: true }],
+    rows: list.items.map((item) => [`${item.name} (${item.base_unit})`, price(item.price, currency), price(item.retail, currency), price(item.wholesale, currency)]),
+    marks: list.items.map(() => null),
+  };
+}
+
+export function rateListTable(rows: readonly RateListRow[]): View {
+  return {
+    type: "table", title: "Price lists", note: null, total: rows.length,
+    columns: [{ label: "Name", number: false }, { label: "Prices", number: true }, { label: "Customers", number: true }],
+    rows: rows.map((row) => [row.name, qty(row.prices), qty(row.customers)]),
     marks: rows.map(() => null),
   };
 }

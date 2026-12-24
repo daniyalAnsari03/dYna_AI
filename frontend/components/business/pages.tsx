@@ -141,7 +141,7 @@ function Overview({ business }: { business: MyBusiness }) {
       </section>
       )}
       <p className="px-0.5 leading-[1.5] text-text-secondary">
-        Orders, rate lists, salary and tax are being built and open here one after another.
+        Godown, attendance, salary and tax are being built and open here one after another.
       </p>
     </InputPage>
   );

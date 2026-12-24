@@ -30,8 +30,8 @@ export type TableView = {
   marks: Mark[];
   total: number;
 };
-/** the PDF bill of a saved sale, fetched when Download is pressed */
-export type BillView = { type: "bill"; title: string; note: string | null; no: number };
+/** the PDF of a saved sale, or of an order or a quotation, fetched when Download is pressed */
+export type BillView = { type: "bill"; title: string; note: string | null; no: number; paper?: "order" | "quotation" };
 /** One series: columns for days or months, a line for many of them, bars for names. */
 export type Chart = { form: "columns" | "line" | "bars"; label: string; points: { label: string; value: number; text: string }[] };
 /** the rows hold the same figures as the chart */

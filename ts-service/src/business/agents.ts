@@ -68,7 +68,9 @@ export function factsText(run: Run, facts: Facts): string {
   const lead = me.role === "owner" || me.role === "manager";
   const pages = [
     "Overview", "Chat", ...(me.role === "accounts" ? [] : ["Products & stock"]),
-    ...(shop.sections.includes("sales") ? ["Sales"] : []), ...(shop.sections.includes("customers") ? ["Customers (balances and ledger)"] : []),
+    ...(shop.sections.includes("sales") ? ["Sales"] : []),
+    ...(me.role !== "accounts" && (shop.sections.includes("orders") || shop.sections.includes("quotations"))
+      ? [`Orders & quotations (orders, quotations as PDF, price lists with special prices${lead ? ", areas and who looks after them" : ""})`] : []), ...(shop.sections.includes("customers") ? ["Customers (balances and ledger)"] : []),
     ...(me.role !== "salesman" && (shop.sections.includes("purchases") || shop.sections.includes("suppliers")) ? ["Suppliers & purchases (supplier bills, what we owe, ledger)"] : []),
     ...(me.role !== "salesman" && (shop.sections.includes("cash") || shop.sections.includes("expenses")) ? ["Cash & expenses (balances, cash book, expenses, close the day)"] : []),
     ...(me.role === "salesman" ? [] : ["Reports (sales, dues and money; for owner and manager also profit, stock and changes; as Excel or PDF)"]),

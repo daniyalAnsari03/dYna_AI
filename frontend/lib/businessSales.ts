@@ -12,6 +12,8 @@ export type Customer = {
   /** above zero: owes the shop; below zero: paid in advance */
   balance: number;
   rev: number;
+  /** the price list of this customer; a supplier has none */
+  rate_list?: { id: string; name: string } | null;
 };
 export type SaleState = "all" | "unpaid" | "paid" | "cancelled";
 export type SaleRow = {
@@ -77,7 +79,7 @@ export type Method = (typeof METHODS)[number]["method"];
 export type SaleForm = {
   person_id: string | null;
   price_kind: "retail" | "wholesale";
-  items: { product_id: string; qty: number; unit: string; price: number | null; discount: null }[];
+  items: { product_id: string; qty: number; unit: string; price: number | null; discount: number | null }[];
   bill_discount: number | null;
   /** null: all of it */
   paid: number | null;

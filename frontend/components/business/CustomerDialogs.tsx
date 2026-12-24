@@ -58,7 +58,7 @@ export function CustomerForm({ person, leader, currency, busy, setBusy }: Form) 
   );
 }
 
-export function CustomerDetails({ person, role, currency }: { person: Customer; role: Role; currency: string }) {
+export function CustomerDetails({ person, role, orders, currency }: { person: Customer; role: Role; orders: boolean; currency: string }) {
   const leader = role === "owner" || role === "manager";
   const books = leader || role === "accounts";
   const rows: [string, string][] = [
@@ -66,6 +66,7 @@ export function CustomerDetails({ person, role, currency }: { person: Customer; 
     ...(person.phone === null ? [] : [["Phone", person.phone] as [string, string]]),
     ...(person.area === null ? [] : [["Area", person.area] as [string, string]]),
     ["Credit limit", person.credit_limit === null ? "No limit" : amount(person.credit_limit)],
+    ...(person.rate_list ? [["Special prices", person.rate_list.name] as [string, string]] : []),
   ];
   return (
     <>
@@ -83,9 +84,10 @@ export function CustomerDetails({ person, role, currency }: { person: Customer; 
           </button>
         )}
       </div>
-      {books && (
+      {(books || orders) && (
         <div className={`${BOX} shrink-0`}>
-          <Row left={<IconBox name="file" />} title="Ledger" sub="Sales, payments and returns of the last 90 days" onClick={() => openDialog({ kind: "ledger", person })} />
+          {orders && <Row left={<IconBox name="truck" />} title="New order" sub="Goods for another day" onClick={() => openDialog({ kind: "new-order", paper: "order", person, from: null })} />}
+          {books && <Row left={<IconBox name="file" />} title="Ledger" sub="Sales, payments and returns of the last 90 days" onClick={() => openDialog({ kind: "ledger", person })} />}
           {leader && <Row left={<IconBox name="pencil" />} title="Edit" sub="Name, phone, area and credit limit" onClick={() => openDialog({ kind: "customer-form", person })} />}
         </div>
       )}

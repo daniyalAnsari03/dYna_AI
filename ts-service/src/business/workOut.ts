@@ -5,6 +5,7 @@ import { MAX_QTY, money, qty, roundCost, roundMoney, roundQty, signed } from "./
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { dayClosing, expense, expenseCancel, moneyMove, ownerMoney } from "./moneyWork.js";
 import { purchase, purchaseCancel, purchaseReturn, supplier, supplierPayment } from "./purchaseWork.js";
+import { area, order, orderStatus, quotation, rateList } from "./orderWork.js";
 import { customer, customerPayment, sale, saleCancel, saleReturn } from "./salesWork.js";
 import type { DraftKind, Product, ShopDoor } from "./store.js";
 import { readRows, type Sheet } from "./workbook.js";
@@ -24,7 +25,7 @@ export type WorkedOut = {
 };
 export type Desk = {
   shop: Pick<ShopDoor, "products" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale" | "purchase" | "purchaseTwice"
-    | "balances" | "expenses" | "expense" | "cashBook">;
+    | "balances" | "expenses" | "expense" | "cashBook" | "order" | "promised" | "rateLists" | "rateList" | "areas">;
   currency: string;
   sheet: (fileId: string) => Promise<{ name: string; sheet: Sheet } | Problem>;
 };
@@ -344,7 +345,8 @@ async function importFile(input: ImportInput, desk: Desk): Promise<WorkedOut | P
 const HOW: { [K in DraftKind]: (input: Inputs[K], desk: Desk, extra: Extra) => Promise<WorkedOut | Problem> } =
   { product, prices, adjust, count, archive, import: importFile, customer, sale, sale_return: saleReturn, sale_cancel: saleCancel, customer_payment: customerPayment,
     supplier, purchase, purchase_return: purchaseReturn, purchase_cancel: purchaseCancel, supplier_payment: supplierPayment,
-    expense, expense_cancel: expenseCancel, money_move: moneyMove, owner_money: ownerMoney, day_closing: dayClosing };
+    expense, expense_cancel: expenseCancel, money_move: moneyMove, owner_money: ownerMoney, day_closing: dayClosing,
+    order, order_status: orderStatus, quotation, rate_list: rateList, area };
 
 export function workOut<K extends DraftKind>(kind: K, input: Inputs[K], desk: Desk, extra: Extra = {}): Promise<WorkedOut | Problem> {
   return HOW[kind](input, desk, extra);

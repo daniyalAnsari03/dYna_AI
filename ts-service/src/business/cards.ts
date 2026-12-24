@@ -73,6 +73,11 @@ export function savedLine(kind: DraftKind, result: SavedResult | null): string {
     case "expense_cancel": return `Saved. Expense ${result?.expense_no ?? ""} is cancelled.`;
     case "money_move": return "Saved. The money was moved.";
     case "owner_money": return result?.new === true ? "Saved. The money the owner put in was recorded." : "Saved. The money the owner took out was recorded.";
+    case "order": return `Saved. This is order ${result?.order_no ?? ""}.`;
+    case "quotation": return `Saved. This is quotation ${result?.order_no ?? ""}.`;
+    case "order_status": return result?.sale_no === undefined ? `Saved. Order ${result?.order_no ?? ""} is cancelled.` : `Saved. Order ${result.order_no ?? ""} is delivered. This is sale ${result.sale_no}.`;
+    case "rate_list": return result?.gone === true ? `Saved. The price list ${name} was taken away.` : `Saved. The special prices of ${name} count from now on.`;
+    case "area": return `Saved. The area ${name} was recorded.`;
     case "day_closing": return name === "cash" ? "Saved. The counted cash was recorded." : `Saved. The balance of ${METHOD_NAMES[name as Method] ?? name} was recorded.`;
   }
 }

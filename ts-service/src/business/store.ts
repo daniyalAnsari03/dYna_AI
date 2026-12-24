@@ -81,6 +81,8 @@ export type Overview = {
 export type Customer = {
   id: string; kind: "customer" | "supplier"; name: string; phone: string | null; area: string | null;
   credit_limit: number | null; balance: number; rev: number;
+  /** the special prices this customer gets */
+  rate_list?: { id: string; name: string } | null;
 };
 export type LedgerRow = {
   day: string; kind: "opening" | "sale" | "payment" | "return" | "refund" | "cancel"; sale_no: number | null;
@@ -193,14 +195,44 @@ export type RunningOut = {
   rows: { product_id: string; name: string; stock: number; base_unit: string; per_day: number; days_left: number; need_30: number }[];
 };
 
+export type OrderKind = "order" | "quotation";
+export type OrderState = "open" | "delivered" | "cancelled";
+export type OrderRow = {
+  no: number; kind: OrderKind; state: OrderState; day: string; for_day: string | null; person_id: string | null; person: string | null;
+  total: number; sale_no: number | null; by: string;
+  /** how many lines there are; items holds the first five */
+  lines: number;
+  items: { name: string; qty: number; unit: string }[];
+};
+/** due: open orders that are wanted today or were wanted before */
+export type OrderList = { total: number; sum: number; due: number; rows: OrderRow[] };
+export type OrderItem = Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "net">;
+export type Order = {
+  no: number; kind: OrderKind; state: OrderState; day: string;
+  /** the day the goods are wanted, or the last day of an offer */
+  for_day: string | null;
+  price_kind: "retail" | "wholesale"; person: Customer | null; total: number; note: string | null; sale_no: number | null;
+  by: string; closed_by: string | null; items: OrderItem[];
+};
+export type RateListRow = { id: string; name: string; prices: number; customers: number };
+/** price: of one base unit; cost is missing for a role that may not see purchase prices */
+export type RateItem = Pick<Product, "name" | "base_unit" | "retail" | "wholesale" | "cost"> & { product_id: string; price: number };
+export type RateList = { id: string; name: string; rev: number; items: RateItem[]; people: Pick<Customer, "id" | "name" | "area">[] };
+export type Areas = {
+  rows: { name: string; customers: number; owed: number; seller_id: string | null; seller: string | null }[];
+  without: number;
+  members: { user_id: string; name: string; role: Role }[];
+};
+
 export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import", "customer", "sale", "sale_return", "sale_cancel", "customer_payment",
   "supplier", "purchase", "purchase_return", "purchase_cancel", "supplier_payment",
-  "expense", "expense_cancel", "money_move", "owner_money", "day_closing"] as const;
+  "expense", "expense_cancel", "money_move", "owner_money", "day_closing",
+  "order", "order_status", "quotation", "rate_list", "area"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type SavedResult = { product_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
   sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string;
-  purchase_no?: number; of_purchase?: number; expense_no?: number };
+  purchase_no?: number; of_purchase?: number; expense_no?: number; order_no?: number; gone?: boolean };
 export type Draft = {
   id: string; kind: DraftKind; card: Card; hash: string; state: DraftState; result: SavedResult | null;
 };
@@ -349,6 +381,17 @@ export class BusinessStore {
           ...who, p_person: bill.person, p_bill: bill.bill_no, p_day: bill.day, p_total: bill.total,
         }),
       purchasePhoto: (no: number) => this.call<StoredFile>("biz_purchase_photo", { ...who, p_no: no }),
+
+      orders: (list: { kind: OrderKind; state: OrderState | "all"; person: string | null; today: string; limit: number; offset: number }) =>
+        this.call<OrderList>("biz_order_list", {
+          ...who, p_kind: list.kind, p_state: list.state, p_person: list.person, p_today: list.today, p_limit: list.limit, p_offset: list.offset,
+        }),
+      order: (kind: OrderKind, no: number) => this.call<Order>("biz_order_get", { ...who, p_kind: kind, p_no: no }),
+      /** base units that open orders hold, by product id */
+      promised: (ids: readonly string[]) => this.call<Record<string, number>>("biz_order_promised", { ...who, p_ids: ids }),
+      rateLists: () => this.call<{ rows: RateListRow[] }>("biz_rate_list_all", who),
+      rateList: (id: string) => this.call<RateList>("biz_rate_list_get", { ...who, p_list: id }),
+      areas: () => this.call<Areas>("biz_area_list", who),
 
       balances: () => this.call<Balances>("biz_balances", who),
       cashBook: (account: string | null, from: string, to: string, limit: number) =>

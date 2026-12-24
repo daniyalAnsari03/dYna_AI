@@ -91,7 +91,29 @@ export type MoneyMoveInput = { from_id: string; to_id: string; amount: number; d
 export type OwnerMoneyInput = { kind: "in" | "out"; amount: number; method: Method; date: string; note: string | null };
 /** cash: the day closing; another method: the balance as the bank or the wallet shows it */
 export type DayClosingInput = { method: Method; date: string; counted: number; note: string | null };
+export type OrderInput = Pick<SaleInput, "price_kind" | "items" | "date" | "note"> & { person_id: string; deliver_on: string | null };
+export type QuotationInput = Pick<SaleInput, "person_id" | "price_kind" | "items" | "date" | "note"> & { valid_until: string | null };
+export type OrderStatusInput = {
+  order_no: number; status: "delivered" | "cancelled";
+  /** null: all of it */
+  paid: number | null;
+  method: Method | null; date: string;
+};
+export type RateListInput = {
+  /** null: the list with this name, or a new one */
+  list_id: string | null;
+  name: string; person_ids: string[]; items: { product_id: string; price: number }[];
+  /** true: this is the whole list; false: these prices and customers come to what is there */
+  full: boolean;
+  /** the version the page had open */
+  rev: number | null;
+  /** take the whole list away */
+  remove: boolean;
+};
+/** from: the area as it is written now, null for a new one */
+export type AreaInput = { from: string | null; name: string; seller_id: string | null };
 export type Inputs = {
+  order: OrderInput; order_status: OrderStatusInput; quotation: QuotationInput; rate_list: RateListInput; area: AreaInput;
   expense: ExpenseInput; expense_cancel: ExpenseCancelInput; money_move: MoneyMoveInput; owner_money: OwnerMoneyInput; day_closing: DayClosingInput;
   supplier: SupplierInput; purchase: PurchaseInput; purchase_return: PurchaseReturnInput; purchase_cancel: PurchaseCancelInput;
   supplier_payment: SupplierPaymentInput;

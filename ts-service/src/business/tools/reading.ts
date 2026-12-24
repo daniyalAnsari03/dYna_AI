@@ -4,7 +4,8 @@ import { problem } from "../problems.js";
 import { shortDay } from "../rules/dates.js";
 import type { Role, Section } from "../rules/roles.js";
 import { monthProfit } from "../reports.js";
-import { BusinessProblem, type Expense, type Mine, type Product, type Purchase, type Sale } from "../store.js";
+import { orderState } from "../views.js";
+import { BusinessProblem, type Expense, type Mine, type Order as Paper, type OrderKind, type Product, type Purchase, type Sale } from "../store.js";
 import type { Tile } from "../views.js";
 import { personForModel, remember, supplierForModel } from "./shared.js";
 
@@ -42,6 +43,40 @@ export const purchaseForModel = (bill: Purchase) => ({
   goods: bill.subtotal, extra_cost: bill.extra_cost, tax: bill.tax, total: bill.total, sent_back_value: bill.returned, still_open: bill.open,
   note: bill.note, has_photo: bill.photo, cancel_reason: bill.cancel_reason, returns: bill.returns, payments: bill.payments,
 });
+
+export const ORDERS: [readonly Role[], readonly Section[]] = [["owner", "manager", "salesman"], ["orders"]];
+export const OFFERS: [readonly Role[], readonly Section[]] = [["owner", "manager", "salesman"], ["quotations"]];
+
+/** One order or quotation, or null when it is not there for this person. */
+export async function openOrder(run: Run, kind: OrderKind, no: number): Promise<Paper | null> {
+  try {
+    const order = await run.shop.order(kind, no);
+    remember(run, order.items.map((item) => ({ id: item.product_id, name: item.name })));
+    if (order.person !== null) remember(run, [{ id: order.person.id, name: `${order.person.name} (customer)` }]);
+    return order;
+  } catch (error) {
+    if (error instanceof BusinessProblem && error.code === "not_found") return null;
+    throw error;
+  }
+}
+/** An order or a quotation as the model reads it. */
+export const orderForModel = (order: Paper) => ({
+  [`${order.kind}_no`]: order.no, is: order.kind === "order" ? `an order, ${orderState(order).toLowerCase()}` : "a price offer, nothing was sold with it", day: order.day,
+  [order.kind === "order" ? "wanted_on" : "valid_until"]: order.for_day,
+  customer: order.person === null ? null : personForModel(order.person), written_by: order.by,
+  lines: order.items.map((item) => ({ product_id: item.product_id, name: item.name, qty: item.qty, unit: item.unit, price: item.price, discount: item.discount, amount: item.net })),
+  total: order.total, note: order.note, ...(order.sale_no === null ? {} : { became_sale_no: order.sale_no }),
+});
+
+/** Open orders and how many are due; null for a role or a shop without them. */
+async function openOrders({ shop, mine }: Pick<Run, "shop" | "mine">, today: string) {
+  if (!sees(mine, ...ORDERS)) return null;
+  const { total, due } = await shop.orders({ kind: "order", state: "open", person: null, today, limit: 1, offset: 0 });
+  return {
+    tile: { label: mine.me.role === "salesman" ? "My open orders" : "Open orders", value: String(total), note: due > 0 ? `${due} due today or late` : null },
+    data: { open_orders: total, of_these_due_today_or_late: due },
+  };
+}
 
 /** One sale, or null when it is not there for this person. */
 export async function openSale(run: Run, no: number): Promise<Sale | null> {
@@ -115,9 +150,10 @@ export const expenseForModel = (row: Expense) => ({
 export async function salesToday({ shop, mine }: Pick<Run, "shop" | "mine">, today: string) {
   const own = mine.me.role === "salesman";
   const { currency } = mine.shop;
-  const [day, customers, pay, cash, profit] = await Promise.all([
+  const [day, customers, pay, cash, profit, orders] = await Promise.all([
     shop.sales({ from: today, to: today, person: null, state: "all", limit: 1, offset: 0 }), own ? null : shop.customers(null, true, 1, 0), toPay({ shop, mine }),
     inCash({ shop, mine }), mine.me.role === "owner" || mine.me.role === "manager" ? monthProfit({ shop, currency, today }) : null,
+    openOrders({ shop, mine }, today),
   ]);
   const tiles: Tile[] = [
     { label: own ? "My sales today" : "Sales today", value: money(day.sum, currency), note: day.open > 0 ? `${money(day.open, currency)} not paid yet` : null },
@@ -125,13 +161,14 @@ export async function salesToday({ shop, mine }: Pick<Run, "shop" | "mine">, tod
     ...(pay === null ? [] : [pay.tile]),
     ...(profit === null ? [] : [profit.tile]),
     ...(cash === null ? [] : [cash.tile]),
+    ...(orders === null ? [] : [orders.tile]),
   ];
   return {
     tiles,
     data: {
       [own ? "own_sales_today" : "sales_today"]: day.sum, of_that_not_paid_yet: day.open,
       ...(customers === null ? {} : { customers_owe_in_total: customers.owed, customers_who_owe: customers.total }),
-      ...pay?.data, ...profit?.data, ...cash?.data,
+      ...pay?.data, ...profit?.data, ...cash?.data, ...orders?.data,
     },
   };
 }
