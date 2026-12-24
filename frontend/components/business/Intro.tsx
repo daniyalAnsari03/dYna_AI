@@ -6,7 +6,7 @@ import { MobileBar } from "@/components/shell/MobilePage";
 import type { IconName } from "@/components/ui/icons";
 import { useIsPhone } from "@/lib/useIsPhone";
 import IntroScene from "./IntroScene";
-import { desk, PHONE, type IntroLayout } from "./introWire";
+import { desk, MIDDLE, PHONE, type IntroLayout } from "./introWire";
 import { BOX, BusinessDialog, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
 const TITLE_LINES = ["Meet the team", "behind", "your shop."];
@@ -61,7 +61,7 @@ function Stage({ layoutFor, className, children }: { layoutFor: (extra: number) 
     const watch = new ResizeObserver(() => {
       const base = layoutFor(0);
       const size = Math.min(box.clientWidth / base.width, box.clientHeight / base.keep);
-      const extra = box.clientWidth / size - base.width;
+      const extra = Math.min(box.clientWidth / size - base.width, MIDDLE);
       setFit({ size, extra, x: (box.clientWidth - layoutFor(extra).width * size) / 2, y: box.clientHeight - base.keep * size });
     });
     watch.observe(box);

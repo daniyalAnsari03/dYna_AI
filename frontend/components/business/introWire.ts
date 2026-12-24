@@ -26,7 +26,10 @@ export const ROUND = 10;
 export const STILL = OPEN + 8;
 export const SAY = "Sold 5 pieces";
 
-/** The computer picture. "extra" is the free width of a wide screen: it all goes between the words and the people. */
+/** The most room added between the words and the people; a wider screen gets the rest at both sides. */
+export const MIDDLE = 160;
+
+/** The computer picture. "extra" is the room added between the words and the people. */
 export const desk = (extra: number): IntroLayout => ({
   width: 1440 + extra,
   height: 900,
