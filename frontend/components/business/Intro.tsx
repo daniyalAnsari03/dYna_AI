@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MobileBar } from "@/components/shell/MobilePage";
 import type { IconName } from "@/components/ui/icons";
 import { useIsPhone } from "@/lib/useIsPhone";
 import IntroScene from "./IntroScene";
-import { DESK, PHONE, type IntroLayout } from "./introWire";
+import { desk, PHONE, type IntroLayout } from "./introWire";
 import { BOX, BusinessDialog, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
 const TITLE_LINES = ["Meet the team", "behind", "your shop."];
@@ -48,27 +48,31 @@ function Title({ lines, className }: { lines: readonly string[]; className: stri
   );
 }
 
-/** Keeps the picture as large as its place allows, standing on the bottom edge. */
-function Stage({ layout, className, children }: { layout: IntroLayout; className: string; children?: ReactNode }) {
+const onPhone = () => PHONE;
+
+/** Keeps the picture as large as its place allows, standing on the bottom edge. The layout may use the width that is left. */
+function Stage({ layoutFor, className, children }: { layoutFor: (extra: number) => IntroLayout; className: string; children?: ReactNode }) {
   const place = useRef<HTMLDivElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ size: 1, extra: 0, x: 0, y: 0 });
+  const layout = useMemo(() => layoutFor(fit.extra), [layoutFor, fit.extra]);
   useLayoutEffect(() => {
     const box = place.current;
     if (!box) return;
-    const fit = () => {
-      const size = Math.min(box.clientWidth / layout.width, box.clientHeight / layout.keep);
-      if (stage.current) {
-        stage.current.style.transform = `translate(${(box.clientWidth - layout.width * size) / 2}px, ${box.clientHeight - layout.keep * size}px) scale(${size})`;
-      }
-    };
-    fit();
-    const watch = new ResizeObserver(fit);
+    const watch = new ResizeObserver(() => {
+      const base = layoutFor(0);
+      const size = Math.min(box.clientWidth / base.width, box.clientHeight / base.keep);
+      const extra = box.clientWidth / size - base.width;
+      setFit({ size, extra, x: (box.clientWidth - layoutFor(extra).width * size) / 2, y: box.clientHeight - base.keep * size });
+    });
     watch.observe(box);
     return () => watch.disconnect();
-  }, [layout]);
+  }, [layoutFor]);
   return (
     <div ref={place} className={className}>
-      <div ref={stage} className="absolute left-0 top-0 origin-top-left" style={{ width: layout.width, height: layout.height }}>
+      <div
+        className="absolute left-0 top-0 origin-top-left"
+        style={{ width: layout.width, height: layout.height, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.size})` }}
+      >
         <IntroScene layout={layout} />
         {children}
       </div>
@@ -107,7 +111,7 @@ export default function Intro() {
               {ABOUT}
             </p>
           </div>
-          <Stage layout={PHONE} className="relative mt-3 min-h-0 flex-1" />
+          <Stage layoutFor={onPhone} className="relative mt-3 min-h-0 flex-1" />
           <div data-rise className="relative flex shrink-0 gap-2 px-[18px] pb-[max(20px,env(safe-area-inset-bottom))] pt-3">
             <Link href="/business/setup" className={`${MAIN_BTN} min-w-0 flex-1 !px-2 !text-[14.5px]`}>
               Set up your shop
@@ -124,10 +128,10 @@ export default function Intro() {
 
   return (
     <div data-intro="" className="relative h-full w-full overflow-hidden">
-      <BackName className="absolute left-11 top-[30px] z-[1]" />
+      <BackName className="absolute left-[clamp(36px,3vw,56px)] top-[30px] z-[1]" />
       <main>
-        <Stage layout={DESK} className="absolute inset-0">
-          <div className="absolute left-[88px] top-[312px] w-[560px]">
+        <Stage layoutFor={desk} className="absolute inset-0">
+          <div className="absolute left-[56px] top-[312px] w-[560px]">
             <Title lines={TITLE_LINES} className="text-[88px] leading-none" />
             <p data-rise className="mb-8 mt-[26px] max-w-[492px] text-[19px] leading-[1.55] text-text-secondary">
               {ABOUT}

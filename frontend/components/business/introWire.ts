@@ -7,6 +7,7 @@ export type IntroLayout = {
   height: number;
   /** how much of the height must be seen; below it are only clothes */
   keep: number;
+  /** the middle of the logo */
   mark: { x: number; y: number; size: number };
   /** you, stock, cash: the place of each person and of the small card above */
   people: readonly { x: number; y: number; size: number; card: Point }[];
@@ -14,7 +15,8 @@ export type IntroLayout = {
   /** 1 is the full thickness of the wire */
   wire: number;
   /** ten curves: four to the first phone, two to the second, three to the third, one out */
-  route: (sway: (speed: number, start: number) => number) => readonly Curve[];
+  /** "dot" is the dot of the logo where the wire comes out */
+  route: (sway: (speed: number, start: number) => number, dot: Point) => readonly Curve[];
 };
 
 /** seconds: the page opens once, then the story runs again and again */
@@ -24,42 +26,43 @@ export const ROUND = 10;
 export const STILL = OPEN + 8;
 export const SAY = "Sold 5 pieces";
 
-export const DESK: IntroLayout = {
-  width: 1440,
+/** The computer picture. "extra" is the free width of a wide screen: it all goes between the words and the people. */
+export const desk = (extra: number): IntroLayout => ({
+  width: 1440 + extra,
   height: 900,
   keep: 900,
-  mark: { x: 84, y: 176, size: 1 },
+  mark: { x: 113, y: 220, size: 1.1 },
   people: [
-    { x: 622, y: 376, size: 1.15, card: [794, 334] },
-    { x: 900, y: 262, size: 0.9, card: [1036, 226] },
-    { x: 1096, y: 398, size: 1.15, card: [1300, 358] },
+    { x: 622 + extra, y: 376, size: 1.15, card: [794 + extra, 334] },
+    { x: 900 + extra, y: 262, size: 0.9, card: [1036 + extra, 226] },
+    { x: 1096 + extra, y: 398, size: 1.15, card: [1300 + extra, 358] },
   ],
   cardSize: 1,
   wire: 1,
-  route: (sway) => {
-    const [x1, y1, x2, y2] = [sway(1, 0), sway(2, 1), sway(2, 2), sway(1, 3)];
-    const [from, you, stock, cash] = [[188, 198], [794, 704], [1035, 519], [1268, 726]] as const;
+  route: (sway, dot) => {
+    const [x1, y1, x2, y2] = [sway(1, 0) + extra * 0.5, sway(2, 1), sway(2, 2) + extra, sway(1, 3)];
+    const [you, stock, cash] = [[794 + extra, 704], [1035 + extra, 519], [1268 + extra, 726]] as const;
     return [
-      [from, [300, 150], [430 + x1, 270 + y1], [548 + x1, 232 + y1]],
-      [[548 + x1, 232 + y1], [650 + x1, 199 + y1], [652 + x1, 92 + y1], [572 + x1, 92 + y1]],
-      [[572 + x1, 92 + y1], [488 + x1, 92 + y1], [500 + x1, 214 + y1], [590 + x1, 300]],
-      [[590 + x1, 300], [676, 388], [548, 640], you],
-      [you, [890, 748], [976, 760], [972, 660]],
-      [[972, 660], [969, 590], [975, 540], stock],
-      [stock, [1100, 500], [1186 + x2, 520 + y2], [1192 + x2, 430 + y2]],
+      [dot, [dot[0] + 112 + extra * 0.16, dot[1] - 40], [420 + x1 - extra * 0.16, 270 + y1], [538 + x1, 232 + y1]],
+      [[538 + x1, 232 + y1], [640 + x1, 199 + y1], [642 + x1, 92 + y1], [562 + x1, 92 + y1]],
+      [[562 + x1, 92 + y1], [478 + x1, 92 + y1], [490 + x1, 214 + y1], [584 + x1, 300]],
+      [[584 + x1, 300], [678 + x1 + extra * 0.26, 386 + extra * 0.24], [548 + extra, 640 + extra * 0.02], you],
+      [you, [890 + extra, 748], [976 + extra, 760], [972 + extra, 660]],
+      [[972 + extra, 660], [969 + extra, 590], [975 + extra, 540], stock],
+      [stock, [1100 + extra, 500], [1186 + x2, 520 + y2], [1192 + x2, 430 + y2]],
       [[1192 + x2, 430 + y2], [1196 + x2, 370 + y2], [1118 + x2, 366 + y2], [1118 + x2, 440 + y2]],
-      [[1118 + x2, 440 + y2], [1118 + x2, 560], [1120, 700], cash],
-      // far past the edge, for wide screens
-      [cash, [1420, 748], [1400, 520], [2300, 470]],
+      [[1118 + x2, 440 + y2], [1118 + x2, 560], [1120 + extra, 700], cash],
+      // past the edge of the screen
+      [cash, [1420 + extra, 748], [1400 + extra, 520], [1900 + extra, 470]],
     ];
   },
-};
+});
 
 export const PHONE: IntroLayout = {
   width: 390,
   height: 470,
   keep: 392,
-  mark: { x: 20, y: 6, size: 0.42 },
+  mark: { x: 44, y: 28, size: 0.46 },
   people: [
     { x: 23, y: 186, size: 0.52, card: [93, 137] },
     { x: 143, y: 84, size: 0.42, card: [212, 30] },
@@ -67,11 +70,11 @@ export const PHONE: IntroLayout = {
   ],
   cardSize: 0.68,
   wire: 0.52,
-  route: (sway) => {
+  route: (sway, dot) => {
     const [x1, y1, x2, y2] = [sway(1, 0) / 2, sway(2, 1) / 2, sway(2, 2) / 2, sway(1, 3) / 2];
-    const [from, you, stock, cash] = [[64, 15], [101, 334], [206, 204], [295, 348]] as const;
+    const [you, stock, cash] = [[101, 334], [206, 204], [295, 348]] as const;
     return [
-      [from, [92, 4], [96 + x1, 44 + y1], [116 + x1, 52 + y1]],
+      [dot, [dot[0] + 28, dot[1] - 9], [96 + x1, 44 + y1], [116 + x1, 52 + y1]],
       [[116 + x1, 52 + y1], [142 + x1, 62 + y1], [148 + x1, 22 + y1], [122 + x1, 22 + y1]],
       [[122 + x1, 22 + y1], [92 + x1, 22 + y1], [98 + x1, 72 + y1], [72 + x1, 98]],
       [[72 + x1, 98], [10, 160], [-6, 310], you],
@@ -96,10 +99,44 @@ export const spring = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2 ** (-9 * x
 /** The time inside the story; 0 while the page is still opening. */
 export const storyAt = (now: number) => (now < OPEN ? 0 : (now - OPEN) % ROUND);
 
+/** The dYna logo (components/dyna-brand.tsx) around its middle: its dots as a Y, and as the triangle that turns. */
+export const LOGO_Y: readonly Point[] = [[-40, -42], [40, -42], [0, 52]];
+const LOGO_TURNING: readonly Point[] = [[-34.6, 20], [34.6, 20], [0, -40]];
+const BEATS = [[0.3, 1], [0.4, 1.22], [0.5, 0.9], [0.6, 1.22], [0.7, 0.9], [0.74, 1]] as const;
+
+/** The logo opens and moves the way it does in the chat; once in each story it turns. */
+export function logoAt(now: number) {
+  const time = part(storyAt(now), 3.2, 7.4);
+  const turning = glide(part(time, 0.12, 0.3)) * (1 - glide(part(time, 0.74, 0.9)));
+  const out = glide(part(now, 0.25, 0.95));
+  let beat = 1;
+  BEATS.slice(1).forEach(([end, to], i) => {
+    const [start, from] = BEATS[i];
+    if (time > start) beat = from + (to - from) * glide(part(time, start, end));
+  });
+  return {
+    dots: LOGO_Y.map(([x, y], i): Point => [(x + (LOGO_TURNING[i][0] - x) * turning) * out, (y + (LOGO_TURNING[i][1] - y) * turning) * out]),
+    middle: settle(part(now, 0, 0.3)),
+    lines: part(now, 0.8, 1.2) * (1 - turning),
+    dotSize: out === 0 ? 0 : 8 + 4 * out,
+    angle: 360 * glide(part(time, 0.3, 0.74)),
+    beat,
+  };
+}
+
+/** Where the wire leaves the logo: always its right dot, also while the logo turns. */
+function wireDot({ mark }: IntroLayout, now: number): Point {
+  const { dots, angle, beat } = logoAt(now);
+  const [x, y] = dots[1];
+  const [cos, sin] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+  const size = mark.size * beat;
+  return [mark.x + (x * cos - y * sin) * size, mark.y + (x * sin + y * cos) * size];
+}
+
 export function wirePoints(layout: IntroLayout, now: number): Point[] {
   const turn = (2 * Math.PI) / ROUND;
   const out: Point[] = [];
-  layout.route((speed, start) => Math.sin(now * turn * speed + start) * 6).forEach(([a, b, c, d], curve) => {
+  layout.route((speed, start) => Math.sin(now * turn * speed + start) * 6, wireDot(layout, now)).forEach(([a, b, c, d], curve) => {
     for (let step = curve === 0 ? 0 : 1; step <= STEPS; step += 1) {
       const u = step / STEPS;
       const v = 1 - u;

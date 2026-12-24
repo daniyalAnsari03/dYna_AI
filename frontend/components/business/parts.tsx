@@ -29,16 +29,26 @@ export function BusinessLogo({ size = 24 }: { size?: number }) {
 }
 
 /** The Y mark of dYna Business. */
+/** The Y of components/dyna-brand.tsx, standing still, drawn around its middle. */
+export function LogoShape() {
+  return (
+    <g strokeWidth="5" strokeLinecap="round">
+      <path d="M-40 -42 0 0V52" stroke="#D97757" fill="none" />
+      <path d="M40 -42 0 0" stroke="#EDB29C" />
+      <circle r="8" fill="#F0B9A3" />
+      <g fill="#D97757">
+        <circle cx="-40" cy="-42" r="12" />
+        <circle cx="40" cy="-42" r="12" />
+        <circle cy="52" r="12" />
+      </g>
+    </g>
+  );
+}
+
 export function BusinessMark({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 120 112" aria-hidden="true" className="block shrink-0">
-      <path d="M18 24 60 58 104 22M60 58v44" stroke="var(--logo)" strokeWidth="5" fill="none" strokeLinecap="round" />
-      <g fill="var(--logo)">
-        <circle cx="18" cy="24" r="12" />
-        <circle cx="104" cy="22" r="12" />
-        <circle cx="60" cy="100" r="12" />
-      </g>
-      <circle cx="60" cy="58" r="8" fill="color-mix(in srgb, var(--logo) 55%, white)" />
+    <svg width={size} height={size} viewBox="-68 -68 136 136" aria-hidden="true" className="block shrink-0">
+      <LogoShape />
     </svg>
   );
 }

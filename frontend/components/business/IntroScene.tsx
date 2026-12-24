@@ -3,8 +3,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import Icon, { type IconName } from "@/components/ui/icons";
 import {
-  brush, busyAt, cargoAt, dataLine, grownTo, OPEN, part, ROUND, SAY, settle, spring, STILL, storyAt, wirePoints, type IntroLayout,
+  brush, busyAt, cargoAt, dataLine, grownTo, logoAt, LOGO_Y, OPEN, part, ROUND, SAY, settle, spring, STILL, storyAt, wirePoints, type IntroLayout,
 } from "./introWire";
+import { LogoShape } from "./parts";
 
 /**
  * Three people with their phones, joined by one wire that comes out of the logo.
@@ -21,17 +22,6 @@ const SLEEVES = [
   "M40 1400V480C36 400 56 344 104 316L128 344C98 366 92 420 94 480V1400Z",
   "M262 1400V480C266 400 246 344 198 316L174 344C204 366 210 420 208 480V1400Z",
 ];
-const MARK = (
-  <>
-    <path d="M18 24 60 58 104 22M60 58v44" stroke="var(--logo)" strokeWidth="6" fill="none" strokeLinecap="round" />
-    <g fill="var(--logo)">
-      <circle cx="18" cy="24" r="12" />
-      <circle cx="104" cy="22" r="12" />
-      <circle cx="60" cy="100" r="12" />
-    </g>
-  </>
-);
-
 function Ink({ d, width = 4.5, color = INK }: { d: string; width?: number; color?: string }) {
   return <path d={d} stroke={color} strokeWidth={width} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
 }
@@ -114,9 +104,19 @@ function paint(root: HTMLElement, layout: IntroLayout, now: number) {
   const grown = grownTo(now);
 
   const { x, y, size } = layout.mark;
-  const [mark] = all("mark");
-  mark.style.opacity = String(part(now, 0, 0.3));
-  move(mark, `translate(${x} ${y}) scale(${size}) translate(60 56) scale(${0.5 + 0.5 * spring(part(now, 0, 0.7))}) translate(-60 -56)`);
+  const logo = logoAt(now);
+  move(all("mark")[0], `translate(${x} ${y}) scale(${size * logo.beat}) rotate(${logo.angle})`);
+  const lines = all("logo-line");
+  all("logo-dot").forEach((el, i) => {
+    const [dx, dy] = logo.dots[i];
+    move(el, `translate(${dx} ${dy})`);
+    el.setAttribute("r", String(logo.dotSize));
+    lines[i].setAttribute("d", `M${dx} ${dy}L0 0`);
+    lines[i].style.opacity = String(logo.lines);
+  });
+  const [middle] = all("logo-middle");
+  middle.setAttribute("r", String(8 * logo.middle));
+  middle.style.opacity = String(now < 1.2 ? 1 : logo.lines);
 
   all("wire")[0].setAttribute("d", brush(points, 0, grown, layout.wire));
   // it comes out of the logo in the colour of the logo, then cools down
@@ -171,6 +171,8 @@ function paint(root: HTMLElement, layout: IntroLayout, now: number) {
  */
 function useMotion(layout: IntroLayout) {
   const box = useRef<HTMLDivElement>(null);
+  // a new window size changes the layout, but the picture goes on where it was
+  const start = useRef<number | null>(null);
   useLayoutEffect(() => {
     const root = box.current;
     const page = root?.closest<HTMLElement>("[data-intro]");
@@ -195,13 +197,12 @@ function useMotion(layout: IntroLayout) {
       return;
     }
     let frame = 0;
-    let start: number | null = null;
     const next = (time: number) => {
-      start ??= time;
-      draw((time - start) / 1000);
+      start.current ??= time;
+      draw((time - start.current) / 1000);
       frame = requestAnimationFrame(next);
     };
-    draw(0);
+    draw(start.current === null ? 0 : (performance.now() - start.current) / 1000);
     frame = requestAnimationFrame(next);
     return () => cancelAnimationFrame(frame);
   }, [layout]);
@@ -260,7 +261,9 @@ export default function IntroScene({ layout }: { layout: IntroLayout }) {
                   d="M98 322C92 296 100 272 116 268L132 330L126 346ZM204 322C210 296 202 272 186 268L170 330L176 346Z"
                 />
                 <rect x="113" y="226" width="76" height="126" rx="14" fill="#101010" stroke="#f0efec" strokeWidth="3.5" />
-                <g transform="translate(137 252) scale(.24)">{MARK}</g>
+                <g transform="translate(151 264) scale(.26)">
+                  <LogoShape />
+                </g>
                 <g data-part={`left${i}`}>
                   <Fingers x={98} skin={PEOPLE[i].skin} />
                 </g>
@@ -280,8 +283,13 @@ export default function IntroScene({ layout }: { layout: IntroLayout }) {
           </g>
         ))}
         <g data-part="mark">
-          {MARK}
-          <circle cx="60" cy="58" r="8" fill="color-mix(in srgb, var(--logo) 55%, white)" />
+          {LOGO_Y.map((_, i) => (
+            <path key={i} data-part="logo-line" stroke={i === 1 ? "#EDB29C" : CLAY} strokeWidth="5" strokeLinecap="round" />
+          ))}
+          <circle data-part="logo-middle" fill="#F0B9A3" />
+          {LOGO_Y.map((_, i) => (
+            <circle key={i} data-part="logo-dot" fill={CLAY} />
+          ))}
         </g>
       </svg>
       {CARDS.map((card, i) => (
