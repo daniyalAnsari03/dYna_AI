@@ -167,6 +167,8 @@ export async function salary(input: SalaryInput, desk: Desk): Promise<WorkedOut 
   if (bonus > 0) card.lines.push({ label: "Bonus", value: `+${money(bonus, currency)}` });
   if (advance > 0) card.lines.push({ label: "Advance taken off", value: money(-advance, currency) });
   const facts = paid === 0 ? {} : showBalance(card, account, input.date, -paid, currency);
+  // the advance is on this card now: what the running month comes to after it, so that it is not taken off twice
+  const running = input.month < today.slice(0, 7) && advance > 0 ? await orNull(desk.shop.salarySheet(input.employee_id, `${today.slice(0, 7)}-01`, today)) : null;
   if (paid > 0) card.lines.push({ label: "Paid by", value: METHOD_NAMES[input.method] });
   card.total = { label: "To pay", value: money(paid, currency) };
   if (sheet.missing.length > 0) card.warnings.push(`Days without attendance: ${daysText(sheet.missing)}. They count as worked.`);
@@ -182,6 +184,7 @@ export async function salary(input: SalaryInput, desk: Desk): Promise<WorkedOut 
       name, month: input.month, salary: sheet.salary, absent_days: sheet.days_absent, taken_off_for_absence: sheet.off_absent,
       ...(sheet.off_not_here > 0 ? { days_not_here_yet_or_no_longer: sheet.days_not_here, taken_off_for_them: sheet.off_not_here } : {}),
       bonus, advance_taken_off: advance, advance_that_stays_open: left, to_pay: paid, days_without_attendance: sheet.missing.length, ...facts,
+      ...(running !== null && running.paid === null ? { this_month_after_this_card: salaryNow({ ...running, advance_open: left }) } : {}),
     },
   };
 }
