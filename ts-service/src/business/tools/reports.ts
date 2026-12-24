@@ -95,8 +95,8 @@ export const getStockReport = defineTool({
 export const getCashReport = defineTool({
   name: "get_cash_report", does: "read", agents: ["reports"], short: "show money in and out by kind",
   description:
-    "Adds up the money that came in and went out in a range of days, by kind: sales, collections, suppliers, expenses, salaries, owner. " +
-    "Use it for 'where does the money go'. " +
+    "Adds up the money that came in and went out in a range of days, by kind: sales, collections, suppliers, expenses, owner. " +
+    "Use it for 'where does the money go' and 'what did we spend on the staff': salaries and advances are expenses and stand in expenses_by_kind. " +
     "Do not use it for single entries (the accounts specialist) or for profit (get_profit_report). " +
     "Nothing has to be called first. " +
     "It returns each kind with its sum, and the opening and closing balance.",

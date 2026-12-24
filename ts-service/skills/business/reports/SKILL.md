@@ -23,7 +23,7 @@ Owner and manager see everything. Accounts sees sales, dues and cash, but not pr
 | "what sells best", "which day was good", "how much did each salesman sell" | `get_sales_report` |
 | "who is late", "what do we have to pay" | `get_dues_report` |
 | "how much money is in the stock", "what does not sell", "what should we order" | `get_stock_report` |
-| "where does the money go" | `get_cash_report` |
+| "where does the money go", "what did we spend on the staff" | `get_cash_report`; `expenses_by_kind` holds rent, salaries, advances and all other kinds |
 | "who changed this price" | `get_changes` |
 | "give me that as Excel", "for printing" | `make_report_file` |
 

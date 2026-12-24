@@ -382,6 +382,7 @@ export async function cashReport(desk: ReportDesk, options: { from: string; to: 
   const { shop, currency } = desk;
   const { from, to } = options;
   const book = await shop.cashBook(null, from, to, 1);
+  const spent = book.kinds.some(({ kind }) => kind === "expense") ? (await shop.expenses({ from, to, category: null, limit: 1, offset: 0 })).kinds : [];
   const kinds = book.kinds.filter(({ kind, sum }) => kind !== "move_in" && kind !== "move_out" && sum !== 0)
     .sort((a, b) => MONEY_ORDER.indexOf(a.kind) - MONEY_ORDER.indexOf(b.kind));
   const real = kinds.filter(({ kind }) => kind !== "count");
@@ -405,6 +406,7 @@ export async function cashReport(desk: ReportDesk, options: { from: string; to: 
       opening_balance: ends.opening ?? "not known, it was never counted", came_in: came, went_out: went, closing_balance: ends.closing ?? "not known, it was never counted",
       balance_unknown_for: ends.unknown,
       kinds: kinds.map(({ kind, sum: value, count }) => ({ what: MONEY_WORDS[kind], entries: count, [value > 0 ? "came_in" : "went_out"]: Math.abs(value) })),
+      ...(spent.length === 0 ? {} : { expenses_by_kind: spent }),
       accounts: book.accounts.map((account) => ({ account: METHOD_NAMES[account.method], opening: account.opening, closing: account.closing })),
     },
   };

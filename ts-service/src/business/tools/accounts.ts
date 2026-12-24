@@ -7,6 +7,7 @@ import { cashEnds } from "../reports.js";
 import { problem } from "../problems.js";
 import { isDay, isMonth, monthDays, monthName } from "../rules/dates.js";
 import { attendanceTable, gstTable } from "../staffViews.js";
+import { salaryNow } from "../staffWork.js";
 import { daysOf, expenseForModel, WRONG_DAYS } from "./reading.js";
 import { remember } from "./shared.js";
 import { BOOKS, HEADS, maybeMoney, method, money, note, page, range } from "./fields.js";
@@ -207,7 +208,7 @@ export const listAttendance = defineTool({
     "Use it before a salary is made and for questions about one person. " +
     "Do not use it for logins or invites. " +
     "Nothing has to be called first. " +
-    "It returns one row per person with employee_id, the monthly salary, open advances, the counts and the months that are paid, and names the days without an entry; a missing day is not an absence.",
+    "It returns one row per person with employee_id, the monthly salary, open advances, the counts, the months that are paid and the days without an entry; a missing day is not an absence. For days of one month it also says what the salary of that month comes to.",
   input: { ...range, member: z.string().max(80).nullable().describe("Name of one person; null for everybody.") },
   show: ["none", "table"], roles: BOOKS, sections: ["salary"], step: 7,
   example: { say: "attendance of this month", input: { from: "2026-01-01", to: "2026-01-31", member: null } },
@@ -221,6 +222,9 @@ export const listAttendance = defineTool({
     const rows = wanted === "" ? all.filter((row) => (row.left_on === null || row.left_on >= from) && row.started_on <= to) : all.filter((row) => fold(row.name).includes(wanted) || wanted.includes(fold(row.name)));
     if (rows.length === 0) return { data: { rows: [], checked: member === null ? "people who worked here in these days" : `the staff list for "${member}"`, people_in_the_staff_list: all.map((row) => ({ employee_id: row.id, name: row.name })).slice(0, 100) } };
     remember(run, rows.slice(0, 5).map((row) => ({ id: row.id, name: `${row.name} (staff)` })).reverse());
+    const month = from.slice(0, 7);
+    const sheets = from !== to && month === to.slice(0, 7) && month <= run.today.slice(0, 7) ? (await run.shop.salaries(`${month}-01`, run.today)).rows : [];
+    const sheetOf = new Map(sheets.map((sheet) => [sheet.employee_id, sheet]));
     return {
       data: {
         total_count: rows.length, complete: true,
@@ -231,7 +235,7 @@ export const listAttendance = defineTool({
             : { days_present: row.present, days_absent: row.absent, half_days: row.half, days_of_leave: row.leave }),
           ...(rows.length <= 3 && from !== to ? { not_present_on: Object.entries(row.days).filter(([, state]) => state !== "present").map(([day, state]) => `${day} ${state}`).slice(0, 40) } : {}),
           days_without_an_entry: row.missing.length, ...(row.missing.length > 0 && row.missing.length <= 10 ? { these_days: row.missing } : {}),
-          salaries_paid: row.salaries,
+          salaries_paid: row.salaries, ...(sheetOf.has(row.id) ? { salary_of_this_month: salaryNow(sheetOf.get(row.id)!) } : {}),
         })),
       },
       ...(show === "table" ? { view: attendanceTable(rows, from, to, daysOf(from, to)) } : {}),
@@ -244,7 +248,7 @@ export const prepareAttendance = defineTool({
   description:
     `Prepares a card with the attendance of one day. ${NOTHING_SAVED}` +
     "Use it when the person says who came or did not come. " +
-    "Do not fill in people who were not named; ask about them. " +
+    "Do not fill in people who were not named; ask about them. Do not use it to fill old days that were worked. " +
     "The staff with their ids are in the answer of list_attendance. " +
     "It returns the day as it will be saved.",
   input: {
@@ -284,8 +288,8 @@ export const prepareSalary = defineTool({
   description:
     `Prepares a card that pays the salary of one person for one month. The app takes off advances and absences. ${NOTHING_SAVED}` +
     "Use it at the end of the month, or when the person says that a salary was paid. " +
-    "Do not calculate the salary yourself. " +
-    "Call list_attendance first and ask about days without an entry. " +
+    "Do not calculate the salary yourself, and do not write attendance for days that were worked: a day without an entry counts as worked. " +
+    "Call list_attendance first and ask once about days without an entry. " +
     "It returns the salary, what was taken off and what is paid.",
   input: {
     employee_id: Id.describe("The person from list_attendance."), month,

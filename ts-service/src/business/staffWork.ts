@@ -5,7 +5,7 @@ import { problem, type Problem } from "./problems.js";
 import { isDay, isMonth, monthName, shortDay } from "./rules/dates.js";
 import { money, qty, round, roundMoney } from "./rules/money.js";
 import { clean, NO_DAY, orNull, squash } from "./salesWork.js";
-import type { AttendanceState, Employee } from "./store.js";
+import type { AttendanceState, Employee, SalarySheet } from "./store.js";
 import type { Desk, WorkedOut } from "./workOut.js";
 
 /** The cards of staff, attendance, advances, salaries and the GST rate. */
@@ -126,6 +126,16 @@ export async function staffAdvance(input: StaffAdvanceInput, desk: Desk): Promis
 }
 
 const countText = (count: number) => `${qty(count)} ${count === 1 ? "day" : "days"}`;
+
+/** What the model may say about the salary of a month before it is paid. The card works it out again. */
+export function salaryNow(sheet: SalarySheet): object {
+  if (sheet.paid !== null) return { month: sheet.month.slice(0, 7), is_paid: sheet.paid.paid, paid_on: sheet.paid.day };
+  const advance = Math.min(sheet.advance_open, sheet.earned);
+  return {
+    month: sheet.month.slice(0, 7), not_paid_yet: true, taken_off_for_absence: sheet.off_absent, ...(sheet.off_not_here > 0 ? { taken_off_for_days_not_here: sheet.off_not_here } : {}),
+    advance_that_goes_off: advance, to_pay: roundMoney(sheet.earned - advance), holds: "days without an entry and days to come count as worked; an advance goes off only once, with the salary that is paid first",
+  };
+}
 
 export async function salary(input: SalaryInput, desk: Desk): Promise<WorkedOut | Problem> {
   const { currency } = desk;
