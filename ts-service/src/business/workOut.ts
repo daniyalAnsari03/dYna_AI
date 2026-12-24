@@ -206,7 +206,7 @@ async function adjust(input: AdjustInput, desk: Desk): Promise<WorkedOut | Probl
   if (base <= 0 || base > MAX_QTY) return problem("wrong_quantity", "This quantity is too small or too large.", "Ask for the quantity again.");
   const after = roundQty(comes ? old.stock + base : old.stock - base);
   if (after < 0) {
-    return problem("too_little", `Only ${qty(old.stock)} ${old.base_unit} of ${old.name} are in stock, ${qty(base)} cannot go out.`,
+    return problem("too_little", `Only ${qty(Math.max(old.stock, 0))} ${old.base_unit} of ${old.name} are in stock, ${qty(base)} cannot go out.`,
       "Tell the person the stock and ask for the right quantity, or offer a stock count.");
   }
   const cost = input.reason === "received" && input.cost !== null ? roundCost(input.cost / unit.contains) : null;

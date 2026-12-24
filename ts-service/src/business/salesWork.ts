@@ -130,11 +130,9 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
   }
   for (const [id, base] of leaving) {
     const { name, stock, base_unit, low_stock_at } = found.get(id)!;
-    if (base > stock) {
-      return problem("too_little", `Only ${qty(stock)} ${base_unit} of ${name} are in stock, ${qty(base)} cannot be sold.`,
-        "Tell the person the stock and ask for the right quantity, or offer a stock count.");
-    }
-    if (low_stock_at !== null && stock - base <= low_stock_at) card.warnings.push(`${name} will be low in stock: ${qty(stock - base)} ${base_unit} left.`);
+    // the goods may be there and only the record behind, so this warns and does not stop
+    if (base > stock) card.warnings.push(`${name}: only ${qty(Math.max(stock, 0))} ${base_unit} are in stock. After this sale the stock is ${qty(roundQty(stock - base))} ${base_unit}.`);
+    else if (low_stock_at !== null && stock - base <= low_stock_at) card.warnings.push(`${name} will be low in stock: ${qty(stock - base)} ${base_unit} left.`);
   }
 
   const subtotal = roundMoney(lines.reduce((sum, line) => sum + line.total, 0));
