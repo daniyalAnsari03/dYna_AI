@@ -65,13 +65,13 @@ type Tab = { leader: boolean; onAdd: () => void };
 const Nobody = ({ leader, onAdd }: Tab) => (
   <Empty
     icon="users"
-    text={leader ? "Nobody is in the list yet. Add the people who work for you, with their salary for one month." : "Nobody is in the list yet. The owner or a manager adds the people."}
+    text={leader ? "No staff yet. Add your workers and their monthly salary." : "No staff yet. The owner or a manager adds them."}
     button={leader ? "New person" : null}
     onClick={onAdd}
   />
 );
 
-const labelOf = (state: Attendance | undefined) => ATTENDANCE.find((item) => item.state === state)?.label ?? "No entry";
+const labelOf = (state: Attendance | undefined) => ATTENDANCE.find((item) => item.state === state)?.label ?? "Not marked";
 
 function Days({ leader, onAdd }: Tab) {
   const [day, setDay] = useState(today);
@@ -142,7 +142,7 @@ function Day({ day, people }: { day: string; people: Person[] }) {
         </button>
       </div>
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-        Absent takes one day off the salary, a half day takes half of it. Leave is paid. A day without an entry counts as worked.
+        Absent cuts 1 day salary. Half day cuts half. Leave is paid. A day not marked is counted as present.
       </p>
     </>
   );
@@ -165,7 +165,7 @@ function People({ leader, currency, onAdd }: Tab & { currency: string }) {
           <Short
             rows={rows}
             icon="users"
-            columns={[{ label: "Name" }, { label: "Work" }, { label: "Salary for a month", number: true }, { label: "Open advances", number: true }, { label: "State", number: true }]}
+            columns={[{ label: "Name" }, { label: "Work" }, { label: "Salary for a month", number: true }, { label: "Advance not cut yet", number: true }, { label: "State", number: true }]}
             cells={(row) => [row.name, row.job ?? "—", amount(row.salary), amount(row.advance_open), row.left_on === null ? null : <Pill key="left">Left</Pill>]}
             title={(row) => row.name}
             sub={(row) => [row.job, row.left_on === null ? "" : "left", row.advance_open > 0 ? `advance ${amount(row.advance_open)}` : ""].filter(Boolean).join(", ")}
@@ -208,7 +208,7 @@ function Salaries({ leader, currency, onAdd }: Tab & { currency: string }) {
           <Short
             rows={rows}
             icon="users"
-            columns={[{ label: "Name" }, { label: "Salary", number: true }, { label: "Taken off", number: true }, { label: "Advance", number: true }, { label: "To pay", number: true }, { label: "State", number: true }]}
+            columns={[{ label: "Name" }, { label: "Salary", number: true }, { label: "Cut", number: true }, { label: "Advance", number: true }, { label: "To pay", number: true }, { label: "State", number: true }]}
             cells={(row) => {
               const off = row.paid ?? row;
               const advance = row.paid?.advance ?? Math.min(row.advance_open, row.earned);

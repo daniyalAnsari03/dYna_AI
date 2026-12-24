@@ -27,7 +27,7 @@ export function useScan(start: (text: string, files: SentFile[]) => void) {
       type="file"
       accept={PHOTO_TYPES}
       hidden
-      aria-label="Scan a bill"
+      aria-label="Photo of a bill"
       onChange={(event) => {
         const chosen = event.target.files?.[0];
         if (chosen !== undefined && !busy) void read(chosen);

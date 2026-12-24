@@ -58,7 +58,7 @@ export default function SaleDetails({ no, leader, currency }: { no: number; lead
     ...(sale.bill_discount > 0 ? [["Before discount", amount(sale.subtotal)], ["Discount", amount(sale.bill_discount)]] as [string, string][] : []),
     ["Total", amount(sale.total)],
     ...(typeof sale.tax_rate === "number" ? [[`GST ${amount(sale.tax_rate)}% in it`, amount(sale.tax)] as [string, string]] : []),
-    ...(sale.returned > 0 ? [["Goods returned", amount(sale.returned)] as [string, string]] : []),
+    ...(sale.returned > 0 ? [["Goods came back", amount(sale.returned)] as [string, string]] : []),
     ...(sale.open > 0 ? [["Still to pay", amount(sale.open)] as [string, string]] : []),
     ...(sale.due_on !== null && sale.open > 0 ? [["Pays on", dayLabel(sale.due_on)] as [string, string]] : []),
     ...(sale.returns.length > 0 ? [["Returns", sale.returns.join(", ")] as [string, string]] : []),
@@ -90,7 +90,7 @@ export default function SaleDetails({ no, leader, currency }: { no: number; lead
       {changeable && (returnable(sale).length > 0 || sale.returns.length === 0) && (
         <div className={`${BOX} shrink-0`}>
           {returnable(sale).length > 0 && (
-            <Row left={<IconBox name="back" />} title="Return goods" sub="Some or all of it came back" onClick={() => openDialog({ kind: "return", sale })} />
+            <Row left={<IconBox name="back" />} title="Goods came back" sub="The customer gave goods back" onClick={() => openDialog({ kind: "return", sale })} />
           )}
           {sale.returns.length === 0 && (
             <Row left={<IconBox name="close" />} title={<span className="text-bad">Cancel the sale</span>} sub="It was a mistake" onClick={() => openDialog({ kind: "cancel", sale })} />

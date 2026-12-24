@@ -70,7 +70,7 @@ export default function Join() {
               <p role="alert" className="leading-[1.6] text-text-secondary">
                 {view.retry
                   ? view.message
-                  : "It was already used, cancelled, or is older than 7 days. Ask the owner of the business for a new link."}
+                  : "This link is old or already used. Ask the shop owner for a new link."}
               </p>
             </>
           )}
@@ -83,13 +83,13 @@ export default function Join() {
                 {open.state === "ready" && "You are invited to work in dYna Business."}
                 {open.state === "already_member" && "Send this link to the person it is for. It still works."}
                 {open.state === "has_business" &&
-                  "This account already has a business, and an account can be in one only. Use another account to join."}
+                  "This account already has a shop. Use another account to join."}
               </p>
               {open.state !== "already_member" && (
                 <div className={`${BOX} mt-2 w-full shrink-0 text-left`}>
-                  <Row left={<IconBox name="sale" />} title="Your role" sub={ROLE_LABEL[open.role]} />
+                  <Row left={<IconBox name="sale" />} title="Your job" sub={ROLE_LABEL[open.role]} />
                   <Row left={<IconBox name="box" />} title="You can see" sub={ROLE_TEXT[open.role].see} />
-                  <Row left={<IconBox name="shieldPlain" />} title="Your chats" sub="Private to you" />
+                  <Row left={<IconBox name="shieldPlain" />} title="Your chats" sub="Only you can see" />
                 </div>
               )}
               <ErrorLine>{error}</ErrorLine>
@@ -117,7 +117,7 @@ export default function Join() {
           )}
           {(open?.state === "already_member" || open?.state === "has_business") && (
             <Link href="/business" className={`${MAIN_BTN} w-full`}>
-              Open my workspace
+              Open my shop
             </Link>
           )}
           {view.status === "bad" &&

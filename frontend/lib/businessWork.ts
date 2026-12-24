@@ -89,7 +89,7 @@ async function open(path: string, init: RequestInit): Promise<Response> {
     try {
       return await fetch(`${base()}${path}`, { ...init, headers: { ...headers, ...init.headers } });
     } catch {
-      throw new NetworkError("Could not connect to the backend.");
+      throw new NetworkError("No connection. Try again.");
     }
   };
   let response = await go(await authHeaders());
@@ -100,7 +100,7 @@ async function open(path: string, init: RequestInit): Promise<Response> {
   if (response.ok) return response;
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   const code = typeof body?.error === "string" ? body.error : undefined;
-  throw new ApiError(code ?? `Request failed (HTTP ${response.status})`, response.status, code, body ?? undefined);
+  throw new ApiError(code ?? `Something went wrong ( ${response.status})`, response.status, code, body ?? undefined);
 }
 
 /** Cuts the arriving text into events; half an event waits for its other half. */
@@ -249,11 +249,11 @@ export type Opening = { qty: number; unit: string; cost: number | null };
 export type Reason = "received" | "found" | "damaged" | "lost" | "own_use" | "expired";
 export const REASONS: readonly { reason: Reason; label: string; text: string; comes: boolean }[] = [
   { reason: "received", label: "Goods came in", text: "New stock from a supplier", comes: true },
-  { reason: "found", label: "Found", text: "It was there but not in the record", comes: true },
+  { reason: "found", label: "Found", text: "It was there but not saved", comes: true },
   { reason: "damaged", label: "Damaged", text: "Broken or spoiled", comes: false },
   { reason: "lost", label: "Lost", text: "Missing or stolen", comes: false },
   { reason: "own_use", label: "Own use", text: "Taken for the shop or home", comes: false },
-  { reason: "expired", label: "Expired", text: "Past its date", comes: false },
+  { reason: "expired", label: "Expired", text: "Expired", comes: false },
 ];
 type Saved = { card: ShownCard };
 

@@ -83,7 +83,7 @@ export function reportsOf({ shop, me }: MyBusiness): { key: ReportName; label: s
   return [
     ...(lead ? [{ key: "profit" as const, label: "Profit" }] : []),
     { key: "sales", label: "Sales" },
-    ...(on("customers", "suppliers") ? [{ key: "dues" as const, label: "Dues" }] : []),
+    ...(on("customers", "suppliers") ? [{ key: "dues" as const, label: "Unpaid money" }] : []),
     ...(lead ? [{ key: "stock" as const, label: "Stock" }] : []),
     ...(on("cash") ? [{ key: "money" as const, label: "Money" }] : []),
     ...(lead ? [{ key: "changes" as const, label: "Changes" }] : []),

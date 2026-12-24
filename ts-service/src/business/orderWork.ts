@@ -53,7 +53,7 @@ export async function order(input: OrderInput, desk: Desk): Promise<WorkedOut | 
   const card = emptyCard("Save this order?", buyer.name);
   const made = await offer(input, buyer, input.deliver_on, "Wanted on", card, desk);
   if ("problem" in made) return made;
-  return { payload: made.payload, card, facts: { customer: buyer.name, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short, stock_and_balance: "stay as they are until the order is delivered" } };
+  return { payload: made.payload, card, facts: { customer: buyer.name, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short, stock_and_balance: "do not change until you give the goods" } };
 }
 
 export async function quotation(input: QuotationInput, desk: Desk): Promise<WorkedOut | Problem> {
@@ -89,7 +89,7 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     if (product === undefined) return problem("not_found", `${line.name} is no longer in the shop.`, "Say so. The order can be cancelled and written again without it.");
     const unit = findUnit(product, line.unit);
     if (unit === null || roundQty(line.qty * unit.contains) !== line.base_qty) {
-      return problem("unit_changed", `The unit ${line.unit} of ${line.name} was changed since this order was taken.`, "Say so. The order has to be cancelled and written again.");
+      return problem("unit_changed", `The unit ${line.unit} of ${line.name} was changed after this order.`, "Say so. The order has to be cancelled and written again.");
     }
   }
   const made = await sale({
@@ -98,7 +98,7 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
   }, desk);
   if ("problem" in made) return made;
   const card: Card = { ...made.card, title: "Deliver this order?", lines: [{ label: "Order", value: String(old.no) }, ...made.card.lines] };
-  return { payload: { order_no: old.no, status: "delivered", sale: made.payload }, card, facts: { order_no: old.no, becomes: "a sale, when the person presses Allow", ...made.facts } };
+  return { payload: { order_no: old.no, status: "delivered", sale: made.payload }, card, facts: { order_no: old.no, becomes: "a sale, when you press Allow", ...made.facts } };
 }
 
 const few = (names: readonly string[]) => (names.length <= 4 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`);
@@ -111,17 +111,17 @@ export async function rateList(input: RateListInput, desk: Desk): Promise<Worked
   const same = rows.find((row) => row.name.toLowerCase() === asked.toLowerCase());
   const id = input.list_id ?? (input.full ? null : same?.id ?? null);
   const old: RateList | null = id === null ? null : await orNull(desk.shop.rateList(id));
-  if (id !== null && old === null) return problem("not_found", "This price list is no longer there.", "Read the price lists again.");
+  if (id !== null && old === null) return problem("not_found", "This price list is not there.", "Read the price lists again.");
   // the chat finds a list by its name, only the page renames it
   const name = input.full ? asked : (old?.name ?? asked);
-  if (old !== null && input.rev !== null && input.rev !== old.rev) return problem("changed", `The price list ${old.name} was changed meanwhile.`, "Open it again.");
+  if (old !== null && input.rev !== null && input.rev !== old.rev) return problem("changed", `The price list ${old.name} was changed.`, "Open it again.");
   if (same !== undefined && same.id !== old?.id) return problem("name_taken", `A price list with the name "${same.name}" is already there.`, "Take another name.");
 
   if (input.remove) {
     if (old === null) return problem("not_found", "This price list is not there.", "Read the price lists again.");
-    const card = emptyCard("Take this price list away?", old.name);
+    const card = emptyCard("Remove this price list?", old.name);
     card.lines.push({ label: "Prices in it", value: qty(old.items.length) });
-    if (old.people.length > 0) card.lines.push({ label: "Get the normal prices again", value: few(old.people.map((row) => row.name)) });
+    if (old.people.length > 0) card.lines.push({ label: "Get normal prices again", value: few(old.people.map((row) => row.name)) });
     return { payload: { id: old.id, rev: old.rev, name: old.name, person_ids: [], items: [], gone: true }, card, facts: { name: old.name } };
   }
 
@@ -158,7 +158,7 @@ export async function rateList(input: RateListInput, desk: Desk): Promise<Worked
   }
   for (const [product, item] of before) if (!items.has(product)) changed.push([`${item.name} (${item.base_unit})`, show(item.retail), show(item.wholesale), { from: show(item.price), to: "—" }]);
   if (old !== null && old.name === name && changed.length === 0 && added.length === 0 && left.length === 0) {
-    return problem("no_change", `Nothing would change on ${old.name}.`, "Tell the person that it is already like this.");
+    return problem("no_change", `Nothing changes for ${old.name}.`, "Tell the person that it is already like this.");
   }
   if (old === null) card.lines.push({ label: "For", value: people.size === 0 ? "nobody yet" : few([...people.values()]) });
   else {
@@ -168,7 +168,7 @@ export async function rateList(input: RateListInput, desk: Desk): Promise<Worked
     if (kept > 0) card.lines.push({ label: "Prices that stay", value: qty(kept) });
   }
   for (const person of added) {
-    if (person.rate_list) card.warnings.push(`${person.name} has the prices of ${person.rate_list.name} now. They stop, and only this list counts.`);
+    if (person.rate_list) card.warnings.push(`${person.name} has the prices of ${person.rate_list.name} now. Those stop. Only this list is used.`);
   }
   if (changed.length > 0) {
     card.table = {
@@ -192,13 +192,13 @@ export async function area(input: AreaInput, desk: Desk): Promise<WorkedOut | Pr
   const { rows, members } = await desk.shop.areas();
   const at = (wanted: string) => rows.find((row) => row.name.toLowerCase() === wanted.toLowerCase());
   const old = input.from === null ? undefined : at(input.from);
-  if (input.from !== null && old === undefined) return problem("not_found", "This area is no longer there.", "Load the areas again.");
+  if (input.from !== null && old === undefined) return problem("not_found", "This area is not there.", "Load the areas again.");
   const there = at(name);
   if (old === undefined && there !== undefined) return problem("name_taken", `The area "${there.name}" is already there.`, "Change that one.");
   const seller = input.seller_id === null ? null : members.find((member) => member.user_id === input.seller_id);
   if (seller === undefined) return problem("not_found", "This person is not in the team.", "Load the areas again.");
   const card = emptyCard("Save this area?", name);
   if (old !== undefined && old.name !== name) card.lines.push({ label: "Name", value: { from: old.name, to: name } }, { label: "Customers", value: qty(old.customers) });
-  card.lines.push({ label: "Looked after by", value: seller?.name ?? "—" });
+  card.lines.push({ label: "Who takes care of it", value: seller?.name ?? "—" });
   return { payload: { from: old?.name ?? null, name, seller_id: seller?.user_id ?? null }, card, facts: { name } };
 }

@@ -81,7 +81,7 @@ A price list holds prices per base unit for one customer or a group, and each cu
 
 Look at the answer of `find_person` first. When it names a list, use that name in `prepare_rate_list`, so that the price is added to it. A new name would take the customer off the old list, with all its prices. When the list is shared with other customers, the new price counts for all of them: say that, and ask whether everybody or only this customer is meant.
 
-You can add and change prices and customers. Taking one off a list happens on the page Orders & quotations, under Price lists.
+You can add and change prices and customers. Taking one off a list happens on the page Orders & price offers, under Price lists.
 
 ### Before you call somebody late
 

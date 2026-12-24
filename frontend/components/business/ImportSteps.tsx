@@ -77,10 +77,10 @@ export default function ImportSteps({ busy, setBusy }: { busy: boolean; setBusy:
       if (decision.outcome === "failed") return setError(decision.say);
       if (decision.outcome === "renewed") {
         setCard(decision.card);
-        setNote("The products changed meanwhile. Please check the new list and save again.");
+        setNote("Your products changed. Please check the list and save again.");
         return;
       }
-      if (decision.card.state !== "saved") return setError("This list was closed. Go back and check it again.");
+      if (decision.card.state !== "saved") return setError("This list is closed. Go back and try again.");
       stockChanged();
       say(decision.card.saved ?? "Saved");
       closeDialog();
@@ -116,7 +116,7 @@ export default function ImportSteps({ busy, setBusy }: { busy: boolean; setBusy:
           <IconBox name="file" />
           <span className="font-medium">{busy ? "Reading the file…" : "Choose an Excel file"}</span>
           <span className="max-w-[300px] text-[13px] leading-[1.5] text-text-secondary">
-            One product in each row, with headings above, for example Name, Stock, Buy price, Retail price. Up to 2,000 products, .xlsx, 3 MB.
+            Put one product in each line. On the top line write Name, Stock, Buy price, Retail price. Up to 2,000 products. Excel file (.xlsx), 3 MB.
           </span>
         </button>
         <ErrorLine>{error}</ErrorLine>
@@ -159,7 +159,7 @@ export default function ImportSteps({ busy, setBusy }: { busy: boolean; setBusy:
           {file.rows.toLocaleString("en-US")} {file.rows === 1 ? "row" : "rows"}
         </span>
       </p>
-      <p className="leading-[1.5] text-text-secondary">Check which column of your file holds what.</p>
+      <p className="leading-[1.5] text-text-secondary">Check what is in each column of your file.</p>
       <div className="grid grid-cols-2 gap-x-3 gap-y-3.5 max-lg:grid-cols-1">
         {FIELDS.map((field) => (
           <div key={field}>
@@ -183,7 +183,7 @@ export default function ImportSteps({ busy, setBusy }: { busy: boolean; setBusy:
       </div>
       {file.left_out > 0 && (
         <p className="text-[13px] leading-[1.45] text-text-secondary">
-          The last {file.left_out.toLocaleString("en-US")} rows do not fit. Bring them in a second file.
+          The last {file.left_out.toLocaleString("en-US")} lines are too many. Put them in another file.
         </p>
       )}
       <ErrorLine>{error}</ErrorLine>

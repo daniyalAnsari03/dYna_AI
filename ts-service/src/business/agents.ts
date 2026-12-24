@@ -71,14 +71,14 @@ export function factsText(run: Run, facts: Facts): string {
   const later = shop.sections.filter((section) => SECTION_STEP[section] > BUILT_STEP);
   const lead = me.role === "owner" || me.role === "manager";
   const pages = [
-    "Overview", "Chat", ...(me.role === "accounts" ? [] : ["Products & stock"]),
+    "Home", "Chat", ...(me.role === "accounts" ? [] : ["Products & stock"]),
     ...(shop.sections.includes("sales") ? ["Sales"] : []),
     ...(me.role !== "accounts" && (shop.sections.includes("orders") || shop.sections.includes("quotations"))
-      ? [`Orders & quotations (orders, quotations as PDF, price lists with special prices${lead ? ", areas and who looks after them" : ""})`] : []), ...(shop.sections.includes("customers") ? ["Customers (balances and ledger)"] : []),
-    ...(me.role !== "salesman" && (shop.sections.includes("purchases") || shop.sections.includes("suppliers")) ? ["Suppliers & purchases (supplier bills, what we owe, ledger)"] : []),
+      ? [`Orders & price offers (orders, quotations as PDF, price lists with special prices${lead ? ", areas and who looks after them" : ""})`] : []), ...(shop.sections.includes("customers") ? ["Customers (balances and ledger)"] : []),
+    ...(me.role !== "salesman" && (shop.sections.includes("purchases") || shop.sections.includes("suppliers")) ? ["Suppliers & buying (supplier bills, what we owe, ledger)"] : []),
     ...(me.role !== "salesman" && (shop.sections.includes("cash") || shop.sections.includes("expenses")) ? ["Cash & expenses (balances, cash book, expenses, close the day)"] : []),
     ...(me.role !== "accounts" && shop.sections.includes("warehouse") ? [`Godown / branches (what lies in each place${lead ? "; add, rename and take away places, move goods, see past moves" : ""})`] : []),
-    ...(me.role !== "accounts" && shop.sections.includes("expiry") ? ["Expiry & batch (goods that expire soon)"] : []),
+    ...(me.role !== "accounts" && shop.sections.includes("expiry") ? ["Expiry dates (goods that expire soon)"] : []),
     ...(me.role !== "salesman" && shop.sections.includes("salary") ? [`Staff & salary (attendance of a day, salaries of a month, advances${lead ? "; add and change people and their salary, cancel a salary" : ""})`] : []),
     ...(me.role !== "salesman" && shop.sections.includes("tax") ? [`Tax (GST of a month, bills without GST${lead ? "; set the GST rate and the tax number" : ""})`] : []),
     ...(me.role === "salesman" ? [] : ["Reports (sales, dues and money; for owner and manager also profit, stock and changes; as Excel or PDF)"]),

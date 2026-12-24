@@ -14,10 +14,10 @@ const MOST_FILES = 3;
 
 type Action = "scan" | "purchase" | "product" | "import" | "attach";
 const ACTIONS: readonly { id: Action; label: string; sub: string; icon: IconName }[] = [
-  { id: "scan", label: "Scan a bill", sub: "From camera or gallery", icon: "camera" },
+  { id: "scan", label: "Photo of a bill", sub: "Take a photo or pick one", icon: "camera" },
   { id: "purchase", label: "New supplier bill", sub: "Goods that came in, with their prices", icon: "truck" },
   { id: "product", label: "New product", sub: "Name, price and stock", icon: "box" },
-  { id: "import", label: "Import products", sub: "From an Excel file", icon: "file" },
+  { id: "import", label: "Add from Excel", sub: "From an Excel file", icon: "file" },
   { id: "attach", label: "Attach Excel", sub: "Ask about a file in the chat", icon: "link" },
 ];
 
@@ -68,7 +68,7 @@ export default function BusinessInput({
   const attach = async (chosen: File) => {
     setError(null);
     if (files.length >= MOST_FILES) {
-      setError(`Up to ${MOST_FILES} files go with one message.`);
+      setError(`You can send ${MOST_FILES} files at one time.`);
       return;
     }
     next.current += 1;

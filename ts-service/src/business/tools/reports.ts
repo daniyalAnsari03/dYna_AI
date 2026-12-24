@@ -30,7 +30,7 @@ export const getProfitReport = defineTool({
   input: { ...range, group_by: z.enum(["none", "day", "month", "product", "category", "customer"]).describe("none for one total; the others split the profit. Expenses are only in none, day and month.") },
   show: ["none", "table", "chart", "dashboard"], roles: HEADS, sections: ["sales"], step: 5,
   example: { say: "what was the profit this month?", input: { from: "2026-01-01", to: "2026-01-31", group_by: "none" } },
-  busy: "Working out the profit",
+  busy: "Counting the profit",
   run: async ({ from, to, group_by }, run, show) =>
     (wrong(from, to) ? WRONG_DAYS : answer(await profitReport(desk(run), { from, to, group: group_by }), run, show)),
 });
@@ -118,7 +118,7 @@ export const getChanges = defineTool({
   input: { ...range, member: z.string().max(80).nullable().describe("Name of one person of the team; null for everybody."), ...page },
   show: ["none", "table"], roles: HEADS, sections: ["sales", "stock"], step: 5,
   example: { say: "what was changed today?", input: { from: "2026-01-15", to: "2026-01-15", member: null, limit: 50, offset: 0 } },
-  busy: "Reading the change record",
+  busy: "Reading the changes",
   run: async ({ from, to, member, limit, offset }, run, show) =>
     (wrong(from, to) ? WRONG_DAYS : answer(await changesReport(desk(run), { from, to, member, limit, offset }), run, show)),
 });

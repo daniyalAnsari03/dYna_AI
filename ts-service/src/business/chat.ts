@@ -53,15 +53,15 @@ const FULL = 20;
 const OLDER = 40;
 const MAX_ANSWER = 8000;
 
-const FAILED = "Something went wrong and this answer could not be finished. Nothing was saved. Please send it again.";
-const TOO_LONG = "This took too long and was stopped. Nothing was saved. Please send it again, if you can in smaller parts.";
-const NO_ANSWER = "I could not find an answer to this. Please say it in other words.";
+const FAILED = "Something went wrong. Nothing was saved. Please send it again.";
+const TOO_LONG = "This took too long. Nothing was saved. Send it again in small parts.";
+const NO_ANSWER = "I did not understand. Please say it another way.";
 /** Pictures of one chat that the model gets again with every message. */
 const MAX_PHOTOS = 4;
 /** A specialist that answers without reading anything is sent back once. */
 const READ_FIRST = "Check by the app: you answered without calling any tool. Facts about this shop come only from tools, and a sentence like \"I am checking\" is not an answer. Call the right tool now, then answer from what it returns. If a tool says it did not work, say that in one sentence.";
 const READ_PHOTO = "Check by the app: you answered without calling any tool. When the photo is a readable supplier bill, read it line by line and call check_bill now. When it cannot be read or is something else, say in one or two sentences what it is and what you need.";
-const NOT_SURE = "I could not confirm the figures for this answer, so I left them out. Please ask once more.";
+const NOT_SURE = "I am not sure about the numbers, so I did not write them. Please ask again.";
 
 const partsOf = (message: ChatMessage): Parts => message.parts as Parts;
 const about = (card: ShownCard) => (card.card.name === null ? card.card.title : `${card.card.title} ${card.card.name}`);
@@ -236,7 +236,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     work.log(error instanceof Error ? error.name : "unknown");
     const slow = signal.aborted || error instanceof MaxTurnsExceededError;
     const shown = cardIds.length > 0 || views.length > 0;
-    const text = shown ? `${slow ? TOO_LONG : FAILED}`.replace("Nothing was saved.", "Only what you allow is saved.") : slow ? TOO_LONG : FAILED;
+    const text = shown ? `${slow ? TOO_LONG : FAILED}`.replace("Nothing was saved.", "Only what you Allow is saved.") : slow ? TOO_LONG : FAILED;
     await finish(text, "failed").catch(() => emit({ type: "done", status: "failed" }));
   }
 }

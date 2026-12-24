@@ -23,7 +23,7 @@ import { useLoaded } from "./useLoaded";
 type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
 
 /** The balance as it is stored: below zero the shop owes. */
-export const owedLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} to pay` : balance === 0 ? "Nothing open" : `${amount(balance)} in advance`);
+export const owedLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} to pay` : balance === 0 ? "No udhaar" : `${amount(balance)} paid early`);
 
 export function SupplierForm({ person, currency, busy, setBusy }: Busy & { person: Supplier | null; currency: string }) {
   const [name, setName] = useState(person?.name ?? "");
@@ -33,7 +33,7 @@ export function SupplierForm({ person, currency, busy, setBusy }: Busy & { perso
   const submit = () => {
     const before = typedNumber(opening);
     if (name.trim() === "") return setError("Write the name of the supplier.");
-    if (Number.isNaN(before)) return setError("You owe from before: write only a number.");
+    if (Number.isNaN(before)) return setError("Old money to pay: write only a number.");
     const form = { name: name.trim(), phone: phone.trim() || null };
     void save({ form, before }, (id) => (person === null ? addSupplier(id, form, before) : editSupplier(id, person, form)));
   };
@@ -48,7 +48,7 @@ export function SupplierForm({ person, currency, busy, setBusy }: Busy & { perso
       <TextField label="Name" value={name} maxLength={80} placeholder={EXAMPLE} autoFocus={person === null} onChange={setName} />
       <div className="flex gap-3">
         <TextField label="Phone" value={phone} maxLength={30} placeholder={EXAMPLE} onChange={setPhone} />
-        {person === null && <NumberField label="You owe from before" value={opening} after={currency} onChange={setOpening} />}
+        {person === null && <NumberField label="Old money you have to pay" value={opening} after={currency} onChange={setOpening} />}
       </div>
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
@@ -72,22 +72,22 @@ export function SupplierDetails({ person, currency }: { person: Supplier; curren
         </button>
       </div>
       <div className={`${BOX} shrink-0`}>
-        <Row left={<IconBox name="file" />} title="Ledger" sub="Bills, payments and returns of the last 90 days" onClick={() => openDialog({ kind: "supplier-ledger", person })} />
-        <Row left={<IconBox name="pencil" />} title="Edit" sub="Name and phone" onClick={() => openDialog({ kind: "supplier-form", person })} />
+        <Row left={<IconBox name="file" />} title="Money history" sub="Bills, payments and returns of the last 90 days" onClick={() => openDialog({ kind: "supplier-ledger", person })} />
+        <Row left={<IconBox name="pencil" />} title="Change" sub="Name and phone" onClick={() => openDialog({ kind: "supplier-form", person })} />
       </div>
     </>
   );
 }
 
 const WORDS: Record<SupplierLedgerKind, string> = {
-  opening: "Owed from before",
+  opening: "Old udhaar",
   purchase: "Purchase",
   payment: "You paid",
   return: "Goods sent back",
   refund: "Money came back",
   cancel: "Purchase cancelled",
 };
-const plain = (owed: number) => (owed < 0 ? `${amount(-owed)} in advance` : amount(owed));
+const plain = (owed: number) => (owed < 0 ? `${amount(-owed)} paid early` : amount(owed));
 
 export function SupplierLedgerView({ person, currency }: { person: Supplier; currency: string }) {
   const { data, error } = useLoaded(person.id, () => getSupplierLedger(person.id, zone()));
@@ -96,12 +96,12 @@ export function SupplierLedgerView({ person, currency }: { person: Supplier; cur
     <>
       <Facts rows={[["90 days ago", plain(data.opening)], ["Today", owedLabel(-data.closing)]]} />
       {data.rows.length === 0 ? (
-        <p className="leading-[1.5]">Nothing happened in this time.</p>
+        <p className="leading-[1.5]">Nothing in these days.</p>
       ) : (
         <div className={`${BOX} shrink-0`}>
           <DataTable
-            label={`Ledger of ${person.name}`}
-            columns={[{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "You owe", number: true }]}
+            label={`Money history of ${person.name}`}
+            columns={[{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "You have to pay", number: true }]}
             rows={data.rows.map((row) => [
               dayLabel(row.day),
               `${WORDS[row.kind]}${row.purchase_no === null ? "" : row.kind === "payment" ? ` with purchase ${row.purchase_no}` : ` ${row.purchase_no}`}${row.note === null ? "" : `: ${row.note}`}`,
@@ -113,7 +113,7 @@ export function SupplierLedgerView({ person, currency }: { person: Supplier; cur
       )}
       <p className="text-[12.5px] text-text-secondary">
         Amounts in {currency}
-        {data.total > data.rows.length && `. The newest ${data.rows.length} of ${data.total} entries`}
+        {data.total > data.rows.length && `. The newest ${data.rows.length} of ${data.total}`}
       </p>
     </>
   );
@@ -137,7 +137,7 @@ export function SupplierPaymentForm({ person, currency, busy, setBusy }: Busy & 
       }}
     >
       <p className="leading-[1.5] text-text-secondary">
-        In the record: <span className="font-medium text-text">{owedLabel(person.balance)}</span>
+        In dYna: <span className="font-medium text-text">{owedLabel(person.balance)}</span>
       </p>
       <NumberField label="You paid" value={sum} after={currency} autoFocus onChange={setSum} />
       <div className="flex gap-3">

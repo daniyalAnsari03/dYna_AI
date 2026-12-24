@@ -50,7 +50,7 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
         setRenewed(true);
         return;
       }
-      if (decision.card.state !== "saved") return setError("This card was closed. Go back and check it again.");
+      if (decision.card.state !== "saved") return setError("This card is closed. Go back and try again.");
       stockChanged();
       say(decision.card.saved ?? "Saved");
       onSaved(decision.card);
@@ -66,7 +66,7 @@ export function CheckedCard({ checked, busy, saveLabel = "Save" }: { checked: Ch
   if (card === null) return null;
   return (
     <>
-      {renewed && <p className="leading-[1.5] text-text-secondary">The figures changed meanwhile. Please check this card and save again.</p>}
+      {renewed && <p className="leading-[1.5] text-text-secondary">Some numbers changed. Please check and save again.</p>}
       <div className={`${BOX} shrink-0 pt-3`}>
         <CardContent card={card.card} />
       </div>

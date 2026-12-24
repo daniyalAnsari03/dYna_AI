@@ -72,8 +72,8 @@ function Places({ balances, currency }: { balances: Balances; currency: string }
     <Tiles
       tiles={shown.map((account) => ({
         label: PLACE[account.method],
-        value: account.balance === null ? "Not known" : `${amount(account.balance)} ${currency}`,
-        note: account.last_count !== null ? `Counted ${dayLabel(account.last_count.day)}` : account.method === "cash" ? "Close the day once to start" : "Set its balance to start",
+        value: account.balance === null ? "Not set" : `${amount(account.balance)} ${currency}`,
+        note: account.last_count !== null ? `Counted ${dayLabel(account.last_count.day)}` : account.method === "cash" ? "Count the cash once to start" : "Write its money to start",
       }))}
     />
   );
@@ -97,7 +97,7 @@ function Book({ currency, balances }: { currency: string; balances: Balances | n
         <Filter label="Account" value={places.some((place) => place.key === account) ? account : "all"} options={places} onPick={setAccount} />
         {ends !== null && ends.closing !== null && (
           <p className="ml-auto text-[13px] tabular-nums text-text-secondary max-lg:ml-0 max-lg:basis-full">
-            {ends.opening !== null && `At the start ${amount(ends.opening)}, `}at the end {amount(ends.closing)} {currency}
+            {ends.opening !== null && `Start ${amount(ends.opening)}, `}end {amount(ends.closing)} {currency}
           </p>
         )}
       </div>
@@ -105,7 +105,7 @@ function Book({ currency, balances }: { currency: string; balances: Balances | n
       {book === null ? (
         error === null && <Lines />
       ) : rows.length === 0 ? (
-        <Empty icon="cash" text="No money came or went in this time." button={null} onClick={() => undefined} />
+        <Empty icon="cash" text="No money came in or went out in these days." button={null} onClick={() => undefined} />
       ) : (
         <>
           {phone ? (
@@ -160,14 +160,14 @@ function Expenses({ currency }: { currency: string }) {
     (row) => row.no,
   );
   const open = (expense: Expense) => openDialog({ kind: "expense", expense });
-  const kinds = [{ key: "", label: "All kinds" }, ...(list?.used ?? []).map((name) => ({ key: name, label: name }))];
+  const kinds = [{ key: "", label: "All types" }, ...(list?.used ?? []).map((name) => ({ key: name, label: name }))];
   const nothingYet = list !== null && list.used.length === 0;
   return (
     <>
       {!nothingYet && (
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           <Filter label="Time" value={period} options={PERIODS} onPick={setPeriod} />
-          <Filter label="Kind" value={kinds.some((item) => item.key === kind) ? kind : ""} options={kinds} onPick={setKind} />
+          <Filter label="Type" value={kinds.some((item) => item.key === kind) ? kind : ""} options={kinds} onPick={setKind} />
           {list !== null && list.total > 0 && (
             <p className="ml-auto text-[13px] tabular-nums text-text-secondary max-lg:ml-0 max-lg:basis-full">
               Total {amount(list.sum)} {currency}
@@ -181,7 +181,7 @@ function Expenses({ currency }: { currency: string }) {
       ) : list.total === 0 ? (
         <Empty
           icon="cash"
-          text={nothingYet ? "No expenses yet. Enter rent, electricity, tea and the like, so that your profit is right." : "No expense was found for this choice."}
+          text={nothingYet ? "No expenses yet. Write rent, light bill, tea and so on. Then your profit will be right." : "No expense found."}
           button={nothingYet || shown === JSON.stringify([period, ""]) ? "New expense" : null}
           onClick={() => openDialog({ kind: "expense-form" })}
         />

@@ -70,7 +70,7 @@ async function product(input: ProductInput, desk: Desk, extra: Extra): Promise<W
   const old = input.product_id === null ? null : (await desk.shop.products([input.product_id]))[0];
   if (old === undefined) return NO_PRODUCT;
   if (old !== null && extra.rev !== undefined && extra.rev !== old.rev) {
-    return problem("changed", `${old.name} was changed meanwhile.`, "Open it again to see the new details.");
+    return problem("changed", `${old.name} was changed.`, "Open it again to see the new details.");
   }
   const keep = extra.full === true ? null : old;
   const name = squash(input.name);
@@ -124,7 +124,7 @@ async function product(input: ProductInput, desk: Desk, extra: Extra): Promise<W
     ["Name", old?.name ?? "—", name],
     ["Category", old?.category ?? "—", next.category ?? "—"],
     ["Unit", old?.base_unit ?? "—", baseUnit],
-    ["Bigger units", old === null ? "—" : unitsText(old.units, old.base_unit), unitsText(units, baseUnit)],
+    ["Boxes and packs", old === null ? "—" : unitsText(old.units, old.base_unit), unitsText(units, baseUnit)],
     ["Other names", old === null || old.nicknames.length === 0 ? "—" : old.nicknames.join(", "), nicknames.join(", ") || "—"],
     [`Retail price ${perBase}`, orDash(old?.retail, (v) => money(v, currency)), orDash(next.retail, (v) => money(v, currency))],
     [`Wholesale price ${perBase}`, orDash(old?.wholesale, (v) => money(v, currency)), orDash(next.wholesale, (v) => money(v, currency))],
@@ -135,13 +135,13 @@ async function product(input: ProductInput, desk: Desk, extra: Extra): Promise<W
     if (opening !== null) {
       card.lines.push({ label: "Opening stock", value: openingText });
       card.lines.push({ label: `Buy price ${perBase}`, value: orDash(opening.cost, (v) => money(v, currency)) });
-      if (opening.cost !== null) card.total = { label: "Value of the stock", value: money(opening.qty * opening.cost, currency) };
-      else card.warnings.push("The buy price is not known, so profit on this stock cannot be worked out later.");
+      if (opening.cost !== null) card.total = { label: "Value of stock", value: money(opening.qty * opening.cost, currency) };
+      else card.warnings.push("No buy price, so profit on this stock cannot be counted later.");
     }
     if (next.retail === null && next.wholesale === null) card.warnings.push("No selling price yet.");
   } else {
     for (const [label, before, after] of rows) if (before !== after) card.lines.push({ label, value: { from: before, to: after } });
-    if (card.lines.length === 0) return problem("no_change", `Nothing would change on ${old.name}.`, "Tell the person that it is already like this.");
+    if (card.lines.length === 0) return problem("no_change", `Nothing changes for ${old.name}.`, "Tell the person that it is already like this.");
   }
   card.warnings.push(...priceWarnings(name, { cost: old === null ? opening?.cost : old.cost, retail: next.retail, wholesale: next.wholesale }, currency));
   if (old === null) {
@@ -226,9 +226,9 @@ async function adjust(input: AdjustInput, desk: Desk): Promise<WorkedOut | Probl
   card.lines.push({ label: "In stock", value: { from: `${qty(old.stock)} ${old.base_unit}`, to: `${qty(after)} ${old.base_unit}` } });
   if (input.reason === "received") {
     card.lines.push({ label: `Buy price per ${old.base_unit}`, value: orDash(cost, (v) => money(v, desk.currency)) });
-    if (cost === null) card.warnings.push("The buy price is not known, so profit on these goods cannot be worked out later.");
+    if (cost === null) card.warnings.push("No buy price, so profit on these goods cannot be counted later.");
     else {
-      card.total = { label: "Value of these goods", value: money(base * cost, desk.currency) };
+      card.total = { label: "Value of goods", value: money(base * cost, desk.currency) };
       card.warnings.push(...priceWarnings(old.name, { cost, retail: old.retail, wholesale: old.wholesale }, desk.currency));
     }
   }
@@ -264,18 +264,18 @@ async function count(input: CountInput, desk: Desk): Promise<WorkedOut | Problem
     if (difference !== 0) differences += 1;
     rows.push([old.name, `${qty(old.stock)} ${old.base_unit}`, `${qty(number)} ${old.base_unit}`, difference === 0 ? "0" : signed(difference)]);
     if (old.stock > 0 && Math.abs(difference) > old.stock / 2 && Math.abs(difference) > 5) {
-      card.warnings.push(`${old.name}: the count is far from the record. Please check it once more.`);
+      card.warnings.push(`${old.name}: this count is very different. Please count again.`);
     }
     const others = (lies[id] ?? []).filter((place) => !place.main);
-    if (others.length > 0) card.warnings.push(`${old.name}: ${placesText(others, old.base_unit)}. The count has to hold the goods of all places.`);
+    if (others.length > 0) card.warnings.push(`${old.name}: ${placesText(others, old.base_unit)}. Count the goods of all places together.`);
   }
   if (rows.length === 1) {
     const [name, before, after, difference] = rows[0] as [string, string, string, string];
     card.name = name;
-    card.lines.push({ label: "In the record", value: before }, { label: "Counted", value: after }, { label: "Difference", value: difference });
+    card.lines.push({ label: "In dYna", value: before }, { label: "Counted", value: after }, { label: "Gap", value: difference });
   } else {
     card.table = {
-      columns: [{ label: "Product", number: false }, { label: "In the record", number: true }, { label: "Counted", number: true }, { label: "Difference", number: true }],
+      columns: [{ label: "Product", number: false }, { label: "In dYna", number: true }, { label: "Counted", number: true }, { label: "Gap", number: true }],
       rows, more: 0,
     };
   }
@@ -289,9 +289,9 @@ async function count(input: CountInput, desk: Desk): Promise<WorkedOut | Problem
 async function archive(input: ArchiveInput, desk: Desk): Promise<WorkedOut | Problem> {
   const old = (await desk.shop.products([input.product_id]))[0];
   if (old === undefined) return NO_PRODUCT;
-  const card = emptyCard("Take this product off the list?", old.name);
+  const card = emptyCard("Remove this product from the list?", old.name);
   card.lines.push({ label: "In stock", value: `${qty(old.stock)} ${old.base_unit}` });
-  if (old.stock > 0) card.warnings.push(`${qty(old.stock)} ${old.base_unit} are still in the record. They will no longer be counted.`);
+  if (old.stock > 0) card.warnings.push(`${qty(old.stock)} ${old.base_unit} are still in stock. They will not be counted now.`);
   return { payload: { id: old.id, stock: old.stock }, card, facts: { name: old.name, stock: old.stock } };
 }
 
@@ -330,7 +330,7 @@ async function importFile(input: ImportInput, desk: Desk): Promise<WorkedOut | P
     more: Math.max(0, items.length - SHOWN_ROWS),
   };
   const value = items.reduce((sum, row) => sum + (row.qty ?? 0) * (row.cost ?? 0), 0);
-  if (value > 0) card.total = { label: "Value of the stock", value: money(value, currency) };
+  if (value > 0) card.total = { label: "Value of stock", value: money(value, currency) };
   for (const row of problems.slice(0, 5)) card.warnings.push(`Row ${row.line}${row.name === null ? "" : ` (${row.name})`}: ${row.say}.`);
   if (problems.length > 5) card.warnings.push(`${problems.length - 5} more rows have a problem.`);
   if (sheet.left_out > 0) card.warnings.push(`${qty(sheet.left_out)} rows at the end were not read. One file can hold ${qty(sheet.rows.length)} products.`);

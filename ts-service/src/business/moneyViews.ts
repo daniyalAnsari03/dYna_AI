@@ -19,7 +19,7 @@ export function whatText({ kind, no, name, note }: Pick<CashRow, "kind" | "no" |
   const words: Record<CashRow["kind"], string> = {
     sale: `Sale ${no}`, sale_cancel: `Sale ${no} cancelled`, refund: `Return ${no}`, collection: `${name} paid`, purchase: `Purchase ${no}`, purchase_cancel: `Purchase ${no} cancelled`,
     supplier_payment: `Paid ${name}`, expense: `Expense ${no}, ${name}`, move_in: `From ${place}`, move_out: `To ${place}`,
-    owner_in: MONEY_WORDS.owner_in, owner_out: MONEY_WORDS.owner_out, count: "Counted, difference", start: MONEY_WORDS.start,
+    owner_in: MONEY_WORDS.owner_in, owner_out: MONEY_WORDS.owner_out, count: "Counted, gap", start: MONEY_WORDS.start,
   };
   return `${words[kind]}${note === null ? "" : `: ${note}`}`;
 }
@@ -46,7 +46,7 @@ export function balanceTable({ accounts, total }: Balances, currency: string): V
 
 export function expenseTable(title: string, rows: readonly Expense[], total: number, currency: string, note: string): View {
   return table(title, note, [
-    { label: "Number", number: false }, { label: "Day", number: false }, { label: "Kind", number: false }, { label: "Note", number: false }, { label: "Paid by", number: false }, { label: "Amount", number: true },
+    { label: "Number", number: false }, { label: "Day", number: false }, { label: "Type", number: false }, { label: "Note", number: false }, { label: "Paid by", number: false }, { label: "Amount", number: true },
   ], rows.map((row) => [
     String(row.no), shortDay(row.day), row.category, row.cancelled ? `Cancelled: ${row.cancel_reason ?? ""}` : (row.note ?? "—"), METHOD_NAMES[row.method], money(row.amount, currency),
   ]), total);

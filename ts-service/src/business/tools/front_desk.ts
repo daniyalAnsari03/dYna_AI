@@ -64,7 +64,7 @@ export const findRecord = defineTool({
   sections: ["sales", "purchases", "orders", "quotations", "cash", "expenses"],
   step: 3,
   example: { say: "show me bill 1042", input: { number: "1042", kind: "sale" } },
-  busy: "Opening the record",
+  busy: "Opening it",
   async run({ number, kind }, run, show) {
     const no = Number(number.replace(/[^0-9]/g, ""));
     const real = no >= 1 && no <= 2_000_000_000;

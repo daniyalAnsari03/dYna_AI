@@ -36,25 +36,25 @@ export const previewJoin = (token: string) => send<JoinPreview>("/business/join/
 export const joinBusiness = (token: string) => send<MyBusiness>("/business/join", "POST", { token });
 
 const WORDS: Record<string, string> = {
-  not_allowed: "Your role does not allow this.",
-  no_business: "You are not in a business any more.",
-  not_found: "This was already changed. Refresh and try again.",
-  link_invalid: "This link does not work. It was used, cancelled or is older than 7 days.",
-  has_business: "This account already has a business.",
-  already_member: "You are already in this business.",
+  not_allowed: "Your job does not allow this.",
+  no_business: "You are not in this shop now.",
+  not_found: "This was changed before. Reload the page and try again.",
+  link_invalid: "This link does not work. It is old or already used.",
+  has_business: "This account already has a shop.",
+  already_member: "You are already in this shop.",
   owner_fixed: "The owner cannot be changed or removed.",
-  business_not_ready: "Business is not switched on yet. The database still needs its update.",
+  business_not_ready: "Business is not ready yet. Please try later.",
   invalid_request: "Please check what you entered and try again.",
   busy: "dYna is still answering in this chat. Wait a moment and send it again.",
   already_sent: "This message was already sent.",
-  changed: "This was changed meanwhile. Open it again and try once more.",
+  changed: "This was changed. Open it again and try once more.",
   name_taken: "A product with this name is already in the shop.",
   too_little: "There is not enough stock for this.",
-  unit_fixed: "The unit cannot change, because stock was recorded in it.",
-  card_differs: "This card is not the newest one. Load the page again.",
+  unit_fixed: "You cannot change the unit, because stock is saved in it.",
+  card_differs: "This card is old. Reload the page.",
   file_type: "This file cannot be read. Use an Excel file that ends in .xlsx, or a photo as JPG or PNG.",
   file_too_large: "This file is too large. The limit is 3 MB.",
-  file_empty: "No list was found in this file. The first row needs headings.",
+  file_empty: "No list found in this file. Write names like Name and Stock on the top line.",
 };
 
 export const businessErrorCode = (error: unknown) => (isApiError(error) ? error.code : undefined);

@@ -55,14 +55,14 @@ export async function customer(input: CustomerInput, desk: Desk, extra: Extra): 
   const old = input.person_id === null ? null : await customerOf(desk, input.person_id);
   if (input.person_id !== null && old === null) return NO_PERSON;
   if (old !== null && extra.rev !== undefined && extra.rev !== old.rev) {
-    return problem("changed", "Somebody changed this customer in the meantime. Please open it again.", "Look the customer up again.");
+    return problem("changed", "Somebody changed this customer. Open it again.", "Look the customer up again.");
   }
   if (!isDay(input.date)) return NO_DAY;
   const keep = extra.full === true ? null : old;
   const name = squash(input.name).slice(0, 80);
   if (name === "") return problem("missing_name", "A customer needs a name.", "Ask for the name.");
   if (old !== null && input.opening_balance !== null) {
-    return problem("no_opening", "An opening balance is only for a new customer.", "Use prepare_customer_payment for money that came in.");
+    return problem("no_opening", "Old udhaar is only for a new customer.", "Use prepare_customer_payment for money that came in.");
   }
   const next = {
     name,
@@ -75,17 +75,17 @@ export async function customer(input: CustomerInput, desk: Desk, extra: Extra): 
     ["Name", old?.name ?? "—", name],
     ["Phone", old?.phone ?? "—", next.phone ?? "—"],
     ["Area", old?.area ?? "—", next.area ?? "—"],
-    ["Credit limit", orDash(old?.credit_limit, (v) => money(v, currency)), orDash(next.credit_limit, (v) => money(v, currency))],
+    ["Udhaar limit", orDash(old?.credit_limit, (v) => money(v, currency)), orDash(next.credit_limit, (v) => money(v, currency))],
   ];
   const opening = input.opening_balance === null ? 0 : roundMoney(input.opening_balance);
   if (old === null) {
     for (const [label, , value] of rows) if (label !== "Name" && value !== "—") card.lines.push({ label, value });
-    if (opening !== 0) card.lines.push({ label: "Owes from before", value: money(opening, currency) });
+    if (opening !== 0) card.lines.push({ label: "Old udhaar", value: money(opening, currency) });
     const { rows: near } = await desk.shop.findPeople("customer", name, 3);
     for (const other of near) if (other.match >= 0.8) card.warnings.push(`A customer with a similar name is already there: ${[other.name, other.area, other.phone].filter((part) => part !== null).join(", ")}.`);
   } else {
     for (const [label, from, to] of rows) if (from !== to) card.lines.push({ label, value: { from, to } });
-    if (card.lines.length === 0) return problem("no_change", `Nothing would change on ${old.name}.`, "Tell the person that it is already like this.");
+    if (card.lines.length === 0) return problem("no_change", `Nothing changes for ${old.name}.`, "Tell the person that it is already like this.");
   }
   return {
     payload: { id: old?.id ?? null, rev: old?.rev ?? null, ...next, opening_balance: opening, date: input.date },
@@ -183,7 +183,7 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
       buyer === null ? "Ask how much was really kept; change that was given back is not counted." : "Record the bill as fully paid, and the rest with prepare_customer_payment if the customer leaves it as an advance.");
   }
   if (buyer === null && paid < total) {
-    return problem("needs_customer", `${money(total - paid, currency)} stay open, and nobody is named who owes them.`, "Ask for the customer's name.");
+    return problem("needs_customer", `${money(total - paid, currency)} is not paid, but no customer name is written.`, "Ask for the customer's name.");
   }
   const method = paid === 0 ? null : (input.method ?? "cash");
 
@@ -194,12 +194,12 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
   if (billDiscount > 0) card.lines.push({ label: "Before discount", value: money(subtotal, currency) }, { label: "Discount on the bill", value: money(billDiscount, currency) });
   card.lines.push({ label: "Paid now", value: method === null ? money(0, currency) : `${money(paid, currency)} (${method})` });
   const after = buyer === null ? null : roundMoney(buyer.balance + total - paid);
-  if (total > paid) card.lines.push({ label: "On credit", value: money(total - paid, currency) });
+  if (total > paid) card.lines.push({ label: "Udhaar", value: money(total - paid, currency) });
   if (buyer !== null && after !== null) {
     card.lines.push({ label: `Balance of ${buyer.name}`, value: moved(buyer.balance, after, currency) });
     if (input.due_on !== null && total > paid) card.lines.push({ label: "Promised to pay on", value: shortDay(input.due_on) });
     if (total > paid && buyer.credit_limit !== null && after > buyer.credit_limit) {
-      card.warnings.push(`${buyer.name} will owe ${money(after, currency)}; the credit limit is ${money(buyer.credit_limit, currency)}.`);
+      card.warnings.push(`${buyer.name} will have ${money(after, currency)} udhaar. The limit is ${money(buyer.credit_limit, currency)}.`);
     }
   }
   const note = clean(input.note, 300);
@@ -236,7 +236,7 @@ export async function saleReturn(input: SaleReturnInput, desk: Desk): Promise<Wo
   const old = await openSale(input.sale_no, desk);
   if ("problem" in old) return old;
   if (input.refund === "credit" && old.person === null) {
-    return problem("needs_money_back", "This sale has no customer, so there is no balance to take it off.", "Ask whether the money goes back in cash or by bank.");
+    return problem("needs_money_back", "This sale has no customer, so it cannot be cut from udhaar.", "Ask whether the money goes back in cash or by bank.");
   }
   const products = new Map((await desk.shop.products([...new Set(input.items.map((item) => item.product_id))])).map((item) => [item.id, item]));
   const taken = new Map<string, number>();
@@ -277,10 +277,10 @@ export async function saleReturn(input: SaleReturnInput, desk: Desk): Promise<Wo
   const card = emptyCard("Take these goods back?", old.person?.name ?? null);
   card.lines.push({ label: "From sale", value: String(old.no) });
   card.table = { columns: [{ label: "Product", number: false }, { label: "Comes back", number: true }, { label: "Value", number: true }], rows, more: 0 };
-  card.lines.push({ label: "The customer gets", value: input.refund === "credit" ? "off the balance" : input.refund === "cash" ? "cash back" : "money back by bank" });
+  card.lines.push({ label: "The customer gets", value: input.refund === "credit" ? "cut from udhaar" : input.refund === "cash" ? "cash back" : "money back by bank" });
   const after = old.person === null ? null : input.refund === "credit" ? roundMoney(old.person.balance - total) : old.person.balance;
   if (old.person !== null && after !== null) card.lines.push({ label: `Balance of ${old.person.name}`, value: moved(old.person.balance, after, currency) });
-  if (input.refund !== "credit" && old.open > 0) card.warnings.push(`${money(old.open, currency)} of this sale are not paid yet. Taking it off the balance may be meant.`);
+  if (input.refund !== "credit" && old.open > 0) card.warnings.push(`${money(old.open, currency)} of this sale is not paid yet. Maybe cut it from udhaar.`);
   const note = clean(input.note, 300);
   if (note !== null) card.lines.push({ label: "Note", value: note });
   card.total = { label: "Value", value: money(total, currency) };
@@ -299,7 +299,7 @@ export async function saleCancel(input: SaleCancelInput, desk: Desk): Promise<Wo
     return problem("has_return", `Goods of sale ${old.no} came back already (${old.returns.join(", ")}), so it cannot be cancelled.`, "Offer a return of the rest with prepare_sale_return.");
   }
   const reason = clean(input.reason, 200);
-  if (reason === null) return problem("missing_reason", "A cancellation needs a reason.", "Ask why.");
+  if (reason === null) return problem("missing_reason", "Write why you cancel.", "Ask why.");
   const card: Card = emptyCard("Cancel this sale?", old.person?.name ?? null);
   card.lines.push({ label: "Sale", value: String(old.no) }, { label: "Day", value: shortDay(old.day) }, { label: "Reason", value: reason });
   card.table = {
@@ -308,7 +308,7 @@ export async function saleCancel(input: SaleCancelInput, desk: Desk): Promise<Wo
   };
   const after = old.person === null ? null : roundMoney(old.person.balance - old.total + old.paid_now);
   if (old.person !== null && after !== null) card.lines.push({ label: `Balance of ${old.person.name}`, value: moved(old.person.balance, after, currency) });
-  if (old.paid_now > 0) card.warnings.push(`${money(old.paid_now, currency)} were paid at this sale and are recorded as given back.`);
+  if (old.paid_now > 0) card.warnings.push(`${money(old.paid_now, currency)} was paid on this sale. It is saved as money back.`);
   card.total = { label: "Total of the sale", value: money(old.total, currency) };
   return { payload: { sale_no: old.no, reason, date: input.date }, card, facts: { sale_no: old.no, total: old.total, money_back: old.paid_now, balance_after: after } };
 }
@@ -328,7 +328,7 @@ export async function customerPayment(input: CustomerPaymentInput, desk: Desk): 
     { label: "Balance", value: moved(payer.balance, after, currency) },
   );
   if (note !== null) card.lines.push({ label: "Note", value: note });
-  if (after < 0) card.warnings.push(`This is ${money(Math.min(amount, -after), currency)} more than ${payer.name} owes. It stays as an advance.`);
+  if (after < 0) card.warnings.push(`This is ${money(Math.min(amount, -after), currency)} more than ${payer.name} has to pay. It stays as advance.`);
   return {
     payload: { person_id: payer.id, balance: payer.balance, amount, method: input.method, date: input.date, note },
     card,

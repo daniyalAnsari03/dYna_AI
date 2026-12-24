@@ -84,7 +84,7 @@ function compared(from: string, to: string, first: string | null): Compared {
   const before = periodBefore(from, to);
   return { ...before, known: first !== null && first <= before.to, since: first !== null && first > before.from && first <= before.to ? first : null };
 }
-const comparedText = (before: Compared) => (before.since === null ? span(before.from, before.to) : `${span(before.from, before.to)}, recorded from ${shortDay(before.since)}`);
+const comparedText = (before: Compared) => (before.since === null ? span(before.from, before.to) : `${span(before.from, before.to)}, saved from ${shortDay(before.since)}`);
 const comparedData = (before: Compared) => (before.known
   ? { from: before.from, to: before.to, ...(before.since === null ? {} : { recorded_only_from: before.since }) }
   : "there is no earlier data");
@@ -145,9 +145,9 @@ export async function profitReport(desk: ReportDesk, options: { from: string; to
   ];
   if (now.unknown_pieces > 0) {
     const names = now.unknown_products;
-    report.remarks.push(`The profit is not complete: ${plural(now.unknown_pieces, "piece was", "pieces were")} sold without a known buy price (${names.slice(0, 5).join(", ")}${names.length > 5 ? " and more" : ""}). Their cost counts as nothing here.`);
+    report.remarks.push(`Profit is not full: ${plural(now.unknown_pieces, "piece was", "pieces were")} sold with no buy price (${names.slice(0, 5).join(", ")}${names.length > 5 ? " and more" : ""}). Their cost is counted as 0.`);
   }
-  if (now.waiting_pieces > 0) report.remarks.push("Some goods were sold before they were in stock. Their cost follows with the supplier bill.");
+  if (now.waiting_pieces > 0) report.remarks.push("Some goods were sold before stock was added. Their cost comes with the supplier bill.");
   if (before.known) report.remarks.push(`Compared with ${comparedText(before)}.`);
 
   if (group === "none") {
@@ -173,7 +173,7 @@ export async function profitReport(desk: ReportDesk, options: { from: string; to
     report.rows = rows.slice(0, KEPT).map((row) => [nameOf(group, row.label), row.sales, row.cost, ...(split ? [row.expenses ?? 0] : []), profitOf(row)]);
     report.chart = chartOf("Profit", split ? timeForm(rows.length) : "bars",
       (split ? rows : rows.slice(0, 12)).map((row) => ({ label: pointName(group, row.label), value: profitOf(row) })), currency);
-    if (!split && now.expenses > 0) report.remarks.push("The expenses of the shop belong to no single row, so they are not taken off in the rows.");
+    if (!split && now.expenses > 0) report.remarks.push("Shop expenses are not cut in each line.");
     report.total = rows.length;
   }
   report.total = Math.max(report.total, report.rows.length);
@@ -225,7 +225,7 @@ export async function salesReport(desk: ReportDesk, options: { from: string; to:
   report.tiles = [
     { label: "Sales", value: money(now.sales, currency), note: was(old.sales, before, currency) },
     { label: "Bills", value: qty(now.bills), note: before.known ? `${qty(old.bills)} before` : null },
-    { label: "Returned", value: money(now.returned, currency), note: "taken off the sales" },
+    { label: "Returned", value: money(now.returned, currency), note: "cut from the sales" },
     ...(best === undefined || best.sales <= 0 ? [] : [{
       label: `Best ${group === "salesman" ? "seller" : group}`, value: pointName(group, best.label), note: money(best.sales, currency),
     }]),
@@ -243,7 +243,7 @@ export async function salesReport(desk: ReportDesk, options: { from: string; to:
   report.chart = time
     ? chartOf("Sales", timeForm(line.length), line.map((row) => ({ label: pointName(group, row.label), value: row.sales })), currency)
     : chartOf("Sales", "bars", cut.slice(0, 12).map((row) => ({ label: nameOf(group, row.label), value: row.sales })), currency);
-  if (now.returned > 0) report.remarks.push(`Goods for ${money(now.returned, currency)} came back and are taken off.`);
+  if (now.returned > 0) report.remarks.push(`Goods for ${money(now.returned, currency)} came back and are cut.`);
   if (before.known) report.remarks.push(`Compared with ${comparedText(before)}.`);
   return {
     report,
@@ -270,10 +270,10 @@ export async function duesReport(desk: ReportDesk, options: { kind: "collect" | 
   const rows = dues.rows.map((row) => ({ ...row, older: late(row), age: daysBetween(row.oldest_day, today) }))
     .filter((row) => older === null || row.older > 0).sort((a, b) => (older === null ? b.owed - a.owed : b.older - a.older));
   const sum = (pick: (row: (typeof rows)[number]) => number) => roundMoney(rows.reduce((all, row) => all + pick(row), 0));
-  const report = base(kind === "collect" ? "To collect" : "To pay", `${shortDay(today)}${older === null ? "" : `, older than ${plural(older, "day", "days")}`}`);
+  const report = base(kind === "collect" ? "Money to get" : "To pay", `${shortDay(today)}${older === null ? "" : `, older than ${plural(older, "day", "days")}`}`);
   const people = (count: number) => (kind === "collect" ? plural(count, "customer", "customers") : plural(count, "supplier", "suppliers"));
   report.tiles = [
-    { label: kind === "collect" ? "Customers owe" : "We owe", value: money(sum((row) => row.owed), currency), note: people(rows.length) },
+    { label: kind === "collect" ? "Money to get" : "We have to pay", value: money(sum((row) => row.owed), currency), note: people(rows.length) },
     ...(older === null ? [{ label: "Up to 30 days", value: money(sum((row) => row.to_30), currency), note: null }]
       : [{ label: `Older than ${plural(older, "day", "days")}`, value: money(sum((row) => row.older), currency), note: null }]),
     { label: "31 to 60 days", value: money(sum((row) => row.to_60), currency), note: null },
@@ -281,7 +281,7 @@ export async function duesReport(desk: ReportDesk, options: { kind: "collect" | 
   ];
   report.columns = [
     { label: "Name", type: "text" }, { label: "Phone", type: "text", file: true }, { label: "Area", type: "text", file: true },
-    { label: kind === "collect" ? "Owes" : "We owe", type: "money" }, ...(older === null ? [] : [{ label: `Older than ${older} days`, type: "money" as const }]),
+    { label: kind === "collect" ? "Owes" : "We have to pay", type: "money" }, ...(older === null ? [] : [{ label: `Older than ${older} days`, type: "money" as const }]),
     { label: "Up to 30 days", type: "money" }, { label: "31 to 60", type: "money" }, { label: "Over 60", type: "money" },
     { label: "Open since", type: "date" }, { label: "Last payment", type: "date" },
   ];
@@ -289,7 +289,7 @@ export async function duesReport(desk: ReportDesk, options: { kind: "collect" | 
     row.name, row.phone, row.area, row.owed, ...(older === null ? [] : [row.older]), row.to_30, row.to_60, row.over_60, row.oldest_day, row.last_payment?.day ?? null,
   ]);
   report.total = rows.length;
-  if (rows.length > 0) report.remarks.push("Each bill counts from its own day. A balance from before the app counts from the day it was entered.");
+  if (rows.length > 0) report.remarks.push("Each bill is counted from its own date. Old udhaar is counted from the day you wrote it.");
   return {
     report,
     data: {
@@ -314,7 +314,7 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
   const { kind, days } = options;
   if (kind === "running_out") {
     const found = await shop.runningOut(days, today, zone);
-    const report = base("Running out", `within ${plural(days, "day", "days")}, ${shortDay(today)}`);
+    const report = base("Finishing soon", `within ${plural(days, "day", "days")}, ${shortDay(today)}`);
     report.columns = [
       { label: "Product", type: "text" }, { label: "In stock", type: "number", unit: 2 }, { label: "Unit", type: "text", file: true },
       { label: "Sold per day", type: "number" }, { label: "Days left", type: "number" }, { label: "Order for 30 days", type: "number", unit: 2 },
@@ -322,7 +322,7 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
     report.rows = found.rows.map((row) => [row.name, row.stock, row.base_unit, row.per_day, row.days_left, row.need_30]);
     report.total = found.total;
     const few = found.too_little_history;
-    if (few.length > 0) report.remarks.push(`Not enough history to say it: ${few.slice(0, 12).join(", ")}${few.length > 12 ? ` and ${few.length - 12} more` : ""}.`);
+    if (few.length > 0) report.remarks.push(`Not enough old sales to say: ${few.slice(0, 12).join(", ")}${few.length > 12 ? ` and ${few.length - 12} more` : ""}.`);
     return {
       report,
       data: {
@@ -335,9 +335,9 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
   }
   const found = await shop.stockWorth(kind, days, today, zone);
   const idle = kind === "not_selling";
-  const report = base(idle ? "Goods that do not sell" : "Stock value", idle ? `no sale for ${plural(days, "day", "days")}, ${shortDay(today)}` : shortDay(today));
+  const report = base(idle ? "Goods not selling" : "Stock value", idle ? `no sale for ${plural(days, "day", "days")}, ${shortDay(today)}` : shortDay(today));
   report.tiles = [
-    { label: idle ? "Money tied up" : "Stock value", value: money(found.value, currency), note: "at buy price" },
+    { label: idle ? "Money stuck in stock" : "Stock value", value: money(found.value, currency), note: "at buy price" },
     { label: "Products", value: qty(found.total), note: null },
   ];
   report.columns = [
@@ -346,7 +346,7 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
   ];
   report.rows = found.rows.slice(0, KEPT).map((row) => [row.name, row.stock, row.base_unit, row.value, ...(idle ? [] : [share(row.value, found.value)]), row.last_sale]);
   report.total = found.total;
-  if (found.unknown_products > 0) report.remarks.push(`${plural(found.unknown_products, "product has", "products have")} goods without a known buy price. They count as nothing here.`);
+  if (found.unknown_products > 0) report.remarks.push(`${plural(found.unknown_products, "product has", "products have")} goods have no buy price. They are counted as 0.`);
   return {
     report,
     data: {
@@ -364,10 +364,10 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
 
 /** What came or went, in words. Money between two own accounts is neither. */
 export const MONEY_WORDS: Record<MoneyKind, string> = {
-  sale: "Sales", collection: "Customers paid", refund: "Given back for returns", sale_cancel: "Given back for cancelled sales",
+  sale: "Sales", collection: "Customers paid", refund: "Money back for goods returned", sale_cancel: "Given back for cancelled sales",
   purchase: "Supplier bills paid", supplier_payment: "Suppliers paid", purchase_cancel: "Back from cancelled supplier bills", expense: "Expenses",
   owner_in: "Owner put in", owner_out: "Owner took out", move_in: "From another account", move_out: "To another account",
-  count: "Difference at a count", start: "First count",
+  count: "Gap at counting", start: "First count",
 };
 const MONEY_ORDER = Object.keys(MONEY_WORDS) as MoneyKind[];
 
@@ -389,7 +389,7 @@ export async function cashReport(desk: ReportDesk, options: { from: string; to: 
   const sum = (sign: 1 | -1) => roundMoney(real.reduce((all, { sum: value }) => (value * sign > 0 ? all + value * sign : all), 0));
   const [came, went, ends] = [sum(1), sum(-1), cashEnds(book)];
   const report = base("Money in and out", span(from, to));
-  const known = (value: number | null) => (value === null ? "Not known" : money(value, currency));
+  const known = (value: number | null) => (value === null ? "Not set" : money(value, currency));
   report.tiles = [
     { label: "At the start", value: known(ends.opening), note: null }, { label: "Came in", value: money(came, currency), note: null },
     { label: "Went out", value: money(went, currency), note: null }, { label: "At the end", value: known(ends.closing), note: null },
@@ -398,7 +398,7 @@ export async function cashReport(desk: ReportDesk, options: { from: string; to: 
   report.rows = kinds.map(({ kind, sum: value, count }) => [MONEY_WORDS[kind], count, value > 0 ? value : null, value < 0 ? -value : null]);
   report.total = report.rows.length;
   report.chart = chartOf("Money in and out", "bars", kinds.map(({ kind, sum: value }) => ({ label: MONEY_WORDS[kind], value })), currency);
-  if (ends.unknown.length > 0) report.remarks.push(`Nobody has entered yet how much money is in: ${ends.unknown.join(", ")}. That balance is not known.`);
+  if (ends.unknown.length > 0) report.remarks.push(`Money in ${ends.unknown.join(", ")} is not counted yet.`);
   return {
     report,
     data: {

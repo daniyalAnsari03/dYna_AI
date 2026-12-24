@@ -29,7 +29,7 @@ import { FIELD, LABEL } from "./SetupFields";
 type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
 
 /** "Rs 500 to pay", "Rs 200 in advance" without the currency, which stands once below a list */
-export const balanceLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} in advance` : balance === 0 ? "Nothing open" : `${amount(balance)} to collect`);
+export const balanceLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} paid early` : balance === 0 ? "No udhaar" : `${amount(balance)} to get`);
 export const personLine = ({ phone, area }: Pick<Customer, "phone" | "area">) => [area, phone].filter((part) => part !== null).join(", ");
 
 export function DayField({ label, value, onChange, max }: { label: string; value: string; onChange: (value: string) => void; max?: string }) {
@@ -145,7 +145,7 @@ export function Finder<T>({
             <Row
               left={<IconBox name="plus" />}
               title={`Add "${query}"`}
-              sub="As something new"
+              sub="Add as new"
               onClick={() => {
                 onNew(query);
                 setTyped("");
@@ -208,7 +208,7 @@ export function readSale(draft: SaleDraft): { form: SaleBody } | { mistake: stri
   if (Number.isNaN(discount)) return { mistake: "Discount: write only a number." };
   const paid = draft.part ? (typedNumber(draft.paid) ?? 0) : null;
   if (Number.isNaN(paid)) return { mistake: "Paid now: write only a number." };
-  if (draft.part && draft.customer === null) return { mistake: "Choose the customer who owes the rest." };
+  if (draft.part && draft.customer === null) return { mistake: "Choose the customer who will pay the rest." };
   if (draft.date === "") return { mistake: "Choose the day of the sale." };
   return {
     form: {
@@ -375,7 +375,7 @@ export function SaleForm({ person, shopKind, customers, currency, busy, setBusy 
 
   return (
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
-      {customers && <CustomerField customer={customer} label="Customer (empty for a walk-in customer)" onPick={setCustomer} />}
+      {customers && <CustomerField customer={customer} label="Customer (empty if no name)" onPick={setCustomer} />}
       <LinesField lines={lines} setLines={setLines} kind={kind} special={special} onPick={() => checked.setError(null)} />
       {shopKind === "both" && (
         <ChoiceField
@@ -392,10 +392,10 @@ export function SaleForm({ person, shopKind, customers, currency, busy, setBusy 
         {customers && (
           <ChoiceField
             label="Payment"
-            value={part ? "On credit" : "Paid in full"}
+            value={part ? "Udhaar" : "All paid"}
             choices={[
-              { label: "Paid in full", on: !part, pick: () => setPart(false) },
-              { label: "On credit", hint: "Pays nothing or a part now", on: part, pick: () => setPart(true) },
+              { label: "All paid", on: !part, pick: () => setPart(false) },
+              { label: "Udhaar", hint: "Pays later or pays some now", on: part, pick: () => setPart(true) },
             ]}
           />
         )}
@@ -413,7 +413,7 @@ export function SaleForm({ person, shopKind, customers, currency, busy, setBusy 
 }
 
 const REFUNDS = [
-  { refund: "credit", label: "Off the balance", hint: "The customer owes less" },
+  { refund: "credit", label: "Less udhaar", hint: "The customer has to pay less" },
   { refund: "cash", label: "Cash back", hint: undefined },
   { refund: "bank", label: "Money back by bank", hint: undefined },
 ] as const;
@@ -468,11 +468,11 @@ export function CancelForm({ sale, busy, setBusy }: Busy & { sale: Sale }) {
       busy={busy}
       saveLabel="Cancel this sale"
       onCheck={() => {
-        if (reason.trim() === "") checked.setError("Write why the sale is cancelled.");
+        if (reason.trim() === "") checked.setError("Write why you cancel the sale.");
         else void checked.check((id) => checkCancel(id, sale.no, { reason: reason.trim(), date: today() }));
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">The goods go back into stock. The sale stays in the list as cancelled.</p>
+      <p className="leading-[1.5] text-text-secondary">The goods come back into stock. The sale stays in the list as cancelled.</p>
       <TextField label="Why" value={reason} maxLength={200} placeholder={EXAMPLE} onChange={setReason} />
     </CheckedForm>
   );
@@ -496,7 +496,7 @@ export function PaymentForm({ person, currency, busy, setBusy }: Busy & { person
       }}
     >
       <p className="leading-[1.5] text-text-secondary">
-        In the record: <span className="font-medium text-text">{balanceLabel(person.balance)}</span>
+        In dYna: <span className="font-medium text-text">{balanceLabel(person.balance)}</span>
       </p>
       <NumberField label="Received" value={sum} after={currency} autoFocus onChange={setSum} />
       <div className="flex gap-3">

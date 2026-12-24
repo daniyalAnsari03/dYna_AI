@@ -32,7 +32,7 @@ function Suppliers({ business }: { business: MyBusiness }) {
   return (
     <>
       <Head
-        title="Suppliers & purchases"
+        title="Suppliers & buying"
         button={bills ? "New bill" : "New supplier"}
         onClick={() => openDialog(bills ? { kind: "new-purchase", person: null } : { kind: "supplier-form", person: null })}
       />
@@ -43,7 +43,7 @@ function Suppliers({ business }: { business: MyBusiness }) {
           </button>
         ))}
         <button type="button" disabled={scan.busy} onClick={scan.pick} className={`${TOGGLE} ml-auto`}>
-          <Icon name="camera" size={16} strokeWidth={1.5} /> {scan.busy ? "Reading…" : "Scan a bill"}
+          <Icon name="camera" size={16} strokeWidth={1.5} /> {scan.busy ? "Reading…" : "Photo of a bill"}
         </button>
         {scan.input}
       </div>
@@ -89,7 +89,7 @@ function Bills({ currency }: { currency: string }) {
       ) : list.total === 0 ? (
         <Empty
           icon="truck"
-          text={shown === "29-all" || shown === "364-all" ? "No bills in this time. Enter the first one here, or send a photo of it to dYna." : "No bill was found for this choice."}
+          text={shown === "29-all" || shown === "364-all" ? "No bills in these days. Write one here, or send its photo to dYna." : "No bill found."}
           button="New bill"
           onClick={() => openDialog({ kind: "new-purchase", person: null })}
         />
@@ -177,7 +177,7 @@ function SupplierList({ currency }: { currency: string }) {
           </button>
           {list !== null && list.owed > 0 && (
             <p className="text-[13px] tabular-nums text-text-secondary max-lg:basis-full">
-              You owe {amount(list.owed)} {currency}
+              You have to pay {amount(list.owed)} {currency}
             </p>
           )}
         </div>
@@ -188,7 +188,7 @@ function SupplierList({ currency }: { currency: string }) {
       ) : list.total === 0 ? (
         <Empty
           icon="truck"
-          text={nothingYet ? "No suppliers yet. Add those you buy from." : owing && query === "" ? "You owe nobody." : "No supplier was found for this search."}
+          text={nothingYet ? "No suppliers yet. Add the people you buy from." : owing && query === "" ? "You have to pay nobody." : "No supplier found."}
           button={nothingYet ? "New supplier" : null}
           onClick={() => openDialog({ kind: "supplier-form", person: null })}
         />

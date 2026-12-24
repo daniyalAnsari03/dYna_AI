@@ -41,7 +41,7 @@ export const listProducts = defineTool({
   async run({ filter, within_days, place, category, order, by_category, limit, offset }, run, show) {
     const { sections } = run.mine.shop;
     if (filter === "expiring") {
-      if (!sections.includes("expiry")) return problem("not_in_use", "This shop does not keep expiry dates.", "Say so. The owner can switch on Expiry & batch in the business settings.");
+      if (!sections.includes("expiry")) return problem("not_in_use", "This shop does not keep expiry dates.", "Say so. The owner can switch on Expiry dates in the business settings.");
       const days = within_days ?? SOON;
       const list = await run.shop.expiring({ today: run.today, days, category, limit, offset });
       const checked = `goods that expire within ${days} days${category === null ? "" : ` in ${category}`}`;
@@ -174,7 +174,7 @@ export const prepareProduct = defineTool({
       opening: { qty: 40, unit: "piece", cost: 320 }, retail: 450, wholesale: 400,
     },
   },
-  busy: "Preparing the product",
+  busy: "Making the card",
   card: "product",
   toInput: (input) => (input.product_id !== null && (input.retail !== null || input.wholesale !== null)
     ? problem("wrong_tool", "Prices of a product that exists are changed with prepare_price_change.", "Call prepare_price_change for the price; leave retail and wholesale null here.")
@@ -208,7 +208,7 @@ export const preparePriceChange = defineTool({
   sections: ["products"],
   step: 2,
   example: { say: "make the blue mug 480", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", retail: 480, wholesale: null }], by_percent: null } },
-  busy: "Preparing the new prices",
+  busy: "Making the card",
   card: "prices",
 });
 
@@ -235,7 +235,7 @@ export const prepareStockAdjustment = defineTool({
   sections: ["stock"],
   step: 2,
   example: { say: "3 blue mugs broke", input: { product_id: "00000000-0000-4000-8000-000000000001", change: 3, unit: "piece", reason: "damaged", cost: null, note: null } },
-  busy: "Preparing the stock change",
+  busy: "Making the card",
   card: "adjust",
 });
 
@@ -262,7 +262,7 @@ export const prepareStockCount = defineTool({
   sections: ["stock"],
   step: 2,
   example: { say: "I counted 38 blue mugs", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", counted: 38, unit: "piece" }] } },
-  busy: "Preparing the count",
+  busy: "Making the card",
   card: "count",
 });
 
@@ -282,7 +282,7 @@ export const prepareProductArchive = defineTool({
   sections: ["products"],
   step: 2,
   example: { say: "we do not sell the red plate any more", input: { product_id: "00000000-0000-4000-8000-000000000002" } },
-  busy: "Preparing the change",
+  busy: "Making the card",
   card: "archive",
 });
 
@@ -349,6 +349,6 @@ export const prepareWarehouseTransfer = defineTool({
       from_id: "00000000-0000-4000-8000-000000000004", to_id: "00000000-0000-4000-8000-000000000005",
     },
   },
-  busy: "Preparing the transfer",
+  busy: "Making the card",
   card: "transfer",
 });

@@ -94,7 +94,7 @@ export default function TeamStep({ me }: { me: Me }) {
                       },
                     })),
                     {
-                      label: "Cancel invite",
+                      label: "Cancel link",
                       danger: true,
                       separated: true,
                       onSelect: () => setConfirm(cancelState(invite, refresh)),
@@ -135,7 +135,7 @@ export default function TeamStep({ me }: { me: Me }) {
       <div className="flex shrink-0 items-center gap-2.5 rounded-[14px] border border-card-line bg-card px-4 py-3.5 max-lg:rounded-[18px]">
         <IconBox name="shieldPlain" />
         <p className="text-[12.5px] leading-[1.45] text-text-secondary max-lg:text-[13.5px]">
-          Chats stay private to each person. You see every change made to the business data, and who made it.
+          Each person sees only their own chats. You see all changes and who made them.
         </p>
       </div>
       <ErrorLine>{problem ?? error}</ErrorLine>

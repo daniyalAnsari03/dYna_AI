@@ -43,10 +43,10 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const ROLE_TEXT: Record<Role, { short: string; row: string; see: string; change: string }> = {
   owner: { short: "Everything", row: "Sees everything", see: "Everything", change: "Everything" },
   manager: {
-    short: "Everything except the team",
-    row: "Sees everything, cannot change the team",
+    short: "Everything but the team",
+    row: "Sees everything but cannot change the team",
     see: "Everything",
-    change: "Everything except the team",
+    change: "Everything but the team",
   },
   accounts: {
     short: "Sales, cash and bills",
@@ -70,7 +70,7 @@ export const STAFF: readonly { role: StaffRole; icon: IconName }[] = [
 
 export const KINDS: readonly { kind: Kind; label: string; text: string; icon: IconName }[] = [
   { kind: "retail", label: "Retail", text: "A shop that sells to the public", icon: "shop" },
-  { kind: "wholesale", label: "Wholesale", text: "Sells to shops in bulk", icon: "truck" },
+  { kind: "wholesale", label: "Wholesale", text: "Sells to other shops in big amounts", icon: "truck" },
   { kind: "both", label: "Both", text: "Retail and wholesale together", icon: "box" },
 ];
 
@@ -98,7 +98,7 @@ export const SECTION_GROUPS: readonly { title: string; items: readonly { key: Se
       { key: "sales", label: "Sales & returns" },
       { key: "customers", label: "Customers & udhaar" },
       { key: "orders", label: "Orders & delivery" },
-      { key: "quotations", label: "Quotations & rate lists" },
+      { key: "quotations", label: "Price offers & price lists" },
       { key: "salesmen", label: "Salesmen & areas" },
     ],
   },
@@ -123,7 +123,7 @@ export const SECTION_GROUPS: readonly { title: string; items: readonly { key: Se
   {
     title: "More",
     items: [
-      { key: "expiry", label: "Expiry & batch" },
+      { key: "expiry", label: "Expiry dates" },
       { key: "salary", label: "Salary & attendance" },
     ],
   },
@@ -151,17 +151,17 @@ type NavRule = { page: string; label: string; icon: IconName; roles: readonly Ro
 const ALL: readonly Role[] = ["owner", "manager", "accounts", "salesman"];
 const LEADERS: readonly Role[] = ["owner", "manager"];
 const NAV: readonly NavRule[] = [
-  { page: "", label: "Overview", icon: "home", roles: ALL },
+  { page: "", label: "Home", icon: "home", roles: ALL },
   { page: "sales", label: "Sales", icon: "sale", roles: ALL },
   { page: "products", label: "Products & stock", icon: "box", roles: [...LEADERS, "salesman"] },
   { page: "customers", label: "Customers", icon: "users", roles: ALL, any: ["customers"] },
-  { page: "suppliers", label: "Suppliers & purchases", icon: "truck", roles: [...LEADERS, "accounts"], any: ["suppliers", "purchases"] },
+  { page: "suppliers", label: "Suppliers & buying", icon: "truck", roles: [...LEADERS, "accounts"], any: ["suppliers", "purchases"] },
   { page: "places", label: "Godown / branches", icon: "shop", roles: [...LEADERS, "salesman"], any: ["warehouse"] },
-  { page: "expiry", label: "Expiry & batch", icon: "clock", roles: [...LEADERS, "salesman"], any: ["expiry"] },
+  { page: "expiry", label: "Expiry dates", icon: "clock", roles: [...LEADERS, "salesman"], any: ["expiry"] },
   { page: "cash", label: "Cash & expenses", icon: "cash", roles: [...LEADERS, "accounts"], any: ["cash", "expenses"] },
   { page: "staff", label: "Staff & salary", icon: "wallet", roles: [...LEADERS, "accounts"], any: ["salary"] },
   { page: "tax", label: "Tax (GST)", icon: "file", roles: [...LEADERS, "accounts"], any: ["tax"] },
-  { page: "orders", label: "Orders & quotations", icon: "file", roles: [...LEADERS, "salesman"], any: ["orders", "quotations"] },
+  { page: "orders", label: "Orders & price offers", icon: "file", roles: [...LEADERS, "salesman"], any: ["orders", "quotations"] },
   { page: "orders", label: "Areas", icon: "users", roles: LEADERS, any: ["salesmen"], none: ["orders", "quotations"] },
   { page: "reports", label: "Reports", icon: "chart", roles: [...LEADERS, "accounts"] },
   { page: "team", label: "Team", icon: "shieldPlain", roles: LEADERS },
@@ -231,7 +231,7 @@ function fieldText(field: string, value: unknown): string {
 }
 
 const STOCK_REASON: Record<string, string> = {
-  received: "goods came in", found: "found", damaged: "damaged", lost: "lost", own_use: "own use", expired: "expired",
+  received: "new goods came", found: "found", damaged: "damaged", lost: "lost", own_use: "used by us", expired: "expired",
 };
 const figure = (value: unknown) => (typeof value === "number" ? value.toLocaleString("en-US", { maximumFractionDigits: 3 }) : "none");
 const PLACES: Record<string, string> = { easypaisa: "Easypaisa", jazzcash: "JazzCash", cheque: "cheques" };
@@ -262,15 +262,15 @@ export function changeText({ actor, action, details }: Change): { title: string;
         sub: Object.entries(details).map(([field, value]) => fieldText(field, value)).join(", "),
       };
     case "invite.created":
-      return { title: `${actor} invited ${name}`, sub: role(details.role) };
+      return { title: `${actor} added ${name} to the team`, sub: role(details.role) };
     case "invite.renewed":
       return { title: `${actor} made a new link for ${name}`, sub: role(details.role) };
     case "invite.cancelled":
-      return { title: `${actor} cancelled the invite of ${name}`, sub: role(details.role) };
+      return { title: `${actor} cancelled the link of ${name}`, sub: role(details.role) };
     case "member.joined":
       return { title: `${actor} joined`, sub: role(details.role) };
     case "member.role_changed":
-      return { title: `${actor} changed the role of ${name}`, sub: `${role(details.from)} to ${role(details.to)}` };
+      return { title: `${actor} changed the job of ${name}`, sub: `${role(details.from)} to ${role(details.to)}` };
     case "member.removed":
       return { title: `${actor} removed ${name}`, sub: role(details.role) };
     case "product.created":
@@ -278,7 +278,7 @@ export function changeText({ actor, action, details }: Change): { title: string;
     case "product.updated":
       return { title: `${actor} changed a product`, sub: name };
     case "product.archived":
-      return { title: `${actor} took a product off the list`, sub: name };
+      return { title: `${actor} removed a product from the list`, sub: name };
     case "prices.changed":
       return { title: `${actor} changed prices`, sub: namesText(items(details).slice(0, 2).map((item) => word(item.name)), items(details).length) };
     case "stock.adjusted":
@@ -302,7 +302,7 @@ export function changeText({ actor, action, details }: Change): { title: string;
     case "customer.updated":
       return { title: `${actor} changed a customer`, sub: name };
     case "customer.paid":
-      return { title: `${actor} recorded a payment of ${name}`, sub: figure(details.amount) };
+      return { title: `${actor} saved a payment of ${name}`, sub: figure(details.amount) };
     case "sale.created":
       return { title: `${actor} made sale ${String(details.no)}`, sub: [name === "none" ? "" : name, figure(details.total)].filter(Boolean).join(", ") };
     case "sale.returned":
@@ -316,13 +316,13 @@ export function changeText({ actor, action, details }: Change): { title: string;
     case "order.cancelled":
       return { title: `${actor} cancelled order ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
     case "quotation.created":
-      return { title: `${actor} made quotation ${String(details.no)}`, sub: [name === "none" ? "" : name, figure(details.total)].filter(Boolean).join(", ") };
+      return { title: `${actor} made price offer ${String(details.no)}`, sub: [name === "none" ? "" : name, figure(details.total)].filter(Boolean).join(", ") };
     case "rates.created":
       return { title: `${actor} made the price list ${name}`, sub: `prices: ${figure(details.prices)}, customers: ${figure(details.customers)}` };
     case "rates.updated":
       return { title: `${actor} changed the price list ${name}`, sub: `prices: ${figure(details.prices)}, customers: ${figure(details.customers)}` };
     case "rates.removed":
-      return { title: `${actor} took a price list away`, sub: name };
+      return { title: `${actor} removed a price list`, sub: name };
     case "area.saved":
       return {
         title: `${actor} changed the area ${name}`,
@@ -335,13 +335,13 @@ export function changeText({ actor, action, details }: Change): { title: string;
     case "supplier.paid":
       return { title: `${actor} paid ${name}`, sub: figure(details.amount) };
     case "purchase.created":
-      return { title: `${actor} entered purchase ${String(details.no)}`, sub: [name === "none" ? "" : name, figure(details.total)].filter(Boolean).join(", ") };
+      return { title: `${actor} saved purchase ${String(details.no)}`, sub: [name === "none" ? "" : name, figure(details.total)].filter(Boolean).join(", ") };
     case "purchase.returned":
       return { title: `${actor} sent goods of purchase ${String(details.purchase_no)} back`, sub: figure(details.total) };
     case "purchase.cancelled":
       return { title: `${actor} cancelled purchase ${String(details.no)}`, sub: figure(details.total) };
     case "expense.created":
-      return { title: `${actor} entered expense ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
+      return { title: `${actor} saved expense ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
     case "expense.cancelled":
       return { title: `${actor} cancelled expense ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
     case "warehouse.created":
@@ -349,7 +349,7 @@ export function changeText({ actor, action, details }: Change): { title: string;
     case "warehouse.renamed":
       return { title: `${actor} renamed a place for goods`, sub: `${word(details.from)} to ${name}` };
     case "warehouse.removed":
-      return { title: `${actor} took a place for goods away`, sub: name };
+      return { title: `${actor} removed a place for goods`, sub: name };
     case "stock.transferred":
       return { title: `${actor} moved ${name}`, sub: `${figure(details.qty)} ${word(details.unit)}, ${word(details.from)} to ${word(details.to)}` };
     case "employee.created":
@@ -357,10 +357,10 @@ export function changeText({ actor, action, details }: Change): { title: string;
     case "employee.updated":
       return { title: `${actor} changed ${name}`, sub: typeof details.to === "number" ? `salary ${figure(details.from)} to ${figure(details.to)}` : "" };
     case "employee.left":
-      return { title: `${actor} entered the last day of ${name}`, sub: "" };
+      return { title: `${actor} saved the last day of ${name}`, sub: "" };
     case "attendance.saved":
       return {
-        title: `${actor} entered attendance`,
+        title: `${actor} marked attendance`,
         sub: [day(details.day), details.count === 1 ? name : `${figure(details.count)} people`, typeof details.corrected === "number" && details.corrected > 0 ? `${figure(details.corrected)} corrected` : ""].filter(Boolean).join(", "),
       };
     case "advance.given":
@@ -374,12 +374,12 @@ export function changeText({ actor, action, details }: Change): { title: string;
     case "money.moved":
       return { title: `${actor} moved money`, sub: `${place(details.from)} to ${place(details.to)}, ${figure(details.total)}` };
     case "owner.money_in":
-      return { title: `${actor} entered money the owner put in`, sub: figure(details.total) };
+      return { title: `${actor} saved money the owner put in`, sub: figure(details.total) };
     case "owner.money_out":
-      return { title: `${actor} entered money the owner took out`, sub: figure(details.total) };
+      return { title: `${actor} saved money the owner took out`, sub: figure(details.total) };
     case "money.counted":
       return {
-        title: name === "cash" ? `${actor} counted the cash` : `${actor} set the balance of ${place(name)}`,
+        title: name === "cash" ? `${actor} counted the cash` : `${actor} wrote the money in ${place(name)}`,
         sub: [
           figure(details.total),
           typeof details.difference !== "number" || details.difference === 0 ? "" : `${figure(Math.abs(details.difference))} ${details.difference < 0 ? "missing" : "too much"}`,

@@ -35,12 +35,12 @@ export function PlaceForm({ place, busy, setBusy }: Busy & { place: Place | null
       <TextField label="Name" value={name} maxLength={60} placeholder={EXAMPLE} autoFocus={place === null} onChange={setName} />
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
         {place === null
-          ? "A godown or a second shop. It starts empty; goods come in from the shop with Move goods."
+          ? "A godown or another shop. It is empty at first. Send goods to it with Move goods."
           : place.main
-            ? "This is the shop itself. Goods are bought, sold and counted here."
+            ? "This is your main shop. You buy, sell and count goods here."
             : place.products > 0
-              ? "Goods still lie here. It can be taken away when it is empty."
-              : "Nothing lies here."}
+              ? "There are goods here. You can remove it when it is empty."
+              : "Nothing is here."}
       </p>
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
@@ -48,7 +48,7 @@ export function PlaceForm({ place, busy, setBusy }: Busy & { place: Place | null
       </button>
       {place !== null && !place.main && place.products === 0 && (
         <button type="button" disabled={busy} onClick={() => send(true)} className={`${GHOST_BTN} w-full shrink-0 !text-bad`}>
-          Take this place away
+          Remove this place
         </button>
       )}
     </form>
@@ -65,7 +65,7 @@ export function GoodsDetails({ product, leader }: { product: Goods; leader: bool
     <>
       <Facts rows={quantities(data.rows, product.base_unit)} />
       {data.rows.some((row) => row.main && row.qty < 0) && (
-        <p className="leading-[1.5] text-text-secondary">More was sold in the shop than lay there. Move the goods that were taken from another place.</p>
+        <p className="leading-[1.5] text-text-secondary">The shop sold more than it had. Move those goods here from the other place.</p>
       )}
       {leader && (
         <div className={`${BOX} shrink-0`}>
@@ -88,7 +88,7 @@ export function MoveGoodsForm({ product, from, busy, setBusy }: Busy & { product
   if (data.rows.length < 2) {
     return (
       <>
-        <p className="leading-[1.5] text-text-secondary">There is only one place yet. Add a godown or a branch first.</p>
+        <p className="leading-[1.5] text-text-secondary">You have only one place. Add a godown or branch first.</p>
         <button type="button" onClick={() => openDialog({ kind: "place-form", place: null })} className={`${MAIN_BTN} w-full shrink-0`}>
           New place
         </button>

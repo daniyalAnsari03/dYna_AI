@@ -34,7 +34,7 @@ export const ReportsPage = () => <WithBusiness>{(business) => (reportsOf(busines
 type Choice = { key: string; label: string };
 const GROUPS: Partial<Record<ReportName, readonly Choice[]>> = {
   profit: [
-    { key: "none", label: "In total" }, { key: "day", label: "By day" }, { key: "month", label: "By month" },
+    { key: "none", label: "Total" }, { key: "day", label: "By day" }, { key: "month", label: "By month" },
     { key: "product", label: "By product" }, { key: "category", label: "By category" }, { key: "customer", label: "By customer" },
   ],
   sales: [
@@ -42,9 +42,9 @@ const GROUPS: Partial<Record<ReportName, readonly Choice[]>> = {
     { key: "category", label: "By category" }, { key: "customer", label: "By customer" }, { key: "salesman", label: "By salesman" },
   ],
 };
-const DUES: readonly Choice[] = [{ key: "collect", label: "Customers owe you" }, { key: "pay", label: "You owe suppliers" }];
+const DUES: readonly Choice[] = [{ key: "collect", label: "Customers have to pay you" }, { key: "pay", label: "You have to pay suppliers" }];
 const AGES: readonly Choice[] = [{ key: "0", label: "Any age" }, { key: "30", label: "Older than 30 days" }, { key: "60", label: "Older than 60 days" }];
-const STOCK: readonly Choice[] = [{ key: "value", label: "Value of the stock" }, { key: "not_selling", label: "Does not sell" }, { key: "running_out", label: "Runs out soon" }];
+const STOCK: readonly Choice[] = [{ key: "value", label: "Value of stock" }, { key: "not_selling", label: "Not selling" }, { key: "running_out", label: "Finishing soon" }];
 const WAITS: Record<string, readonly Choice[]> = {
   not_selling: [{ key: "30", label: "For 30 days" }, { key: "60", label: "For 60 days" }, { key: "90", label: "For 90 days" }],
   running_out: [{ key: "7", label: "Within 7 days" }, { key: "14", label: "Within 14 days" }, { key: "30", label: "Within 30 days" }],
@@ -89,10 +89,10 @@ function Reports({ business }: { business: MyBusiness }) {
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
         {phone && <Filter label="Report" value={name} options={reports} onPick={setName} />}
         {timed && <Filter label="Time" value={time} options={TIMES} onPick={setTime} />}
-        {groups !== undefined && <Filter label="Split" value={by} options={groups} onPick={(key) => setGroup((now) => ({ ...now, [name]: key }))} />}
+        {groups !== undefined && <Filter label="Show by" value={by} options={groups} onPick={(key) => setGroup((now) => ({ ...now, [name]: key }))} />}
         {name === "dues" && (
           <>
-            <Filter label="Who owes" value={dues} options={DUES} onPick={setDues} />
+            <Filter label="Money" value={dues} options={DUES} onPick={setDues} />
             <Filter label="Age" value={age} options={AGES} onPick={setAge} />
           </>
         )}
@@ -158,12 +158,12 @@ function Shown({ name, query, member, onMember }: { name: ReportName; query: Rep
 }
 
 const EMPTY: Record<ReportName, string> = {
-  profit: "Nothing was sold or spent in this time.",
-  sales: "Nothing was sold in this time.",
-  dues: "Nobody has an open balance here.",
-  stock: "No product fits this question.",
-  money: "No money came or went in this time.",
-  changes: "Nothing was changed in this time.",
+  profit: "No sales or expenses in these days.",
+  sales: "No sales in these days.",
+  dues: "No money is pending here.",
+  stock: "No product found.",
+  money: "No money came in or went out in these days.",
+  changes: "No changes in these days.",
 };
 
 const Remarks = ({ lines }: { lines: readonly string[] }) =>

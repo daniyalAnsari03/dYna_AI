@@ -62,7 +62,7 @@ function Sales({ business }: { business: MyBusiness }) {
       ) : list.total === 0 ? (
         <Empty
           icon="sale"
-          text={shown === "29-all" || shown === "364-all" ? "No sales in this time. Write the first one here, or tell dYna in the chat." : "No sale was found for this choice."}
+          text={shown === "29-all" || shown === "364-all" ? "No sales in these days. Write one here, or tell dYna in the chat." : "No sale found."}
           button={seller ? "New sale" : null}
           onClick={add}
         />
@@ -151,11 +151,11 @@ function Customers({ business }: { business: MyBusiness }) {
           </label>
           <button type="button" aria-pressed={owing} onClick={() => setOwing((now) => !now)} className={`${TOGGLE} ${owing ? "!bg-sel" : ""}`}>
             {owing && <Icon name="check" size={15} strokeWidth={2} />}
-            Owes money
+            Has udhaar
           </button>
           {list !== null && list.owed > 0 && (
             <p className="text-[13px] tabular-nums text-text-secondary max-lg:basis-full">
-              To collect {amount(list.owed)} {business.shop.currency}
+              Money to get {amount(list.owed)} {business.shop.currency}
             </p>
           )}
         </div>
@@ -166,7 +166,7 @@ function Customers({ business }: { business: MyBusiness }) {
       ) : list.total === 0 ? (
         <Empty
           icon="users"
-          text={nothingYet ? "No customers yet. Add those who buy on credit or come often." : owing && query === "" ? "Nobody owes you money." : "No customer was found for this search."}
+          text={nothingYet ? "No customers yet. Add people who buy on udhaar or come often." : owing && query === "" ? "Nobody has udhaar." : "No customer found."}
           button={nothingYet && seller ? "Add customer" : null}
           onClick={add}
         />
@@ -187,7 +187,7 @@ function Customers({ business }: { business: MyBusiness }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Name" }, { label: "Phone" }, { label: "Area" }, { label: "Credit limit", number: true }, { label: "Balance", number: true }]}
+              columns={[{ label: "Name" }, { label: "Phone" }, { label: "Area" }, { label: "Udhaar limit", number: true }, { label: "Balance", number: true }]}
               rows={list.rows.map((row) => ({
                 key: row.id,
                 open: () => open(row),

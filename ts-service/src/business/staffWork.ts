@@ -34,7 +34,7 @@ export async function employee(input: EmployeeInput, desk: Desk): Promise<Worked
   const { rows } = await desk.shop.staff({ employee: null, from: input.started_on, to: input.started_on, today: input.started_on });
   const old = input.employee_id === null ? null : rows.find((row) => row.id === input.employee_id);
   if (old === undefined) return NO_WORKER;
-  if (old !== null && input.rev !== old.rev) return problem("changed", `${old.name} was changed meanwhile. Please open it again.`, "Open it again.");
+  if (old !== null && input.rev !== old.rev) return problem("changed", `${old.name} was changed. Open it again.`, "Open it again.");
   const name = squash(input.name).slice(0, 80).trim();
   if (name === "") return problem("missing_name", "A person needs a name.", "Ask for the name.");
   if (rows.some((row) => row.id !== old?.id && row.left_on === null && row.name.toLowerCase() === name.toLowerCase())) {
@@ -55,8 +55,8 @@ export async function employee(input: EmployeeInput, desk: Desk): Promise<Worked
       if (label !== "Name" && to !== "—") card.lines.push({ label, value: to });
     } else if (from !== to) card.lines.push({ label, value: { from, to } });
   }
-  if (old !== null && card.lines.length === 0) return problem("no_change", `Nothing would change on ${old.name}.`, "Say that it is already like this.");
-  if (input.left_on !== null && old !== null && old.advance_open > 0) card.warnings.push(`${money(old.advance_open, currency)} of advances are still open.`);
+  if (old !== null && card.lines.length === 0) return problem("no_change", `Nothing changes for ${old.name}.`, "Say that it is already like this.");
+  if (input.left_on !== null && old !== null && old.advance_open > 0) card.warnings.push(`${money(old.advance_open, currency)} advance is not cut yet.`);
   return {
     payload: { id: old?.id ?? null, rev: old?.rev ?? null, name, ...next, salary, started_on: input.started_on, left_on: input.left_on },
     card, facts: { name, new: old === null },
@@ -87,10 +87,10 @@ export async function attendance(input: AttendanceInput, desk: Desk): Promise<Wo
     rows.push([who.name, was === null ? STATE_NAMES[state] : { from: STATE_NAMES[was], to: STATE_NAMES[state] }]);
     if (was !== null) corrected += 1;
     if (who.salaries.some((paid) => paid.month === date.slice(0, 7))) {
-      card.warnings.push(`The salary of ${who.name} for ${monthName(date.slice(0, 7))} is paid already. It does not change by this.`);
+      card.warnings.push(`${who.name} salary for ${monthName(date.slice(0, 7))} is already paid. This does not change it.`);
     }
   }
-  if (items.length === 0) return problem("no_change", "This is already in the record like that.", "Say that it is already saved.");
+  if (items.length === 0) return problem("no_change", "This is already saved.", "Say that it is already saved.");
   card.table = { columns: [{ label: "Name", number: false }, { label: "Attendance", number: false }], rows, more: 0 };
   const open = [...staff.values()].filter((row) => !done.has(row.id) && row.missing.length > 0).map((row) => row.name);
   return {
@@ -110,13 +110,13 @@ export async function staffAdvance(input: StaffAdvanceInput, desk: Desk): Promis
   const after = roundMoney(who.advance_open + amount);
   card.lines.push(
     { label: "Day", value: shortDay(input.date) }, { label: "Paid by", value: METHOD_NAMES[input.method] },
-    { label: "Open advances", value: { from: money(who.advance_open, currency), to: money(after, currency) } },
+    { label: "Advance not cut yet", value: { from: money(who.advance_open, currency), to: money(after, currency) } },
   );
   const facts = showBalance(card, account, input.date, -amount, currency);
   const note = clean(input.note, 200);
   if (note !== null) card.lines.push({ label: "Note", value: note });
   card.total = { label: "Advance", value: money(amount, currency) };
-  if (after > who.salary) card.warnings.push(`The open advances are then more than the salary of one month (${money(who.salary, currency)}).`);
+  if (after > who.salary) card.warnings.push(`Then the advance is more than 1 month salary (${money(who.salary, currency)}).`);
   if (who.left_on !== null) card.warnings.push(`${who.name} has a last day of work: ${shortDay(who.left_on)}.`);
   return {
     payload: { employee_id: who.id, amount, open: who.advance_open, account_id: account.id, balance: account.balance, date: input.date, note },
@@ -165,15 +165,15 @@ export async function salary(input: SalaryInput, desk: Desk): Promise<WorkedOut 
   if (sheet.off_not_here > 0) card.lines.push({ label: `Not here, ${countText(sheet.days_not_here)}`, value: money(-sheet.off_not_here, currency) });
   if (sheet.off_absent > 0) card.lines.push({ label: `Absent, ${countText(sheet.days_absent)}`, value: money(-sheet.off_absent, currency) });
   if (bonus > 0) card.lines.push({ label: "Bonus", value: `+${money(bonus, currency)}` });
-  if (advance > 0) card.lines.push({ label: "Advance taken off", value: money(-advance, currency) });
+  if (advance > 0) card.lines.push({ label: "Advance cut", value: money(-advance, currency) });
   const facts = paid === 0 ? {} : showBalance(card, account, input.date, -paid, currency);
   // the advance is on this card now: what the running month comes to after it, so that it is not taken off twice
   const running = input.month < today.slice(0, 7) && advance > 0 ? await orNull(desk.shop.salarySheet(input.employee_id, `${today.slice(0, 7)}-01`, today)) : null;
   if (paid > 0) card.lines.push({ label: "Paid by", value: METHOD_NAMES[input.method] });
   card.total = { label: "To pay", value: money(paid, currency) };
-  if (sheet.missing.length > 0) card.warnings.push(`Days without attendance: ${daysText(sheet.missing)}. They count as worked.`);
-  if (input.month === today.slice(0, 7) && input.date.slice(8) !== String(sheet.days)) card.warnings.push(`${month} is not over yet. The days to come count as worked.`);
-  if (left > 0) card.warnings.push(`${money(left, currency)} of the advances stay open for the next salary.`);
+  if (sheet.missing.length > 0) card.warnings.push(`Days not marked: ${daysText(sheet.missing)}. They are counted as present.`);
+  if (input.month === today.slice(0, 7) && input.date.slice(8) !== String(sheet.days)) card.warnings.push(`${month} is not finished. The coming days are counted as present.`);
+  if (left > 0) card.warnings.push(`${money(left, currency)} advance is left for the next salary.`);
   return {
     payload: {
       employee_id: sheet.employee_id, month: `${input.month}-01`, salary: sheet.salary, off_not_here: sheet.off_not_here, off_absent: sheet.off_absent,
@@ -195,9 +195,9 @@ export async function salaryCancel(input: SalaryCancelInput, desk: Desk): Promis
   const sheet = await orNull(desk.shop.salarySheet(input.employee_id, `${input.month}-01`, utcToday()));
   if (sheet === null) return NO_WORKER;
   const { paid } = sheet;
-  if (paid === null) return problem("not_paid", `No salary of ${sheet.name} for ${monthName(input.month)} is in the record.`, "Say so.");
+  if (paid === null) return problem("not_paid", `No salary of ${sheet.name} for ${monthName(input.month)} is saved.`, "Say so.");
   const reason = clean(input.reason, 200);
-  if (reason === null) return problem("missing_reason", "A cancellation needs a reason.", "Ask why.");
+  if (reason === null) return problem("missing_reason", "Write why you cancel.", "Ask why.");
   const card = emptyCard("Cancel this salary?", sheet.name);
   card.lines.push({ label: "Month", value: monthName(input.month) }, { label: "Paid on", value: shortDay(paid.day) }, { label: "Reason", value: reason });
   let balance: number | null = null;
@@ -208,18 +208,18 @@ export async function salaryCancel(input: SalaryCancelInput, desk: Desk): Promis
     // counted later on the same day: that count holds it as well
     showBalance(card, account, old.in_balance ? old.day : "0000-01-01", old.amount, currency);
   }
-  if (paid.advance > 0) card.warnings.push(`${money(paid.advance, currency)} of advances are open again.`);
+  if (paid.advance > 0) card.warnings.push(`${money(paid.advance, currency)} advance is not cut now.`);
   card.total = { label: "Paid", value: money(paid.paid, currency) };
   return { payload: { employee_id: sheet.employee_id, month: `${input.month}-01`, reason, balance }, card, facts: { name: sheet.name, month: input.month, amount: paid.paid } };
 }
 
 export async function gst(input: GstInput, desk: Desk): Promise<WorkedOut | Problem> {
   const old = await desk.shop.tax();
-  if (old.rev !== input.rev) return problem("changed", "Somebody changed this meanwhile. Please load the page again.", "Load it again.");
+  if (old.rev !== input.rev) return problem("changed", "Somebody changed this. Reload the page.", "Load it again.");
   const rate = input.rate === null ? null : round(input.rate, 2);
   if (rate !== null && (rate <= 0 || rate > 100)) return problem("wrong_rate", "The rate has to be between 0 and 100 percent.", "Ask for the rate.");
   const taxNo = clean(input.tax_no, 40);
-  if (rate === old.rate && taxNo === old.tax_no) return problem("no_change", "It is already like this.", "Say so.");
+  if (rate === old.rate && taxNo === old.tax_no) return problem("no_change", "It is already saved like this.", "Say so.");
   const card: Card = emptyCard("Save this GST rate?");
   const text = (value: number | null) => (value === null ? "no GST" : `${qty(value)}%`);
   if (rate !== old.rate) card.lines.push({ label: "GST inside the prices", value: { from: text(old.rate), to: text(rate) } });

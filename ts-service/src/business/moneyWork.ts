@@ -27,10 +27,10 @@ export function showBalance(card: Card, account: MoneyAccount, day: string, chan
   const { before, after, counted } = afterwards(account, day, change);
   const place = METHOD_NAMES[account.method];
   if (counted) {
-    card.warnings.push(`The money in ${place} was counted on ${shortDay(account.last_count!.day)}. The balance of today stays; the difference of that count changes by ${money(Math.abs(change), currency)}.`);
+    card.warnings.push(`${place} money was counted on ${shortDay(account.last_count!.day)}. Today's money stays the same. The gap of that count changes by ${money(Math.abs(change), currency)}.`);
   } else if (before !== null && after !== null) {
     card.lines.push({ label: `In ${place}`, value: { from: money(before, currency), to: money(after, currency) } });
-    if (after < 0 && change < 0) card.warnings.push(`The record shows only ${money(before, currency)} in ${place}. Money that came in may be missing there.`);
+    if (after < 0 && change < 0) card.warnings.push(`dYna shows only ${money(before, currency)} in ${place}. Some money that came in may not be saved.`);
   }
   return before === null ? { balance_known: false } : { balance_before: before, balance_after: after };
 }
@@ -41,7 +41,7 @@ export async function expense(input: ExpenseInput, desk: Desk): Promise<WorkedOu
   const amount = roundMoney(input.amount);
   if (amount <= 0) return TOO_SMALL;
   const said = squash(input.category).slice(0, 40).trim();
-  if (said === "") return problem("missing_kind", "An expense needs a kind, for example rent.", "Ask what the money was for.");
+  if (said === "") return problem("missing_kind", "Write what the expense is, like rent.", "Ask what the money was for.");
   const [account, that] = await Promise.all([
     accountOf(desk, input.method), desk.shop.expenses({ from: input.date, to: input.date, category: said, limit: 50, offset: 0 }),
   ]);
@@ -54,7 +54,7 @@ export async function expense(input: ExpenseInput, desk: Desk): Promise<WorkedOu
   if (note !== null) card.lines.push({ label: "Note", value: note });
   card.total = { label: "Amount", value: money(amount, currency) };
   const twin = that.rows.find((row) => !row.cancelled && row.amount === amount);
-  if (twin !== undefined) card.warnings.push(`This may be entered already: expense ${twin.no} of ${shortDay(twin.day)} has the same kind and amount.`);
+  if (twin !== undefined) card.warnings.push(`Maybe saved before: expense ${twin.no} of ${shortDay(twin.day)} has the same type and amount.`);
   return {
     payload: { category, amount, account_id: account.id, balance: account.balance, date: input.date, note },
     card,
@@ -68,12 +68,12 @@ export async function expenseCancel(input: ExpenseCancelInput, desk: Desk): Prom
   if (old === null) return problem("not_found", "There is no expense with this number.", "Look for it with list_expenses.");
   if (old.cancelled) return problem("is_cancelled", `Expense ${old.no} was cancelled already.`, "Say so. Nothing more has to be done with it.");
   const reason = clean(input.reason, 200);
-  if (reason === null) return problem("missing_reason", "A cancellation needs a reason.", "Ask why.");
+  if (reason === null) return problem("missing_reason", "Write why you cancel.", "Ask why.");
   const account = await accountOf(desk, old.method);
   const { staff } = old;
   const who = staff === null ? null : (await desk.shop.staff({ employee: staff.employee_id, from: old.day, to: old.day, today: old.day })).rows[0];
   if (staff?.is === "advance" && who !== undefined && who !== null && who.advance_open < old.amount) {
-    return problem("advance_used", `This advance of ${staff.name} was taken off a salary already.`, "Say so. The salary has to be cancelled first, on the page Staff & salary.");
+    return problem("advance_used", `This advance of ${staff.name} is already cut from a salary.`, "Say so. The salary has to be cancelled first, on the page Staff & salary.");
   }
   const card = emptyCard("Cancel this expense?", old.category);
   card.lines.push(
@@ -82,7 +82,7 @@ export async function expenseCancel(input: ExpenseCancelInput, desk: Desk): Prom
   );
   if (staff !== null) {
     card.warnings.push(staff.is === "advance" ? `The advance of ${staff.name} is cancelled with it.`
-      : `The salary of ${staff.name} for ${monthName(staff.month!)} is cancelled with it. Advances it took off are open again.`);
+      : `The salary of ${staff.name} for ${monthName(staff.month!)} is also cancelled. Its advance is not cut now.`);
   }
   // counted later on the same day: that count holds it as well
   const day = old.in_balance ? old.day : "0000-01-01";
@@ -126,7 +126,7 @@ export async function ownerMoney(input: OwnerMoneyInput, desk: Desk): Promise<Wo
   card.lines.push({ label: "Day", value: shortDay(input.date) }, { label: comes ? "Goes to" : "Comes from", value: METHOD_NAMES[input.method] });
   const facts = showBalance(card, account, input.date, comes ? amount : -amount, currency);
   if (note !== null) card.lines.push({ label: "Note", value: note });
-  card.lines.push({ label: "Profit", value: "stays as it is" });
+  card.lines.push({ label: "Profit", value: "no change" });
   card.total = { label: "Amount", value: money(amount, currency) };
   return {
     payload: { kind: input.kind, account_id: account.id, balance: account.balance, amount, date: input.date, note },
@@ -139,7 +139,7 @@ export async function dayClosing(input: DayClosingInput, desk: Desk): Promise<Wo
   const { currency } = desk;
   if (!isDay(input.date)) return NO_DAY;
   if (Date.parse(`${input.date}T00:00:00Z`) > Date.now() + 86_400_000) {
-    return problem("wrong_dates", "This day has not come yet, so its money cannot be counted.", "Ask which day is meant.");
+    return problem("wrong_dates", "This date is in the future.", "Ask which day is meant.");
   }
   const counted = roundMoney(input.counted);
   const account = await accountOf(desk, input.method);
@@ -147,20 +147,20 @@ export async function dayClosing(input: DayClosingInput, desk: Desk): Promise<Wo
   const expected = then?.closing ?? null;
   const difference = expected === null ? null : roundMoney(counted - expected);
   const [cash, place] = [input.method === "cash", METHOD_NAMES[input.method]];
-  const card = emptyCard(cash ? "Close the day?" : "Save this balance?", cash ? shortDay(input.date) : upper(place));
+  const card = emptyCard(cash ? "Close the day?" : "Save this money?", cash ? shortDay(input.date) : upper(place));
   if (!cash) card.lines.push({ label: "Day", value: shortDay(input.date) });
-  card.lines.push({ label: "In the record", value: expected === null ? "not known before" : money(expected, currency) });
+  card.lines.push({ label: "In dYna", value: expected === null ? "not counted before" : money(expected, currency) });
   if (difference !== null) {
-    card.lines.push({ label: "Difference", value: difference === 0 ? "none" : `${money(Math.abs(difference), currency)} ${difference < 0 ? "missing" : "too much"}` });
+    card.lines.push({ label: "Gap", value: difference === 0 ? "none" : `${money(Math.abs(difference), currency)} ${difference < 0 ? "missing" : "too much"}` });
   }
   const note = clean(input.note, 300);
   if (note !== null) card.lines.push({ label: "Note", value: note });
   card.total = { label: cash ? "Counted" : "Balance", value: money(counted, currency) };
   const last = account.last_count;
   if (last !== null && last.day === input.date) {
-    card.warnings.push(`This was counted on that day already: ${money(last.counted, currency)}. The new count is the one that counts from now on.`);
+    card.warnings.push(`Already counted on that day: ${money(last.counted, currency)}. Now the new count will be used.`);
   } else if (last !== null && last.day > input.date) {
-    card.warnings.push(`The money in ${place} was counted again on ${shortDay(last.day)}. The balance of today stays; the difference of that count changes.`);
+    card.warnings.push(`${place} money was counted again on ${shortDay(last.day)}. Today's money stays the same.`);
   }
   return {
     payload: { account_id: account.id, date: input.date, counted, expected, note },

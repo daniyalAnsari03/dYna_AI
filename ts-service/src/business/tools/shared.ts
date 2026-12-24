@@ -66,7 +66,7 @@ export const findProduct = defineTool({
   sections: ["products"],
   step: 2,
   example: { say: "how many blue mugs are left?", input: { query: "blue mug", limit: 5 } },
-  busy: "Looking up the product",
+  busy: "Finding the product",
   async run({ query, limit }, run, show) {
     const longer = numberedName(query, run.said);
     const [found, numbered] = await Promise.all([
@@ -106,7 +106,7 @@ export const findPerson = defineTool({
   sections: ["sales", "customers", "suppliers"],
   step: 3,
   example: { say: "what does Example Store owe us?", input: { query: "Example Store", kind: "customer" } },
-  busy: "Looking up the person",
+  busy: "Finding the name",
   async run({ query, kind }, run, show) {
     const longer = numberedName(query, run.said);
     const [found, numbered] = await Promise.all([

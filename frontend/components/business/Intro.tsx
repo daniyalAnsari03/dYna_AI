@@ -10,12 +10,12 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { BOX, BusinessDialog, BusinessMark, Chevron, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
 
 const ABOUT =
-  "Your shop or wholesale, run by chatting. Record sales, stock, udhaar and expenses by typing or with a photo of a bill";
-const SAFE = "Nothing is saved without your permission.";
+  "Run your shop by chatting. Write sales, stock, udhaar and expenses, or send a photo of a bill";
+const SAFE = "Nothing is saved until you press Allow.";
 const POINTS: readonly { icon: IconName; title: string; sub: string }[] = [
-  { icon: "camera", title: "Scan a bill", sub: "Items and totals are read" },
+  { icon: "camera", title: "Photo of a bill", sub: "Items and totals are read" },
   { icon: "chart", title: "Ask anything", sub: "Profit, udhaar, low stock" },
-  { icon: "users", title: "Work as a team", sub: "Each person has a role" },
+  { icon: "users", title: "Work as a team", sub: "Each person has a job" },
 ];
 
 function Name({ size }: { size: number }) {
@@ -61,7 +61,7 @@ export default function Intro() {
           <div className="flex shrink-0 flex-col gap-2.5 px-[18px] pb-[max(24px,env(safe-area-inset-bottom))] text-center">
             {email !== "" && <p className="truncate text-[12.5px] text-text-secondary">Logged in as {email}</p>}
             <Link href="/business/setup" className={`${MAIN_BTN} w-full`}>
-              Set up workspace
+              Set up your shop
             </Link>
           </div>
         </main>
@@ -94,7 +94,7 @@ export default function Intro() {
           <p className="mb-[22px] mt-1 text-text-secondary">Setting up takes about 2 minutes.</p>
           <div className="flex gap-2.5">
             <Link href="/business/setup" className={`${MAIN_BTN} !h-11 !px-[26px]`}>
-              Set up workspace
+              Set up your shop
             </Link>
             <button type="button" onClick={() => setMore(true)} className={`${GHOST_BTN} !h-11`}>
               Learn more
@@ -106,7 +106,7 @@ export default function Intro() {
       <BusinessDialog open={more} title="What dYna Business does" onClose={() => setMore(false)}>
         <Points />
         <p className="leading-[1.5] text-text-secondary">
-          {SAFE} Your business data is seen only by you and the people you invite.
+          {SAFE} Only you and your team can see your shop.
         </p>
       </BusinessDialog>
     </div>
@@ -138,9 +138,9 @@ function Sample() {
           Sales <b className="font-semibold">PKR 48,200</b>
         </p>
         <p>
-          Example customer owes <b className="font-semibold">PKR 12,500</b>
+          Example customer has to pay <b className="font-semibold">PKR 12,500</b>
         </p>
-        <p>Example product is running low.</p>
+        <p>Example product is almost finished.</p>
       </div>
       <div className={BOX}>
         <Row

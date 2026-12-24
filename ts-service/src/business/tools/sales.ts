@@ -143,7 +143,7 @@ export const prepareSale = defineTool({
       bill_discount: null, paid: 1000, method: "cash", due_on: null, date: "2026-01-15", note: null,
     },
   },
-  busy: "Preparing the sale",
+  busy: "Making the card",
   card: "sale",
 });
 
@@ -162,7 +162,7 @@ export const prepareSaleReturn = defineTool({
   },
   roles: HEADS, sections: ["sales"], step: 3,
   example: { say: "2 mugs of bill 1042 came back, give cash", input: { sale_no: 1042, items: [{ product_id: P, qty: 2, unit: "piece" }], refund: "cash", note: null } },
-  busy: "Preparing the return",
+  busy: "Making the card",
   card: "sale_return",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -178,7 +178,7 @@ export const prepareSaleCancel = defineTool({
   input: { sale_no: saleNo, reason: z.string().min(1).max(200).describe("Why, copied from the person's message without changing it. Ask when it was not said.") },
   roles: HEADS, sections: ["sales"], step: 3,
   example: { say: "cancel bill 1042, wrong customer", input: { sale_no: 1042, reason: "wrong customer" } },
-  busy: "Preparing the cancellation",
+  busy: "Making the card",
   card: "sale_cancel",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -201,7 +201,7 @@ export const prepareCustomer = defineTool({
   },
   roles: SELLERS, sections: ["customers"], step: 3,
   example: { say: "add customer Example Store, limit 50 thousand", input: { person_id: null, name: "Example Store", phone: null, area: null, credit_limit: 50000, opening_balance: null } },
-  busy: "Preparing the customer",
+  busy: "Making the card",
   card: "customer",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -223,7 +223,7 @@ export const prepareCustomerPayment = defineTool({
   },
   roles: BOOKS, sections: ["customers"], step: 3,
   example: { say: "Example Store gave 5000 cash", input: { person_id: C, amount: 5000, method: "cash", date: "2026-01-15", note: null } },
-  busy: "Preparing the payment",
+  busy: "Making the card",
   card: "customer_payment",
 });
 
@@ -296,7 +296,7 @@ export const listOrders = defineTool({
           written_on: row.day, customer: row.person ?? "none: no customer name is written on it", goods: row.items, goods_not_listed_here: Math.max(0, row.lines - row.items.length), total: row.total, written_by: row.by,
         })),
       },
-      ...(show === "table" ? { view: orderTable(kind === "order" ? titles[state] : "Quotations", kind, rows, total, run.mine.shop.currency, due > 0 ? `${due} due today or late` : null) } : {}),
+      ...(show === "table" ? { view: orderTable(kind === "order" ? titles[state] : "Price offers", kind, rows, total, run.mine.shop.currency, due > 0 ? `${due} due today or late` : null) } : {}),
     };
   },
 });
@@ -319,7 +319,7 @@ export const prepareOrder = defineTool({
     say: "Example Store wants 2 cartons of blue mugs on Friday",
     input: { person_id: C, price_kind: "wholesale", items: [{ product_id: P, qty: 2, unit: "carton", price: null, discount: null }], deliver_on: "2026-01-16", note: null },
   },
-  busy: "Preparing the order",
+  busy: "Making the card",
   card: "order",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -340,7 +340,7 @@ export const prepareOrderStatus = defineTool({
   },
   roles: HEADS, sections: ["orders"], step: 6,
   example: { say: "order 77 is delivered, 3000 cash received", input: { order_no: 77, status: "delivered", paid: 3000, method: "cash" } },
-  busy: "Preparing the order",
+  busy: "Making the card",
   card: "order_status",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -364,7 +364,7 @@ export const prepareQuotation = defineTool({
     say: "make an offer for 100 blue mugs",
     input: { person_id: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, discount: null }], valid_until: null, note: null },
   },
-  busy: "Preparing the offer",
+  busy: "Making the card",
   card: "quotation",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -425,7 +425,7 @@ export const prepareRateList = defineTool({
   description:
     `Prepares a card with special prices for one customer or a group. Every later sale, order and quotation to them takes these prices. ${NOTHING_SAVED}` +
     "Use it when somebody always gets another price. A list with this name that exists gets these prices and customers added; the others in it stay. " +
-    "Do not use it for a price of one sale (the field price of prepare_sale) or for the normal price (the stock specialist). It cannot take a price or a customer off a list; the page Orders & quotations does that. " +
+    "Do not use it for a price of one sale (the field price of prepare_sale) or for the normal price (the stock specialist). It cannot take a price or a customer off a list; the page Orders & price offers does that. " +
     "Call find_person and find_product first, and get_rate_list for a customer whose details show a price list already: use the name of that list. " +
     "It returns the special prices beside the normal ones and warns when one is below the buy price, or when a customer leaves another list.",
   input: {
@@ -435,7 +435,7 @@ export const prepareRateList = defineTool({
   },
   roles: HEADS, sections: ["quotations"], step: 6,
   example: { say: "Example Store always gets the blue mug for 390", input: { name: "Example Store", person_ids: [C], items: [{ product_id: P, price: 390 }] } },
-  busy: "Preparing the price list",
+  busy: "Making the card",
   card: "rate_list",
   toInput: (input) => ({ ...input, list_id: null, full: false, rev: null, remove: false }),
 });

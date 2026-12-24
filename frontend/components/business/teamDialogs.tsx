@@ -22,7 +22,7 @@ export function InviteDialog({
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <BusinessDialog open={open} title="Invite a person" onClose={onClose} busy={busy} initialFocus="input">
+    <BusinessDialog open={open} title="Add a person to your team" onClose={onClose} busy={busy} initialFocus="input">
       <InviteForm busy={busy} setBusy={setBusy} onDone={onDone} />
     </BusinessDialog>
   );
@@ -74,12 +74,12 @@ function InviteForm({
         />
       </label>
       <div>
-        <span className="mb-1.5 block font-medium">Role</span>
+        <span className="mb-1.5 block font-medium">Job</span>
         <RoleList role={role} onPick={setRole} />
       </div>
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy || name.trim() === ""} className={MAIN_BTN}>
-        {busy ? "Making the link…" : "Create invite link"}
+        {busy ? "Making the link…" : "Make a link"}
       </button>
     </form>
   );
@@ -89,19 +89,19 @@ export function LinkDialog({ shown, onClose }: { shown: ShownLink | null; onClos
   return (
     <BusinessDialog
       open={shown !== null}
-      title={shown === null ? "Invite link" : `Link for ${shown.name}`}
+      title={shown === null ? "Team link" : `Link for ${shown.name}`}
       onClose={onClose}
       initialFocus="[data-autofocus]"
     >
       {shown !== null && (
         <>
           <p className="leading-[1.5] text-text-secondary">
-            {shown.renewed ? "This is a new link. The older one does not work any more. " : ""}
+            {shown.renewed ? "This is a new link. The old one does not work now. " : ""}
             Copy it and send it to {shown.name} yourself. It works once, for 7 days.
           </p>
           <input
             readOnly
-            aria-label="Invite link"
+            aria-label="Team link"
             className="ui-field shrink-0 max-lg:!text-[16px]"
             value={shown.link}
             onFocus={(event) => event.target.select()}
@@ -133,7 +133,7 @@ export function RoleDialog({
   return (
     <BusinessDialog
       open={person !== null}
-      title={person === null ? "Role" : `Role of ${person.name}`}
+      title={person === null ? "Job" : `Job of ${person.name}`}
       onClose={onClose}
       busy={busy}
     >
@@ -181,7 +181,7 @@ function RoleForm({
       <RoleList role={role} onPick={setRole} />
       {target.kind === "invite" && role !== now && (
         <p className="text-[13px] leading-[1.45] text-text-secondary">
-          {target.invite.name} gets a new link for this role. The older link stops working.
+          {target.invite.name} gets a new link for this job. The old link stops working.
         </p>
       )}
       <ErrorLine>{error}</ErrorLine>
@@ -206,7 +206,7 @@ export async function linkOf(invite: Invite): Promise<ShownLink> {
 export function removeState(member: Member, done: () => Promise<void>): ConfirmState {
   return {
     title: `Remove ${member.name}?`,
-    body: `${member.name} can no longer open this business. The records they made stay.`,
+    body: `${member.name} cannot open this shop now. Their saved work stays.`,
     confirmLabel: "Remove",
     run: async () => {
       await inWords(removeMember(member.user_id));
@@ -217,9 +217,9 @@ export function removeState(member: Member, done: () => Promise<void>): ConfirmS
 
 export function cancelState(invite: Invite, done: () => Promise<void>): ConfirmState {
   return {
-    title: `Cancel the invite of ${invite.name}?`,
-    body: "The link stops working at once. You can invite the person again later.",
-    confirmLabel: "Cancel invite",
+    title: `Cancel the link of ${invite.name}?`,
+    body: "The link stops working now. You can send a new one later.",
+    confirmLabel: "Cancel link",
     run: async () => {
       await inWords(cancelInvite(invite.id));
       await done();

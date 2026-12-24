@@ -29,7 +29,7 @@ export default function PurchaseDetails({ no, leader, currency }: { no: number; 
     bill.bill_no !== null && ["Bill number", bill.bill_no],
     back && ["From purchase", String(bill.of_purchase)],
     extras && ["Goods", amount(bill.subtotal)],
-    bill.extra_cost > 0 && ["Delivery and other cost", amount(bill.extra_cost)],
+    bill.extra_cost > 0 && ["Delivery and other costs", amount(bill.extra_cost)],
     bill.tax > 0 && ["Tax", amount(bill.tax)],
     ["Total", amount(bill.total)],
     bill.returned > 0 && ["Goods sent back", amount(bill.returned)],
@@ -66,7 +66,7 @@ export default function PurchaseDetails({ no, leader, currency }: { no: number; 
       {(bill.photo || canReturn || canCancel) && (
         <div className={`${BOX} shrink-0`}>
           {bill.photo && <Row left={<IconBox name="image" />} title="Photo of the bill" sub="As it was sent" onClick={() => openDialog({ kind: "purchase-photo", no })} />}
-          {canReturn && <Row left={<IconBox name="back" />} title="Send goods back" sub="Some or all of it goes back" onClick={() => openDialog({ kind: "purchase-return", bill })} />}
+          {canReturn && <Row left={<IconBox name="back" />} title="Send goods back" sub="You give goods back" onClick={() => openDialog({ kind: "purchase-return", bill })} />}
           {canCancel && (
             <Row left={<IconBox name="close" />} title={<span className="text-bad">Cancel the bill</span>} sub="It was a mistake" onClick={() => openDialog({ kind: "purchase-cancel", bill })} />
           )}

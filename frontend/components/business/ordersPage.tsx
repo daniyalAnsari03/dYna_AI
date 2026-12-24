@@ -29,7 +29,7 @@ export function tabsOf(business: MyBusiness): Tab[] {
     ...(takesOrders(business) ? [{ key: "orders", label: "Orders", button: "New order", add: { kind: "new-order", paper: "order", person: null, from: null } } as const] : []),
     ...(quotes(business)
       ? ([
-          { key: "quotations", label: "Quotations", button: "New quotation", add: { kind: "new-order", paper: "quotation", person: null, from: null } },
+          { key: "quotations", label: "Price offers", button: "New price offer", add: { kind: "new-order", paper: "quotation", person: null, from: null } },
           { key: "rates", label: "Price lists", button: leader ? "New price list" : null, add: { kind: "rates-form", list: null } },
         ] as const)
       : []),
@@ -50,7 +50,7 @@ function Orders({ business }: { business: MyBusiness }) {
   ));
   return (
     <>
-      <Head title={tabs[0]!.key === "areas" ? "Areas" : "Orders & quotations"} button={tab.button} onClick={add} />
+      <Head title={tabs[0]!.key === "areas" ? "Areas" : "Orders & price offers"} button={tab.button} onClick={add} />
       {tab.key === "orders" && <Papers key="order" kind="order" switcher={switcher} currency={currency} onAdd={add} />}
       {tab.key === "quotations" && <Papers key="quotation" kind="quotation" switcher={switcher} currency={currency} onAdd={add} />}
       {tab.key === "rates" && <Rates switcher={switcher} leader={leads(business)} onAdd={add} />}
@@ -93,8 +93,8 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
       ) : list.total === 0 ? (
         <Empty
           icon={isOrder ? "truck" : "file"}
-          text={!first ? "No order was found for this choice." : isOrder ? "No open orders. Write one here when a customer wants goods for another day." : "No quotations yet. Write one when a customer asks for your prices on paper."}
-          button={first ? (isOrder ? "New order" : "New quotation") : null}
+          text={!first ? "No order found." : isOrder ? "No orders to give. Write one when a customer wants goods on another day." : "No price offers yet. Make one when a customer wants your prices on paper."}
+          button={first ? (isOrder ? "New order" : "New price offer") : null}
           onClick={onAdd}
         />
       ) : (
@@ -158,7 +158,7 @@ function Rates({ switcher, leader, onAdd }: Common & { leader: boolean }) {
       ) : data.rows.length === 0 ? (
         <Empty
           icon="file"
-          text={leader ? "No price lists yet. Make one for a customer who always gets special prices; new sales then use them." : "No price lists yet. The owner or a manager makes them."}
+          text={leader ? "No price lists yet. Make one for a customer who gets special prices." : "No price lists yet. The owner or a manager makes them."}
           button={leader ? "New price list" : null}
           onClick={onAdd}
         />
@@ -188,7 +188,7 @@ function Areas({ switcher, currency, onAdd }: Common & { currency: string }) {
       {areas === null ? (
         error === null && <Lines />
       ) : areas.rows.length === 0 ? (
-        <Empty icon="users" text="No areas yet. Make one and choose who looks after it, or write an area at a customer." button="New area" onClick={onAdd} />
+        <Empty icon="users" text="No areas yet. Make one, or write an area on a customer." button="New area" onClick={onAdd} />
       ) : (
         <AreaRows areas={areas} currency={currency} />
       )}
@@ -202,7 +202,7 @@ function AreaRows({ areas, currency }: { areas: Awaited<ReturnType<typeof listAr
       <Short
         rows={areas.rows}
         icon="users"
-        columns={[{ label: "Area" }, { label: "Looked after by" }, { label: "Customers", number: true }, { label: "To collect", number: true }]}
+        columns={[{ label: "Area" }, { label: "Who takes care of it" }, { label: "Customers", number: true }, { label: "Money to get", number: true }]}
         cells={(row) => [row.name, row.seller ?? "—", row.customers, amount(row.owed)]}
         title={(row) => row.name}
         sub={(row) => [row.seller, many(row.customers, "customer")].filter(Boolean).join(", ")}

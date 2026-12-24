@@ -169,14 +169,14 @@ function OrderFields({
     if (paper === "order" && customer === null) return checked.setError("Choose the customer of the order.");
     const read = readLines(lines, kind, special);
     if ("mistake" in read) return checked.setError(read.mistake);
-    if (forDay !== "" && forDay < today()) return checked.setError("This day is already over.");
+    if (forDay !== "" && forDay < today()) return checked.setError("This date is in the past.");
     const form: OrderBody = { kind: paper, person_id: customer?.id ?? null, price_kind: kind, items: read.items, for_day: forDay || null, date: today(), note: note.trim() || null };
     void checked.check((id) => checkOrder(id, form));
   };
   return (
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
-      {gone.length > 0 && <p className="leading-[1.5] text-text-secondary">No longer in the shop, so not in this order: {gone.join(", ")}</p>}
-      {(customers || paper === "order") && <CustomerField customer={customer} label={paper === "order" ? "Customer" : "Customer (may stay empty)"} onPick={setCustomer} />}
+      {gone.length > 0 && <p className="leading-[1.5] text-text-secondary">These are removed from your shop, so not in this order: {gone.join(", ")}</p>}
+      {(customers || paper === "order") && <CustomerField customer={customer} label={paper === "order" ? "Customer" : "Customer (you can leave empty)"} onPick={setCustomer} />}
       <LinesField lines={lines} setLines={setLines} kind={kind} special={special} onPick={() => checked.setError(null)} />
       <div className="flex gap-3">
         {both && (
@@ -189,7 +189,7 @@ function OrderFields({
         <DayField label={paper === "order" ? "Wanted on" : "Valid until"} value={forDay} onChange={setForDay} />
       </div>
       <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
-      {paper === "order" && <p className="text-[12.5px] leading-[1.45] text-text-secondary">Stock and balance change only when the order is delivered.</p>}
+      {paper === "order" && <p className="text-[12.5px] leading-[1.45] text-text-secondary">Stock and money change only when you give the goods.</p>}
     </CheckedForm>
   );
 }
@@ -205,7 +205,7 @@ export function OrderStatusForm({ order, status, currency, busy, setBusy }: Busy
   if (status === "cancelled") {
     return (
       <CheckedForm checked={checked} busy={busy} saveLabel="Cancel this order" onCheck={() => void checked.check((id) => checkStatus(id, order.no, { status, paid: 0, method: null, date: today() }))}>
-        <p className="leading-[1.5] text-text-secondary">Stock and balance stay as they are. The order stays in the list as cancelled.</p>
+        <p className="leading-[1.5] text-text-secondary">Stock and money do not change. The order stays in the list as cancelled.</p>
       </CheckedForm>
     );
   }
@@ -222,10 +222,10 @@ export function OrderStatusForm({ order, status, currency, busy, setBusy }: Busy
       <div className="flex gap-3">
         <ChoiceField
           label="Payment"
-          value={part ? "On credit" : "Paid in full"}
+          value={part ? "Udhaar" : "All paid"}
           choices={[
-            { label: "Paid in full", on: !part, pick: () => setPart(false) },
-            { label: "On credit", hint: "Pays nothing or a part now", on: part, pick: () => setPart(true) },
+            { label: "All paid", on: !part, pick: () => setPart(false) },
+            { label: "Udhaar", hint: "Pays later or pays some now", on: part, pick: () => setPart(true) },
           ]}
         />
         <MethodField value={method} onPick={setMethod} />
@@ -257,10 +257,10 @@ export function RatesDetails({ id, leader, currency }: { id: string; leader: boo
       {leader && (
         <>
           <button type="button" onClick={() => openDialog({ kind: "rates-form", list })} className={`${MAIN_BTN} shrink-0`}>
-            Edit
+            Change
           </button>
           <div className={`${BOX} shrink-0`}>
-            <Row left={<IconBox name="trash" />} title={<span className="text-bad">Take the list away</span>} sub="Its customers get the normal prices again" onClick={() => openDialog({ kind: "rates-remove", list })} />
+            <Row left={<IconBox name="trash" />} title={<span className="text-bad">Remove this list</span>} sub="Its customers get normal prices again" onClick={() => openDialog({ kind: "rates-remove", list })} />
           </div>
         </>
       )}
@@ -364,8 +364,8 @@ export function RatesForm({ list, currency, busy, setBusy }: Busy & { list: Rate
 export function RatesRemoveForm({ list, busy, setBusy }: Busy & { list: RateList }) {
   const checked = useChecked(setBusy, closeDialog);
   return (
-    <CheckedForm checked={checked} busy={busy} saveLabel="Take it away" onCheck={() => void checked.check((id) => checkRates(id, list, { name: list.name, person_ids: [], items: [], remove: true }))}>
-      <p className="leading-[1.5] text-text-secondary">New sales, orders and quotations use the normal prices again. What was sold stays as it is.</p>
+    <CheckedForm checked={checked} busy={busy} saveLabel="Remove it" onCheck={() => void checked.check((id) => checkRates(id, list, { name: list.name, person_ids: [], items: [], remove: true }))}>
+      <p className="leading-[1.5] text-text-secondary">New sales, orders and price offers use normal prices. Old sales do not change.</p>
     </CheckedForm>
   );
 }
@@ -391,12 +391,12 @@ export function AreaForm({ area, busy, setBusy }: Busy & { area: Area | null }) 
     >
       <TextField label="Name" value={name} maxLength={60} placeholder={EXAMPLE} autoFocus={area === null} onChange={setName} />
       <ChoiceField
-        label="Looked after by"
+        label="Who takes care of it"
         value={members.find((member) => member.user_id === seller)?.name ?? (seller === null ? "Nobody yet" : area?.seller)}
         choices={[{ user_id: null, name: "Nobody yet" }, ...members].map((member) => ({ label: member.name, on: member.user_id === seller, pick: () => setSeller(member.user_id) }))}
       />
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-        {area === null ? "Write the same name in the field Area of a customer." : area.customers > 0 ? `A new name is written to its customers too (${amount(area.customers)}). ${balanceLabel(area.owed)}.` : "No customer has this area yet."}
+        {area === null ? "Write this same name in Area on a customer." : area.customers > 0 ? `Its customers get the new name too (${amount(area.customers)}). ${balanceLabel(area.owed)}.` : "No customer has this area yet."}
       </p>
       <ErrorLine>{error ?? unread}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>

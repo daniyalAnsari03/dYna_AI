@@ -155,10 +155,10 @@ export function PurchaseForm({ person, expiry, currency, busy, setBusy }: Busy &
       <div className="flex gap-3">
         <ChoiceField
           label="Payment"
-          value={part ? "On credit" : "Paid in full"}
+          value={part ? "Udhaar" : "All paid"}
           choices={[
-            { label: "Paid in full", on: !part, pick: () => setPart(false) },
-            { label: "On credit", hint: "You pay nothing or a part now", on: part, pick: () => setPart(true) },
+            { label: "All paid", on: !part, pick: () => setPart(false) },
+            { label: "Udhaar", hint: "You pay later or pay some now", on: part, pick: () => setPart(true) },
           ]}
         />
         <MethodField value={method} onPick={setMethod} />
@@ -306,7 +306,7 @@ export function PurchaseReturnForm({ bill, busy, setBusy }: Busy & { bill: Purch
           onChange={(value) => setTyped((now) => ({ ...now, [product_id]: value }))}
         />
       ))}
-      <p className="leading-[1.5] text-text-secondary">You owe the supplier less by the value of these goods.</p>
+      <p className="leading-[1.5] text-text-secondary">You have to pay the supplier less for these goods.</p>
       <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
     </CheckedForm>
   );
@@ -321,11 +321,11 @@ export function PurchaseCancelForm({ bill, busy, setBusy }: Busy & { bill: Purch
       busy={busy}
       saveLabel="Cancel this bill"
       onCheck={() => {
-        if (reason.trim() === "") checked.setError("Write why the bill is cancelled.");
+        if (reason.trim() === "") checked.setError("Write why you cancel the bill.");
         else void checked.check((id) => checkPurchaseCancel(id, bill.no, { reason: reason.trim(), date: today() }));
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">The goods leave the stock again. The bill stays in the list as cancelled.</p>
+      <p className="leading-[1.5] text-text-secondary">The goods are removed from stock. The bill stays in the list as cancelled.</p>
       <TextField label="Why" value={reason} maxLength={200} placeholder={EXAMPLE} onChange={setReason} />
     </CheckedForm>
   );

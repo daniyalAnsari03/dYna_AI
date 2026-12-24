@@ -56,11 +56,11 @@ export function readProductForm(draft: Draft): { form: Form; opening: Opening | 
     const contains = typedNumber(row.contains);
     if (row.name.trim() === "" && contains === null) continue;
     if (row.name.trim() === "" || contains === null || Number.isNaN(contains) || contains <= 0) {
-      return { mistake: "A bigger unit needs a name and how many it holds." };
+      return { mistake: "A box or pack needs a name and how many are in it." };
     }
     units.push({ name: row.name.trim(), contains });
   }
-  if (read.cost !== null && (read.qty ?? 0) === 0) return { mistake: "Write how many you have now, or leave the buy price empty." };
+  if (read.cost !== null && (read.qty ?? 0) === 0) return { mistake: "Write how many you have, or leave buy price empty." };
   return {
     form: {
       name,
@@ -131,16 +131,16 @@ export default function ProductForm({
           <NumberField label={`Buy price per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
         </div>
       )}
-      <NumberField label="Low stock when at or below" value={draft.low} after={unit} onChange={(low) => set({ low })} />
+      <NumberField label="Tell me when stock is this or less" value={draft.low} after={unit} onChange={(low) => set({ low })} />
 
       {more ? (
         <>
           <fieldset className="flex flex-col gap-2.5">
-            <legend className={LABEL}>Bigger units</legend>
+            <legend className={LABEL}>Boxes and packs</legend>
             {draft.units.map((row, index) => (
               <div key={index} className="flex items-end gap-2">
                 <TextField label="Name" value={row.name} maxLength={30} placeholder="carton" onChange={(name) => setUnit(index, { name })} />
-                <NumberField label="Holds" value={row.contains} after={unit} onChange={(contains) => setUnit(index, { contains })} />
+                <NumberField label="Has" value={row.contains} after={unit} onChange={(contains) => setUnit(index, { contains })} />
                 <button
                   type="button"
                   aria-label={`Remove unit ${row.name}`}
@@ -157,7 +157,7 @@ export default function ProductForm({
                 onClick={() => set({ units: [...draft.units, { name: "", contains: "" }] })}
                 className="ui-focus inline-flex items-center gap-1.5 self-start rounded text-text-secondary hover:text-text max-lg:py-1.5"
               >
-                <Icon name="plus" size={15} /> Add a bigger unit
+                <Icon name="plus" size={15} /> Add a box or pack
               </button>
             )}
           </fieldset>
@@ -169,7 +169,7 @@ export default function ProductForm({
           onClick={() => setMore(true)}
           className="ui-focus inline-flex items-center gap-1.5 self-start rounded text-text-secondary hover:text-text max-lg:py-1.5"
         >
-          <Icon name="chevronDown" size={15} /> Bigger units and other names
+          <Icon name="chevronDown" size={15} /> Boxes, packs and other names
         </button>
       )}
       <ErrorLine>{error}</ErrorLine>

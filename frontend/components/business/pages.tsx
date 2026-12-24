@@ -65,10 +65,10 @@ function Overview({ business }: { business: MyBusiness }) {
   const stock = data !== null && data.products !== null;
   const chips: { label: string; icon: IconName; run: () => void }[] = [
     ...(me.role === "accounts" ? [] : [{ label: "New sale", icon: "sale" as const, run: () => openDialog({ kind: "new-sale", person: null }) }]),
-    ...(buys(business) ? [{ label: "Scan a bill", icon: "camera" as const, run: scan.pick }] : []),
+    ...(buys(business) ? [{ label: "Photo of a bill", icon: "camera" as const, run: scan.pick }] : []),
     ...(hasExpenses(business) ? [{ label: "New expense", icon: "cash" as const, run: () => openDialog({ kind: "expense-form" }) }] : []),
     ...(shop.sections.includes("customers") && me.role !== "salesman"
-      ? [{ label: "Who owes me", icon: "users" as const, run: () => router.push("/business/reports?report=dues") }]
+      ? [{ label: "Who has udhaar", icon: "users" as const, run: () => router.push("/business/reports?report=dues") }]
       : []),
     ...(leader
       ? [{ label: "Add product", icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) }]
@@ -92,7 +92,7 @@ function Overview({ business }: { business: MyBusiness }) {
           )}
           <ErrorLine>{scan.error}</ErrorLine>
           {scan.input}
-          <BusinessInput placeholder="Ask about your business" adds={addsOf(business)} onSend={start} />
+          <BusinessInput placeholder="Ask about your shop" adds={addsOf(business)} onSend={start} />
         </>
       }
     >
@@ -104,14 +104,14 @@ function Overview({ business }: { business: MyBusiness }) {
       {data === null && error === null && <TileLines />}
       {data !== null && data.tiles.length > 0 && <Tiles tiles={data.tiles} />}
       {data !== null && (
-      <section aria-label="Needs your attention" className="flex flex-col gap-2.5">
-        <h2 className="font-medium max-lg:sr-only">{me.role === "accounts" ? "Your work" : "Needs your attention"}</h2>
+      <section aria-label="Check these" className="flex flex-col gap-2.5">
+        <h2 className="font-medium max-lg:sr-only">{me.role === "accounts" ? "Your work" : "Check these"}</h2>
         <div className={`${BOX} empty:hidden`}>
           {stock && data.low > 0 && (
             <Row
               href={LOW_STOCK}
               left={<IconBox name="box" />}
-              title={data.low === 1 ? "1 item is running low" : `${data.low} items are running low`}
+              title={data.low === 1 ? "1 product is almost finished" : `${data.low} products are almost finished`}
               sub={namesText(data.attention.slice(0, 2).map((row) => row.text), data.low)}
               right={<span className="max-lg:hidden"><Pill tone="bad">Low stock</Pill></span>}
             />
@@ -120,19 +120,19 @@ function Overview({ business }: { business: MyBusiness }) {
             <Row
               left={<IconBox name="box" />}
               title="Add your products"
-              sub="Type them in, or bring your list from Excel"
+              sub="Write them, or add your list from Excel"
               right={<Chevron />}
               onClick={() => openDialog({ kind: "add" })}
             />
           )}
           {stock && data.products !== 0 && data.low === 0 && (
-            <Row left={<IconBox name="check" />} title="Your stock is fine" sub="Nothing is running low" />
+            <Row left={<IconBox name="check" />} title="Stock is fine" sub="Nothing is almost finished" />
           )}
           {me.role === "owner" && <InviteRow />}
           {me.role !== "owner" && !leader && (
             <Row
               left={<IconBox name="shieldPlain" />}
-              title={`Your role in ${shop.name}: ${ROLE_LABEL[me.role]}`}
+              title={`Your job in ${shop.name}: ${ROLE_LABEL[me.role]}`}
               sub={ROLE_TEXT[me.role].short}
             />
           )}
@@ -166,7 +166,7 @@ function InviteRow() {
       href="/business/team"
       left={<IconBox name="users" />}
       title="Invite your team"
-      sub="Each person sees only what their role allows"
+      sub="Each person sees only what their job needs"
       right={<Chevron />}
     />
   );
@@ -226,7 +226,7 @@ function Settings({ business }: { business: MyBusiness }) {
       <h1 className={`${TITLE} shrink-0`}>Business settings</h1>
       <AboutFields form={form} onChange={change} onKind={(kind) => change({ kind })} />
       <div>
-        <p className="mb-3 font-medium">Sections</p>
+        <p className="mb-3 font-medium">What you use</p>
         <SectionSwitches sections={form.sections} onChange={(sections) => change({ sections })} />
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-3.5">
@@ -293,7 +293,7 @@ function TeamView({ business }: { business: MyBusiness }) {
       actions:
         owner && member.role !== "owner"
           ? [
-              { label: "Change role", icon: "users", run: () => setTarget({ kind: "member", member }) },
+              { label: "Change job", icon: "users", run: () => setTarget({ kind: "member", member }) },
               { label: "Remove", icon: "trash", danger: true, run: () => setConfirm(removeState(member, refresh)) },
             ]
           : [],
@@ -307,8 +307,8 @@ function TeamView({ business }: { business: MyBusiness }) {
       actions: owner
         ? [
             { label: "Copy link", icon: "link", run: () => void showLink(invite) },
-            { label: "Change role", icon: "users", run: () => setTarget({ kind: "invite", invite }) },
-            { label: "Cancel invite", icon: "trash", danger: true, run: () => setConfirm(cancelState(invite, refresh)) },
+            { label: "Change job", icon: "users", run: () => setTarget({ kind: "invite", invite }) },
+            { label: "Cancel link", icon: "trash", danger: true, run: () => setConfirm(cancelState(invite, refresh)) },
           ]
         : [],
     })),
@@ -322,7 +322,7 @@ function TeamView({ business }: { business: MyBusiness }) {
         <h1 className={TITLE}>Team</h1>
         {owner && (
           <button type="button" onClick={() => setInviting(true)} className={`${MAIN_BTN} max-lg:!h-10`}>
-            <Icon name="plus" size={16} strokeWidth={2} /> Invite
+            <Icon name="plus" size={16} strokeWidth={2} /> Add person
           </button>
         )}
       </div>
@@ -348,7 +348,7 @@ function TeamView({ business }: { business: MyBusiness }) {
           <table className="w-full border-collapse text-[13.5px]">
             <thead>
               <tr className="bg-card-strip text-left text-[12px] text-text-secondary">
-                {["Person", "Role", "Can see", "Can change"].map((name) => (
+                {["Person", "Job", "Can see", "Can change"].map((name) => (
                   <th key={name} scope="col" className="px-4 py-[9px] font-medium">
                     {name}
                   </th>
@@ -413,7 +413,7 @@ function TeamView({ business }: { business: MyBusiness }) {
       {changes !== null && (
         <section aria-labelledby="recent-changes" className="flex shrink-0 flex-col gap-2.5">
           <h2 id="recent-changes" className="mt-1.5 font-medium">
-            Recent changes
+            New changes
           </h2>
           <div className={BOX}>
             {changes.rows.map((change) => {

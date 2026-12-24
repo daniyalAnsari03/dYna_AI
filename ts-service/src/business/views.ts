@@ -79,7 +79,7 @@ export function wantedViews(views: readonly View[], cards: readonly Card[]): Vie
 
 export const REASONS: Record<string, string> = {
   opening: "Opening stock", received: "Goods came in", damaged: "Damaged", lost: "Lost", found: "Found",
-  own_use: "Own use", expired: "Expired", count: "Stock count", sale: "Sale", sale_return: "Goods returned", sale_cancel: "Sale cancelled",
+  own_use: "Own use", expired: "Expired", count: "Stock count", sale: "Sale", sale_return: "Goods came back", sale_cancel: "Sale cancelled",
   purchase: "Purchase", purchase_return: "Sent back to the supplier", purchase_cancel: "Purchase cancelled",
 };
 
@@ -119,7 +119,7 @@ export const attention = (overview: NonNullable<Overview["stock"]>) => overview.
 
 /** What somebody owes, or what the shop owes back. */
 export const balanceText = (value: number, currency: string): string =>
-  value < 0 ? `${money(-value, currency)} in advance` : money(value, currency);
+  value < 0 ? `${money(-value, currency)} paid early` : money(value, currency);
 
 export const saleState = (row: Pick<SaleRow, "kind" | "cancelled" | "open">, currency: string): string =>
   row.cancelled ? "Cancelled" : row.kind === "return" ? "Return" : row.open > 0 ? `${money(row.open, currency)} open` : "Paid";
@@ -157,12 +157,12 @@ export function saleView(sale: Sale, currency: string): View {
 }
 
 export const LEDGER_WORDS: Record<LedgerRow["kind"], string> = {
-  opening: "Owed from before", sale: "Sale", payment: "Payment", return: "Goods returned", refund: "Money given back", cancel: "Sale cancelled",
+  opening: "Old udhaar", sale: "Sale", payment: "Payment", return: "Goods came back", refund: "Money given back", cancel: "Sale cancelled",
 };
 
 export function ledgerTable(ledger: Ledger, currency: string, note: string): View {
   return {
-    type: "table", title: `${ledger.person.name}: ledger`, total: ledger.total,
+    type: "table", title: `${ledger.person.name}: money history`, total: ledger.total,
     note: `${note}, ${balanceText(ledger.opening, currency)} at the start, ${balanceText(ledger.closing, currency)} at the end`,
     columns: [{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "Balance", number: true }],
     rows: ledger.rows.map((row) => [
@@ -207,14 +207,14 @@ export function purchaseView(bill: Purchase, currency: string): View {
 }
 
 export const SUPPLIER_WORDS: Record<SupplierLedgerRow["kind"], string> = {
-  opening: "We owed from before", purchase: "Purchase", payment: "We paid", return: "Goods sent back", refund: "Money came back", cancel: "Purchase cancelled",
+  opening: "Old money we had to pay", purchase: "Purchase", payment: "We paid", return: "Goods sent back", refund: "Money came back", cancel: "Purchase cancelled",
 };
 
 export function supplierLedgerTable(ledger: SupplierLedger, currency: string, note: string): View {
   return {
-    type: "table", title: `${ledger.person.name}: ledger`, total: ledger.total,
-    note: `${note}, we owed ${balanceText(ledger.opening, currency)} at the start, ${balanceText(ledger.closing, currency)} at the end`,
-    columns: [{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "We owe", number: true }],
+    type: "table", title: `${ledger.person.name}: money history`, total: ledger.total,
+    note: `${note}, to pay at start ${balanceText(ledger.opening, currency)} , at end ${balanceText(ledger.closing, currency)}`,
+    columns: [{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "We have to pay", number: true }],
     rows: ledger.rows.map((row) => [
       shortDay(row.day), `${SUPPLIER_WORDS[row.kind]}${row.purchase_no === null ? "" : ` ${row.purchase_no}`}${row.note === null ? "" : `: ${row.note}`}`,
       money(row.amount, currency), balanceText(row.balance, currency),
@@ -226,7 +226,7 @@ export function supplierLedgerTable(ledger: SupplierLedger, currency: string, no
 export function supplierTable(rows: readonly Customer[], total: number, currency: string): View {
   return {
     type: "table", title: "Suppliers", note: null, total,
-    columns: [{ label: "Name", number: false }, { label: "Phone", number: false }, { label: "We owe", number: true }],
+    columns: [{ label: "Name", number: false }, { label: "Phone", number: false }, { label: "We have to pay", number: true }],
     rows: rows.map((row) => [row.name, row.phone ?? "—", balanceText(weOwe(row), currency)]),
     marks: rows.map(() => null),
   };
@@ -241,7 +241,7 @@ export function peopleTable(title: string, rows: readonly Customer[], total: num
   };
 }
 
-export const ORDER_NAMES: Record<OrderKind, string> = { order: "Order", quotation: "Quotation" };
+export const ORDER_NAMES: Record<OrderKind, string> = { order: "Order", quotation: "Price offer" };
 
 export const orderState = (row: Pick<OrderRow, "state" | "sale_no">): string =>
   row.state === "delivered" ? `Delivered, sale ${row.sale_no}` : row.state === "cancelled" ? "Cancelled" : "Open";

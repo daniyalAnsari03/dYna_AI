@@ -40,10 +40,10 @@ export async function warehouse(input: WarehouseInput, desk: Desk): Promise<Work
   }
   if (input.remove) {
     if (old === null) return NO_PLACE;
-    if (old.main) return problem("main_place", "The shop itself cannot be taken away.", "Say so.");
-    if (old.products > 0) return problem("not_empty", `There are goods in ${old.name}. Move them to another place first.`, "Offer to move them.");
+    if (old.main) return problem("main_place", "You cannot remove your main shop.", "Say so.");
+    if (old.products > 0) return problem("not_empty", `There are goods in ${old.name}. Move them first.`, "Offer to move them.");
   }
-  const card = emptyCard(old === null ? "Add this place?" : input.remove ? "Take this place away?" : "Save this name?", old?.name ?? name);
+  const card = emptyCard(old === null ? "Add this place?" : input.remove ? "Remove this place?" : "Save this name?", old?.name ?? name);
   if (old !== null && !input.remove) {
     if (old.name === name) return problem("no_change", `It is already called ${name}.`, "Say so.");
     card.lines.push({ label: "Name", value: { from: old.name, to: name } });
@@ -57,7 +57,7 @@ export async function transfer(input: TransferInput, desk: Desk): Promise<Worked
   if (product === undefined) return problem("not_found", "This product is not in the shop.", "Call find_product and use a product_id from its answer.");
   const [from, to] = [input.from_id, input.to_id].map((id) => rows.find((row) => row.id === id)) as [Place | undefined, Place | undefined];
   if (from === undefined || to === undefined) return NO_PLACE;
-  if (from.id === to.id) return problem("same_place", "The goods have to go to another place.", "Ask from where and to where.");
+  if (from.id === to.id) return problem("same_place", "Choose a different place.", "Ask from where and to where.");
   const unit = findUnit(product, input.unit);
   if (unit === null) {
     return problem("unknown_unit", `${product.name} is kept in ${unitNames(product).join(", ")}; "${squash(input.unit).slice(0, 30)}" is not one of its units.`, "Ask how many of a known unit it is.");
@@ -79,7 +79,7 @@ export async function transfer(input: TransferInput, desk: Desk): Promise<Worked
     { label: "From", value: from.name }, { label: "To", value: to.name },
     { label: `In ${from.name}`, value: { from: text(fromQty), to: text(after.from) } },
     { label: `In ${to.name}`, value: { from: text(toQty), to: text(after.to) } },
-    { label: "Stock in all", value: `${text(product.stock)}, stays as it is` },
+    { label: "Stock in all", value: `${text(product.stock)}, no change` },
   );
   return {
     payload: { id: product.id, qty: base, from_id: from.id, to_id: to.id, from_qty: fromQty, to_qty: toQty },

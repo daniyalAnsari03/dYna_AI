@@ -26,26 +26,26 @@ export async function supplier(input: SupplierInput, desk: Desk, extra: Extra): 
   const old = input.person_id === null ? null : await supplierOf(desk, input.person_id);
   if (input.person_id !== null && old === null) return NO_SUPPLIER;
   if (old !== null && extra.rev !== undefined && extra.rev !== old.rev) {
-    return problem("changed", "Somebody changed this supplier in the meantime. Please open it again.", "Look the supplier up again.");
+    return problem("changed", "Somebody changed this supplier. Open it again.", "Look the supplier up again.");
   }
   if (!isDay(input.date)) return NO_DAY;
   const name = squash(input.name).slice(0, 80);
   if (name === "") return problem("missing_name", "A supplier needs a name.", "Ask for the name.");
   if (old !== null && input.opening_balance !== null) {
-    return problem("no_opening", "An opening balance is only for a new supplier.", "Use prepare_supplier_payment for money that was paid.");
+    return problem("no_opening", "Old money is only for a new supplier.", "Use prepare_supplier_payment for money that was paid.");
   }
   const phone = clean(input.phone, 30) ?? (extra.full === true ? null : (old?.phone ?? null));
   const opening = input.opening_balance === null ? 0 : roundMoney(input.opening_balance);
   const card = emptyCard(old === null ? "Save this supplier?" : "Save these changes?", old?.name ?? name);
   if (old === null) {
     if (phone !== null) card.lines.push({ label: "Phone", value: phone });
-    if (opening !== 0) card.lines.push({ label: "We owe from before", value: money(opening, currency) });
+    if (opening !== 0) card.lines.push({ label: "Old money we have to pay", value: money(opening, currency) });
     const { rows: near } = await desk.shop.findPeople("supplier", name, 3);
     for (const other of near) if (other.match >= 0.8) card.warnings.push(`A supplier with a similar name is already there: ${[other.name, other.phone].filter((part) => part !== null).join(", ")}.`);
   } else {
     if (old.name !== name) card.lines.push({ label: "Name", value: { from: old.name, to: name } });
     if (old.phone !== phone) card.lines.push({ label: "Phone", value: { from: old.phone ?? "—", to: phone ?? "—" } });
-    if (card.lines.length === 0) return problem("no_change", `Nothing would change on ${old.name}.`, "Tell the person that it is already like this.");
+    if (card.lines.length === 0) return problem("no_change", `Nothing changes for ${old.name}.`, "Tell the person that it is already like this.");
   }
   return {
     payload: { id: old?.id ?? null, rev: old?.rev ?? null, name, phone, opening_balance: opening, date: input.date },
@@ -131,7 +131,7 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   const total = roundMoney(subtotal + extraCost + tax);
   if (total > MAX_MONEY) return problem("wrong_quantity", "This bill is too large.", "Ask for the quantities and prices again.");
   if (subtotal === 0 && total > 0) {
-    return problem("no_value", "The goods of this bill cost nothing, so tax or delivery cannot be shared over them.", "Read the prices again, or ask.");
+    return problem("no_value", "These goods are free, so tax or delivery cannot be added.", "Read the prices again, or ask.");
   }
   const paid = input.paid === null ? total : roundMoney(input.paid);
   if (paid > total) {
@@ -168,17 +168,17 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   if (billNo !== null) card.lines.push({ label: "Bill number", value: billNo });
   card.lines.push({ label: "Day", value: shortDay(input.date) });
   if (extraCost > 0 || tax > 0) card.lines.push({ label: "Goods", value: money(subtotal, currency) });
-  if (extraCost > 0) card.lines.push({ label: "Delivery and other cost", value: money(extraCost, currency) });
+  if (extraCost > 0) card.lines.push({ label: "Delivery and other costs", value: money(extraCost, currency) });
   if (tax > 0) card.lines.push({ label: "Tax", value: money(tax, currency) });
   card.lines.push({ label: "Paid now", value: method === null ? money(0, currency) : `${money(paid, currency)} (${method})` });
-  if (total > paid) card.lines.push({ label: "On credit", value: money(total - paid, currency) });
+  if (total > paid) card.lines.push({ label: "Udhaar", value: money(total - paid, currency) });
   const after = roundMoney(weOwe(seller) + total - paid);
-  card.lines.push({ label: `We owe ${seller.name}`, value: moved(weOwe(seller), after, currency) });
+  card.lines.push({ label: `We have to pay ${seller.name}`, value: moved(weOwe(seller), after, currency) });
   card.total = { label: "Total", value: money(total, currency) };
 
   const { rows: twice } = await desk.shop.purchaseTwice({ person: seller.id, bill_no: billNo, day: input.date, total });
   for (const other of twice) {
-    card.warnings.push(`This bill may be entered already: purchase ${other.no} of ${shortDay(other.day)} has the same ${other.same_number ? "bill number" : "total"}.`);
+    card.warnings.push(`Maybe saved before: purchase ${other.no} of ${shortDay(other.day)} has the same ${other.same_number ? "bill number" : "total"}.`);
   }
   const told = new Set<string>();
   for (const [i, line] of lines.entries()) {
@@ -288,9 +288,9 @@ export async function purchaseReturn(input: PurchaseReturnInput, desk: Desk): Pr
   };
   card.lines.push({ label: "From purchase", value: numbers(old) });
   const after = roundMoney(weOwe(old.person) - total);
-  card.lines.push({ label: `We owe ${old.person.name}`, value: moved(weOwe(old.person), after, currency) });
-  if (after < 0) card.warnings.push(`${old.person.name} owes the shop ${money(-after, currency)} then. It counts for the next bill.`);
-  if (old.extra_cost > 0) card.warnings.push("The delivery cost of the bill does not come back.");
+  card.lines.push({ label: `We have to pay ${old.person.name}`, value: moved(weOwe(old.person), after, currency) });
+  if (after < 0) card.warnings.push(`Then ${old.person.name} has to pay the shop ${money(-after, currency)} . It is used on the next bill.`);
+  if (old.extra_cost > 0) card.warnings.push("The delivery cost does not come back.");
   const note = clean(input.note, 300);
   if (note !== null) card.lines.push({ label: "Note", value: note });
   card.total = { label: "Value", value: money(total, currency) };
@@ -309,25 +309,25 @@ export async function purchaseCancel(input: PurchaseCancelInput, desk: Desk): Pr
     return problem("has_return", `Goods of purchase ${old.no} went back already (${old.returns.join(", ")}), so it cannot be cancelled.`, "Offer a return of the rest with prepare_purchase_return.");
   }
   const reason = clean(input.reason, 200);
-  if (reason === null) return problem("missing_reason", "A cancellation needs a reason.", "Ask why.");
+  if (reason === null) return problem("missing_reason", "Write why you cancel.", "Ask why.");
   const products = await productsOf(desk, old.items.map((item) => item.product_id));
   const leaves = new Map<string, { name: string; base: number }>();
   for (const item of old.items) leaves.set(item.product_id, { name: item.name, base: roundQty((leaves.get(item.product_id)?.base ?? 0) + item.base_qty) });
   const card = emptyCard("Cancel this supplier bill?", old.person.name);
   card.lines.push({ label: "Purchase", value: numbers(old) }, { label: "Day", value: shortDay(old.day) }, { label: "Reason", value: reason });
   card.table = {
-    columns: [{ label: "Leaves the stock", number: false }, { label: "Quantity", number: true }, { label: "In stock", number: true }],
+    columns: [{ label: "Removed from stock", number: false }, { label: "Quantity", number: true }, { label: "In stock", number: true }],
     rows: [...leaves].map(([id, { name, base }]) => [name, `${qty(base)} ${products.get(id)?.base_unit ?? "piece"}`, stockChange(products.get(id), base)]), more: 0,
   };
   for (const [id, { name, base }] of leaves) {
     const product = products.get(id);
     if (product !== undefined && product.stock < base) {
-      card.warnings.push(`${name}: a part of these goods is not in stock any more. The stock is ${qty(product.stock - base)} ${product.base_unit} until the right bill is entered.`);
+      card.warnings.push(`${name}: some of these goods are already gone. Stock is ${qty(product.stock - base)} ${product.base_unit} until you save the right bill.`);
     }
   }
   const after = roundMoney(weOwe(old.person) - old.total + old.paid_now);
-  card.lines.push({ label: `We owe ${old.person.name}`, value: moved(weOwe(old.person), after, currency) });
-  if (old.paid_now > 0) card.warnings.push(`${money(old.paid_now, currency)} were paid with this bill and are recorded as given back.`);
+  card.lines.push({ label: `We have to pay ${old.person.name}`, value: moved(weOwe(old.person), after, currency) });
+  if (old.paid_now > 0) card.warnings.push(`${money(old.paid_now, currency)} was paid on this bill. It is saved as money back.`);
   card.total = { label: "Total of the bill", value: money(old.total, currency) };
   return {
     payload: { purchase_no: old.no, reason, date: input.date, balance: old.person.balance, stocks: stocksOf(products) },
@@ -348,10 +348,10 @@ export async function supplierPayment(input: SupplierPaymentInput, desk: Desk): 
   const card = emptyCard("Save this payment?", seller.name);
   card.lines.push(
     { label: "Paid", value: `${money(amount, currency)} (${input.method})` }, { label: "Day", value: shortDay(input.date) },
-    { label: "We owe", value: moved(before, after, currency) },
+    { label: "We have to pay", value: moved(before, after, currency) },
   );
   if (note !== null) card.lines.push({ label: "Note", value: note });
-  if (after < 0) card.warnings.push(`This is ${money(Math.min(amount, -after), currency)} more than we owe ${seller.name}. It stays as an advance.`);
+  if (after < 0) card.warnings.push(`This is ${money(Math.min(amount, -after), currency)} more than we have to pay ${seller.name}. It stays as advance.`);
   return {
     payload: { person_id: seller.id, balance: seller.balance, amount, method: input.method, date: input.date, note },
     card,

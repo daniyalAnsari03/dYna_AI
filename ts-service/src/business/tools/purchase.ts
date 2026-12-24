@@ -162,7 +162,7 @@ export const preparePurchase = defineTool({
       extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
     },
   },
-  busy: "Preparing the bill",
+  busy: "Making the card",
   card: "purchase",
 });
 
@@ -181,7 +181,7 @@ export const preparePurchaseReturn = defineTool({
   },
   roles: BOOKS, sections: ["purchases"], step: 4,
   example: { say: "send 4 mugs of purchase 88 back", input: { purchase_no: 88, items: [{ product_id: P, qty: 4, unit: "piece" }], note: null } },
-  busy: "Preparing the return",
+  busy: "Making the card",
   card: "purchase_return",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -197,7 +197,7 @@ export const preparePurchaseCancel = defineTool({
   input: { purchase_no: purchaseNo, reason: z.string().min(1).max(200).describe("Why, in the person's words. Ask when it was not said.") },
   roles: HEADS, sections: ["purchases"], step: 4,
   example: { say: "purchase 88 was entered twice, cancel it", input: { purchase_no: 88, reason: "entered twice" } },
-  busy: "Preparing the cancellation",
+  busy: "Making the card",
   card: "purchase_cancel",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -218,7 +218,7 @@ export const prepareSupplier = defineTool({
   },
   roles: BOOKS, sections: ["suppliers"], step: 4,
   example: { say: "add supplier Example Wholesale, we owe 20 thousand", input: { person_id: null, name: "Example Wholesale", phone: null, opening_balance: 20000 } },
-  busy: "Preparing the supplier",
+  busy: "Making the card",
   card: "supplier",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
@@ -240,6 +240,6 @@ export const prepareSupplierPayment = defineTool({
   },
   roles: BOOKS, sections: ["suppliers"], step: 4,
   example: { say: "paid Example Wholesale 10000 from the bank", input: { person_id: S, amount: 10000, method: "bank", date: "2026-01-15", note: null } },
-  busy: "Preparing the payment",
+  busy: "Making the card",
   card: "supplier_payment",
 });

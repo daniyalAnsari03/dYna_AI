@@ -31,7 +31,7 @@ function UnitField({ product, unit, onPick }: { product: Product; unit: string; 
 function Outlook({ product, after }: { product: Product; after: number | null }) {
   return (
     <p className="leading-[1.5] text-text-secondary">
-      In the record: <span className="font-medium text-text">{amount(product.stock)} {product.base_unit}</span>
+      In dYna: <span className="font-medium text-text">{amount(product.stock)} {product.base_unit}</span>
       {after !== null && (
         <>
           {" "}→ <span className="font-medium text-text">{amount(Math.round(after * 1000) / 1000)} {product.base_unit}</span>

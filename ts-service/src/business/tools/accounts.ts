@@ -128,7 +128,7 @@ export const prepareExpense = defineTool({
   },
   roles: BOOKS, sections: ["expenses"], step: 5,
   example: { say: "paid 12000 for electricity", input: { category: "electricity", amount: 12000, method: "cash", date: "2026-01-15", note: null } },
-  busy: "Preparing the expense",
+  busy: "Making the card",
   card: "expense",
   // written as a plain expense, the salary or the advance would be missing at the person
   toInput: (input, run) => (run.mine.shop.sections.includes("salary") && /^(monthly |staff |employee )?(salary|salaries|wages?|salary advance|staff advance|advance)$/i.test(input.category.trim())
@@ -147,7 +147,7 @@ export const prepareExpenseCancel = defineTool({
   input: { expense_no: z.number().int().positive().describe("The number of the expense from list_expenses."), reason: z.string().min(1).max(200).describe("Why, in the person's words.") },
   roles: HEADS, sections: ["expenses"], step: 5,
   example: { say: "expense 31 was wrong", input: { expense_no: 31, reason: "entered wrong" } },
-  busy: "Preparing the cancellation",
+  busy: "Making the card",
   card: "expense_cancel",
 });
 
@@ -162,7 +162,7 @@ export const prepareMoneyMove = defineTool({
   input: { from_id: accountId("The account the money leaves"), to_id: accountId("The account the money goes to"), amount, date: day },
   roles: BOOKS, sections: ["cash"], step: 5,
   example: { say: "put 50 thousand from cash in the bank", input: { from_id: A, to_id: B, amount: 50000, date: "2026-01-15" } },
-  busy: "Preparing the move",
+  busy: "Making the card",
   card: "money_move",
   toInput: (input) => ({ ...input, note: null }),
 });
@@ -181,7 +181,7 @@ export const prepareOwnerMoney = defineTool({
   },
   roles: HEADS, sections: ["cash"], step: 5,
   example: { say: "I took 20 thousand home", input: { kind: "out", amount: 20000, method: "cash", date: "2026-01-15", note: null } },
-  busy: "Preparing the entry",
+  busy: "Making the card",
   card: "owner_money",
 });
 
@@ -196,7 +196,7 @@ export const prepareDayClosing = defineTool({
   input: { date: Day.describe("The day that is closed; today unless another day was said."), counted: money("The cash that was really counted."), note },
   roles: BOOKS, sections: ["cash"], step: 5,
   example: { say: "close the day, 48200 counted", input: { date: "2026-01-15", counted: 48200, note: null } },
-  busy: "Preparing the closing",
+  busy: "Making the card",
   card: "day_closing",
   toInput: (input) => ({ ...input, method: "cash" }),
 });
@@ -265,7 +265,7 @@ export const prepareAttendance = defineTool({
   },
   roles: BOOKS, sections: ["salary"], step: 7,
   example: { say: "the helper did not come today", input: { date: "2026-01-15", items: [{ employee_id: A, state: "absent" }] } },
-  busy: "Preparing the attendance",
+  busy: "Making the card",
   card: "attendance",
   toInput: (input, run) => (input.date > run.today ? problem("wrong_dates", "This day has not come yet.", "Ask which day is meant.") : input),
 });
@@ -284,7 +284,7 @@ export const prepareStaffAdvance = defineTool({
   },
   roles: BOOKS, sections: ["salary"], step: 7,
   example: { say: "the helper took 2000 in advance", input: { employee_id: A, amount: 2000, method: "cash", date: "2026-01-15", note: null } },
-  busy: "Preparing the advance",
+  busy: "Making the card",
   card: "staff_advance",
 });
 
@@ -303,7 +303,7 @@ export const prepareSalary = defineTool({
   },
   roles: BOOKS, sections: ["salary"], step: 7,
   example: { say: "pay the helper's salary for January", input: { employee_id: A, month: "2026-01", bonus: null, method: "cash" } },
-  busy: "Preparing the salary",
+  busy: "Making the card",
   card: "salary",
   toInput: (input, run) => ({ ...input, date: run.today }),
 });

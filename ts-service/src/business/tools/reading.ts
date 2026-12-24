@@ -133,7 +133,7 @@ export async function toPay({ shop, mine }: Pick<Run, "shop" | "mine">) {
   if (!sees(mine, ...BUYING)) return null;
   const { owed, total } = await shop.suppliers(null, true, 1, 0);
   return {
-    tile: { label: "To pay", value: money(owed, mine.shop.currency), note: total === 0 ? null : `${total} ${total === 1 ? "supplier" : "suppliers"}` },
+    tile: { label: "Money to pay", value: money(owed, mine.shop.currency), note: total === 0 ? null : `${total} ${total === 1 ? "supplier" : "suppliers"}` },
     data: { we_owe_suppliers_in_total: owed, suppliers_we_owe: total },
   };
 }
@@ -148,7 +148,7 @@ async function inCash({ shop, mine }: Pick<Run, "shop" | "mine">) {
   const { balance, last_count } = cash;
   return {
     tile: {
-      label: "Cash", value: balance === null ? "Not known" : money(balance, mine.shop.currency),
+      label: "Cash", value: balance === null ? "Not set" : money(balance, mine.shop.currency),
       note: last_count === null ? "count it once to start" : `counted on ${shortDay(last_count.day)}`,
     },
     data: { cash_in_the_shop: balance ?? "not known, it was never counted" },
@@ -182,7 +182,7 @@ export async function salesToday({ shop, mine }: Pick<Run, "shop" | "mine">, tod
   ]);
   const tiles: Tile[] = [
     { label: own ? "My sales today" : "Sales today", value: money(day.sum, currency), note: day.open > 0 ? `${money(day.open, currency)} not paid yet` : null },
-    ...(customers === null ? [] : [{ label: "Customers owe", value: money(customers.owed, currency), note: customers.total === 0 ? null : `${customers.total} ${customers.total === 1 ? "customer" : "customers"}` }]),
+    ...(customers === null ? [] : [{ label: "Money to get", value: money(customers.owed, currency), note: customers.total === 0 ? null : `${customers.total} ${customers.total === 1 ? "customer" : "customers"}` }]),
     ...(pay === null ? [] : [pay.tile]),
     ...(profit === null ? [] : [profit.tile]),
     ...(cash === null ? [] : [cash.tile]),

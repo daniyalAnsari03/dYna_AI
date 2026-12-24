@@ -116,13 +116,13 @@ function Products({ business }: { business: MyBusiness }) {
         <h1 className={`${TITLE} mr-auto`}>Products & stock</h1>
         {!phone && !nothingYet && (
           <button type="button" disabled={exporting} onClick={() => void save()} className={`${GHOST_BTN} !px-4`}>
-            <Icon name="file" size={16} /> {exporting ? "Exporting…" : "Export Excel"}
+            <Icon name="file" size={16} /> {exporting ? "Making file…" : "Get Excel file"}
           </button>
         )}
         {!phone && leader && (
           <>
             <button type="button" onClick={() => openDialog({ kind: "import" })} className={`${GHOST_BTN} !px-4`}>
-              <Icon name="download" size={16} /> Import Excel
+              <Icon name="download" size={16} /> Add from Excel
             </button>
             <button type="button" onClick={() => openDialog({ kind: "form", product: null })} className={`${MAIN_BTN} !px-4`}>
               <Icon name="plus" size={16} strokeWidth={2} /> Add product
@@ -183,7 +183,7 @@ function Products({ business }: { business: MyBusiness }) {
           )}
           {phone && (
             <button type="button" disabled={exporting} onClick={() => void save()} className={`${GHOST_BTN} shrink-0`}>
-              <Icon name="file" size={17} /> {exporting ? "Exporting…" : "Export Excel"}
+              <Icon name="file" size={17} /> {exporting ? "Making file…" : "Get Excel file"}
             </button>
           )}
         </>
@@ -284,13 +284,13 @@ function Empty({ first, leader, low }: { first: boolean; leader: boolean; low: b
             ? "No products yet. Add them one by one, or bring your whole list from Excel."
             : "No products yet. The owner or a manager adds them."
           : low
-            ? "Nothing is running low."
-            : "No product was found for this search."}
+            ? "Nothing is almost finished."
+            : "No product found."}
       </p>
       {first && leader && (
         <div className="flex gap-2.5">
           <button type="button" onClick={() => openDialog({ kind: "import" })} className={GHOST_BTN}>
-            Import Excel
+            Add from Excel
           </button>
           <button type="button" onClick={() => openDialog({ kind: "form", product: null })} className={MAIN_BTN}>
             Add product

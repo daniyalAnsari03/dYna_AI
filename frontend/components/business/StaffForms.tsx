@@ -65,7 +65,7 @@ export function PersonForm({ person, currency, busy, setBusy }: Money & { person
         {person !== null && <DayField label="Last day of work" value={left} onChange={setLeft} />}
       </div>
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-        {person === null ? "This list is only for work and salary. To let somebody use dYna, invite them on the page Team." : "Leave the last day empty as long as the person works here. A new salary counts for every month that is not paid yet."}
+        {person === null ? "This list is only for work and salary. To let a person use dYna, add them on the Team page." : "Leave the last day empty while the person works here. A new salary is used for all unpaid months."}
       </p>
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
@@ -79,12 +79,12 @@ export function PersonForm({ person, currency, busy, setBusy }: Money & { person
 export function PersonDetails({ person, leader, currency }: { person: Person; leader: boolean; currency: string }) {
   const rows: [string, string][] = [
     ["Salary for one month", amount(person.salary)],
-    ["Open advances", amount(person.advance_open)],
+    ["Advance not cut yet", amount(person.advance_open)],
     ...(person.job === null ? [] : [["Work", person.job] as [string, string]]),
     ...(person.phone === null ? [] : [["Phone", person.phone] as [string, string]]),
     ["First day", dayLabel(person.started_on)],
     ...(person.left_on === null ? [] : [["Last day", dayLabel(person.left_on)] as [string, string]]),
-    ["This month", [`${person.present} present`, person.absent > 0 ? `${person.absent} absent` : "", person.half > 0 ? `${person.half} half` : "", person.leave > 0 ? `${person.leave} leave` : "", person.missing.length > 0 ? `${person.missing.length} without an entry` : ""].filter(Boolean).join(", ")],
+    ["This month", [`${person.present} present`, person.absent > 0 ? `${person.absent} absent` : "", person.half > 0 ? `${person.half} half` : "", person.leave > 0 ? `${person.leave} leave` : "", person.missing.length > 0 ? `${person.missing.length} not marked` : ""].filter(Boolean).join(", ")],
   ];
   return (
     <>
@@ -100,7 +100,7 @@ export function PersonDetails({ person, leader, currency }: { person: Person; le
       </div>
       {leader && (
         <div className={`${BOX} shrink-0`}>
-          <Row left={<IconBox name="pencil" />} title="Edit" sub="Name, salary, first and last day" onClick={() => openDialog({ kind: "person-form", person })} />
+          <Row left={<IconBox name="pencil" />} title="Change" sub="Name, salary, first and last day" onClick={() => openDialog({ kind: "person-form", person })} />
         </div>
       )}
     </>
@@ -124,7 +124,7 @@ export function AdvanceForm({ person, currency, busy, setBusy }: Money & { perso
         else void checked.check((id) => checkAdvance(id, person.id, { amount: value, method, date, note: note.trim() || null }));
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">Money before the salary. The next salary takes it off by itself.</p>
+      <p className="leading-[1.5] text-text-secondary">Money given before salary. It is cut from the next salary.</p>
       <NumberField label="Amount" value={sum} after={currency} autoFocus onChange={setSum} />
       <div className="flex gap-3">
         <MethodField value={method} onPick={setMethod} />
@@ -162,7 +162,7 @@ export function PaySalaryForm({ id, month: fixed, currency, busy, setBusy, child
         <MethodField value={method} onPick={setMethod} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
-      <p className="text-[12.5px] leading-[1.45] text-text-secondary">dYna takes off absent days and open advances. You see all of it before you save.</p>
+      <p className="text-[12.5px] leading-[1.45] text-text-secondary">dYna cuts absent days and advance. You see everything before you save.</p>
     </CheckedForm>
   );
 }
@@ -180,7 +180,7 @@ export function SalaryDetails({ salary, leader, ...form }: Money & { salary: Sal
     ...(off.off_not_here > 0 ? [[`Not here, ${days(salary.days_not_here)}`, minus(off.off_not_here)] as [string, string]] : []),
     ...(off.off_absent > 0 ? [[`Absent, ${days(salary.days_absent)}`, minus(off.off_absent)] as [string, string]] : []),
     ...(paid !== null && paid.bonus > 0 ? [["Bonus", `+${amount(paid.bonus)}`] as [string, string]] : []),
-    ...(advance > 0 ? [["Advance taken off", minus(advance)] as [string, string]] : []),
+    ...(advance > 0 ? [["Advance cut", minus(advance)] as [string, string]] : []),
     [paid === null ? "To pay" : "Paid", amount(toPay(salary))],
     ...(paid === null ? [] : [["Day", dayLabel(paid.day)], ...(paid.method === null ? [] : [["Paid by", PLACE[paid.method]]]), ["By", paid.by]] as [string, string][]),
   ];
@@ -190,7 +190,7 @@ export function SalaryDetails({ salary, leader, ...form }: Money & { salary: Sal
       <Facts rows={rows} />
       <p className="px-0.5 text-[12.5px] leading-[1.45] text-text-secondary">
         Amounts in {form.currency}
-        {paid === null && salary.missing.length > 0 && `. ${days(salary.missing.length)} without attendance count as worked`}
+        {paid === null && salary.missing.length > 0 && `. ${days(salary.missing.length)} days not marked are counted as present`}
       </p>
     </>
   );
@@ -222,11 +222,11 @@ export function SalaryCancelForm({ salary, busy, setBusy }: Busy & { salary: Sal
       busy={busy}
       saveLabel="Cancel the salary"
       onCheck={() => {
-        if (reason.trim() === "") checked.setError("Write why it is cancelled.");
+        if (reason.trim() === "") checked.setError("Write why you cancel it.");
         else void checked.check((id) => checkSalaryCancel(id, salary.employee_id, { month: salary.month, reason: reason.trim() }));
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">The money goes back into the record, and advances that were taken off are open again.</p>
+      <p className="leading-[1.5] text-text-secondary">The money comes back, and the advance is not cut any more.</p>
       <TextField label="Reason" value={reason} maxLength={200} placeholder={EXAMPLE} autoFocus onChange={setReason} />
     </CheckedForm>
   );
@@ -251,7 +251,7 @@ export function TaxForm({ tax, busy, setBusy }: Busy & { tax: Pick<TaxReport, "r
       <NumberField label="GST in percent" value={rate} after="%" autoFocus onChange={setRate} />
       <TextField label="Tax number" value={taxNo} maxLength={40} placeholder={EXAMPLE} onChange={setTaxNo} />
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-        Your prices stay as they are and hold the GST already. From now on every sale keeps its share, and the bill names it. Older sales do not change. Leave the rate empty for no GST.
+        Your prices do not change. GST is already inside the price. New bills will show the GST. Old sales do not change. Leave empty for no GST.
       </p>
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>

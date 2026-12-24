@@ -44,7 +44,7 @@ export type OpenChat = {
 };
 
 const LOADING: OpenChat = { status: "loading", title: "", turns: [], more: false, problem: null, live: null, busy: false };
-const CUT_OFF = "This answer was cut off. Please send your message again.";
+const CUT_OFF = "The answer stopped. Please send your message again.";
 const POLL_MS = 2500;
 const POLLS = 110;
 

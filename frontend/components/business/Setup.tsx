@@ -15,7 +15,7 @@ import TeamStep from "./TeamStep";
 
 const STEPS = [
   { name: "Your business", hint: "Name and type" },
-  { name: "What you need", hint: "Sections" },
+  { name: "What you need", hint: "What you use" },
   { name: "Your team", hint: "Invite people" },
 ] as const;
 
@@ -91,10 +91,10 @@ export default function Setup() {
   const title = ["Tell us about your business", "Choose what you need", "Invite your team"][step - 1];
   const sub = [
     phone ? "You can change this later." : "You can change all of this later.",
-    phone ? PICKED[form.kind] : `${PICKED[form.kind]} Turn any of them on or off.`,
-    phone ? "You can skip this." : "Each person sees only what their role allows. You can skip this.",
+    phone ? PICKED[form.kind] : `${PICKED[form.kind]} You can turn any of them on or off.`,
+    phone ? "You can skip this." : "Each person sees only what their job needs. You can skip this.",
   ][step - 1];
-  const nextLabel = busy ? "Saving…" : step === 3 ? "Open workspace" : "Continue";
+  const nextLabel = busy ? "Saving…" : step === 3 ? "Open my shop" : "Continue";
 
   const body = (
     <>
@@ -212,11 +212,11 @@ export default function Setup() {
           </div>
         </div>
         <aside
-          aria-label="Your workspace"
+          aria-label="Your shop"
           className="chat-scrollbar flex flex-col gap-[3px] overflow-y-auto border-l border-side-line px-5 py-7 max-xl:hidden"
           style={{ background: "var(--side)" }}
         >
-          <p className="mb-2.5 text-[12.5px] text-text-secondary">Your workspace</p>
+          <p className="mb-2.5 text-[12.5px] text-text-secondary">Your shop</p>
           <div className="px-2 pb-2.5">
             <BusinessLogo size={20} />
           </div>

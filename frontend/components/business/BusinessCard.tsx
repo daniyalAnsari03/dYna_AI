@@ -59,8 +59,8 @@ export function CardContent({ card }: { card: Card }) {
 
 const CLOSED: Record<Exclude<CardState, "open" | "saved">, string> = {
   denied: "Not saved",
-  replaced: "Not saved, a newer card took its place",
-  expired: "Not saved, the card is older than 24 hours",
+  replaced: "Not saved. There is a newer card.",
+  expired: "Not saved. This card is more than 1 day old.",
 };
 
 const SMALL = "max-lg:!h-[38px] max-lg:flex-1 max-lg:!rounded-[19px] max-lg:!text-[15px]";
@@ -113,7 +113,7 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
           <div className="flex min-h-[46px] items-center gap-2.5 px-[17px] py-2.5 max-lg:px-4">
             <Icon name="shieldPlain" size={17} />
             <h3 className="min-w-0 flex-1 font-semibold max-lg:text-[16px]">{card.title}</h3>
-            {isRenewed(shown.id) && <Pill>New figures</Pill>}
+            {isRenewed(shown.id) && <Pill>New numbers</Pill>}
           </div>
         )}
         <CardContent card={card} />
@@ -121,13 +121,13 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
           <div className="flex flex-col gap-2.5 px-[17px] pb-[17px] pt-1 max-lg:px-4 max-lg:pb-3.5">
             {isRenewed(shown.id) && (
               <p className="text-[13px] leading-[1.45] text-text-secondary">
-                The figures changed after the first card. Please check this one.
+                The numbers are new now. Please check again.
               </p>
             )}
             <ErrorLine>{error}</ErrorLine>
             <div className="flex justify-end gap-2.5">
               <button type="button" disabled={busy !== null} onClick={() => void press(false)} className={`${GHOST_BTN} ${SMALL}`}>
-                {busy === "deny" ? "Closing…" : "Deny"}
+                {busy === "deny" ? "Closing…" : "No"}
               </button>
               <button type="button" disabled={busy !== null} onClick={() => void press(true)} className={`${MAIN_BTN} ${SMALL}`}>
                 {busy === "allow" ? "Saving…" : "Allow"}

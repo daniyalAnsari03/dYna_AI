@@ -30,7 +30,7 @@ export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sa
     ...(sale.tax_rate === null ? [] : [{ label: `Includes GST ${qty(sale.tax_rate)}%`, value: cash(sale.tax) }]),
     total,
     ...(back || sale.cancelled ? [] : [
-      ...(sale.returned > 0 ? [{ label: "Goods returned", value: `-${cash(sale.returned)}` }] : []),
+      ...(sale.returned > 0 ? [{ label: "Goods came back", value: `-${cash(sale.returned)}` }] : []),
       ...(sale.open > 0 ? [{ label: "Paid", value: cash(Math.max(paid, 0)) }, { label: "Still to pay", value: cash(sale.open) }] : []),
     ]),
   ];
@@ -38,7 +38,7 @@ export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sa
   const names = [shop.name, sale.person?.name ?? "", ...sale.items.map((item) => item.name)];
   return {
     title: back ? `Return ${sale.no}` : `Bill ${sale.no}`,
-    subtitle: sale.cancelled ? "CANCELLED" : back ? `Goods returned from bill ${sale.of_sale}` : "",
+    subtitle: sale.cancelled ? "CANCELLED" : back ? `Goods came back from bill ${sale.of_sale}` : "",
     date: shortDay(sale.day), business: tidy(shop.name), businessInfo: [shop.city ?? "", seller].filter((part) => part !== "").join("\n"),
     details, numbers: [], totals, rtl: mostlyUrdu(names),
     sections: [{

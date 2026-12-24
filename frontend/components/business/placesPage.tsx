@@ -61,7 +61,7 @@ function Places({ business }: { business: MyBusiness }) {
           <span className="ml-auto flex gap-2.5 max-lg:ml-0">
             {!moves && place !== undefined && (
               <button type="button" onClick={() => openDialog({ kind: "place-form", place })} className={TOGGLE}>
-                Edit place
+                Change place
               </button>
             )}
             <button type="button" onClick={() => openDialog({ kind: "place-form", place: null })} className={`${TOGGLE} max-lg:hidden`}>
@@ -76,7 +76,7 @@ function Places({ business }: { business: MyBusiness }) {
       ) : !several ? (
         <Empty
           icon="shop"
-          text={leader ? "All goods are in the shop itself. Add a godown or a branch, then you can move goods there and see what lies where." : "All goods are in the shop itself. The owner or a manager can add a godown."}
+          text={leader ? "All goods are in your shop. Add a godown or branch to move goods there." : "All goods are in your shop. The owner or a manager can add a godown."}
           button={leader ? "New place" : null}
           onClick={() => openDialog({ kind: "place-form", place: null })}
         />
@@ -96,12 +96,12 @@ function Goods({ place }: { place: Place }) {
   const text = (value: number, unit: string) => `${amount(value)} ${unit}`;
   return (
     <>
-      {place.main && <p className="text-[13px] leading-[1.45] text-text-secondary">Goods are bought, sold and counted here. The other places only keep them.</p>}
+      {place.main && <p className="text-[13px] leading-[1.45] text-text-secondary">You buy, sell and count goods here. Other places only keep them.</p>}
       <ErrorLine>{error}</ErrorLine>
       {list === null ? (
         error === null && <Lines />
       ) : list.total === 0 ? (
-        <Empty icon="box" text={`Nothing lies in ${place.name}.`} button={null} onClick={() => undefined} />
+        <Empty icon="box" text={`Nothing is in ${place.name}.`} button={null} onClick={() => undefined} />
       ) : (
         <>
           {phone ? (
@@ -167,7 +167,7 @@ function Moves() {
 export const ExpiryPage = () => <WithBusiness>{(business) => (hasExpiry(business) ? <Expiry business={business} /> : <Leave />)}</WithBusiness>;
 
 const SPANS = [
-  { key: "0", label: "Expired by today" },
+  { key: "0", label: "Expired now" },
   { key: "30", label: "Next 30 days" },
   { key: "90", label: "Next 90 days" },
   { key: "365", label: "Next 12 months" },
@@ -183,10 +183,10 @@ function Expiry({ business }: { business: MyBusiness }) {
   const open = (row: ExpiryRow) => (row.purchase_no === undefined ? undefined : () => openDialog({ kind: "purchase", no: row.purchase_no! }));
   return (
     <>
-      <Head title="Expiry & batch" button={null} onClick={() => undefined} />
+      <Head title="Expiry dates" button={null} onClick={() => undefined} />
       <Bar>
         <Filter label="Time" value={span} options={SPANS} onPick={setSpan} />
-        {list !== null && list.expired > 0 && <p className="text-[13px] text-text-secondary">{list.expired === 1 ? "1 is past its date" : `${list.expired} are past their date`}</p>}
+        {list !== null && list.expired > 0 && <p className="text-[13px] text-text-secondary">{list.expired === 1 ? "1 is expired" : `${list.expired} are expired`}</p>}
       </Bar>
       <ErrorLine>{error}</ErrorLine>
       {list === null ? (
@@ -194,7 +194,7 @@ function Expiry({ business }: { business: MyBusiness }) {
       ) : list.total === 0 ? (
         <Empty
           icon="clock"
-          text={span === "0" ? "Nothing is past its date." : `Nothing expires in this time. A date comes from the supplier bill${leader ? ": write it there next to the product" : ""}.`}
+          text={span === "0" ? "Nothing is expired." : `Nothing expires in these days. The date comes from the supplier bill${leader ? ": write it there next to the product" : ""}.`}
           button={null}
           onClick={() => undefined}
         />
@@ -239,7 +239,7 @@ function Expiry({ business }: { business: MyBusiness }) {
           {list.rows.length < list.total && <More onClick={() => void more()} />}
           {leader && (
             <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-              Threw something away? Open the product, choose Add stock and the reason Expired. The nearest date goes first.
+              Did you throw goods away? Open the product, press Add stock, choose Expired.
             </p>
           )}
         </>

@@ -49,7 +49,7 @@ export function ExpenseForm({ currency, busy, setBusy }: Props) {
       busy={busy}
       onCheck={() => {
         const value = typedNumber(sum);
-        const problem = kind.trim() === "" ? "Write what the money was for." : missing(value, date);
+        const problem = kind.trim() === "" ? "Write what you spent the money on." : missing(value, date);
         if (problem !== null) checked.setError(problem);
         else void checked.check((id) => checkExpense(id, { category: kind.trim(), amount: value!, method, date, note: note.trim() || null }));
       }}
@@ -86,7 +86,7 @@ export function ExpenseDetails({ expense, leader, currency }: { expense: Expense
       <p className="px-0.5 text-[12.5px] text-text-secondary">Amounts in {currency}</p>
       {leader && !expense.cancelled && (
         <div className={`${BOX} shrink-0`}>
-          <Row left={<IconBox name="trash" />} title={<span className="text-bad">Cancel this expense</span>} sub="It stays in the record, the money goes back" onClick={() => openDialog({ kind: "expense-cancel", expense })} />
+          <Row left={<IconBox name="trash" />} title={<span className="text-bad">Cancel this expense</span>} sub="It stays in the list. The money comes back." onClick={() => openDialog({ kind: "expense-cancel", expense })} />
         </div>
       )}
     </>
@@ -102,11 +102,11 @@ export function ExpenseCancelForm({ expense, busy, setBusy }: Busy & { expense: 
       busy={busy}
       saveLabel="Cancel the expense"
       onCheck={() => {
-        if (reason.trim() === "") checked.setError("Write why it is cancelled.");
+        if (reason.trim() === "") checked.setError("Write why you cancel it.");
         else void checked.check((id) => checkExpenseCancel(id, expense.no, reason.trim()));
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">For a wrong amount, cancel this one and enter the right one.</p>
+      <p className="leading-[1.5] text-text-secondary">Wrong amount? Cancel this one and write the right one.</p>
       <TextField label="Reason" value={reason} maxLength={200} placeholder={EXAMPLE} autoFocus onChange={setReason} />
     </CheckedForm>
   );
@@ -178,7 +178,7 @@ export function OwnerMoneyForm({ currency, busy, setBusy }: Props) {
         else void checked.check((id) => checkOwnerMoney(id, { kind, amount: value!, method, date, note: note.trim() || null }));
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">Private money of the owner. It is no expense and does not change the profit.</p>
+      <p className="leading-[1.5] text-text-secondary">The owner&apos;s own money. It is not an expense. Profit does not change.</p>
       <ChoiceField
         label="What happened"
         value={kind === "out" ? "The owner took money out" : "The owner put money in"}
@@ -212,13 +212,13 @@ export function CountMoneyForm({ closing, currency, busy, setBusy }: Props & { c
       busy={busy}
       onCheck={() => {
         const value = typedNumber(sum);
-        if (value === null || Number.isNaN(value)) checked.setError(closing ? "Count the cash and write the amount." : "Write the balance, as a number.");
+        if (value === null || Number.isNaN(value)) checked.setError(closing ? "Count the cash and write the amount." : "Write the money, as a number.");
         else if (date === "") checked.setError("Choose the day.");
         else void checked.check((id) => checkCount(id, { method, date, counted: value, note: note.trim() || null }));
       }}
     >
       <p className="leading-[1.5] text-text-secondary">
-        {closing ? "Count the cash first, then write what you counted. dYna compares it with the record." : "Write the balance as the bank or the wallet shows it now."}
+        {closing ? "Count the cash and write it here. dYna will check it." : "Write the money your bank or wallet shows now."}
       </p>
       {!closing && (
         <ChoiceField

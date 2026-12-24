@@ -46,7 +46,7 @@ export type RateList = { id: string; name: string; rev: number; items: RateItem[
 export type Area = { name: string; customers: number; owed: number; seller_id: string | null; seller: string | null };
 export type Areas = { rows: Area[]; without: number; members: { user_id: string; name: string; role: Role }[] };
 
-export const PAPER: Record<OrderKind, string> = { order: "Order", quotation: "Quotation" };
+export const PAPER: Record<OrderKind, string> = { order: "Order", quotation: "Price offer" };
 
 const seller = ({ me }: MyBusiness) => me.role !== "accounts";
 const heads = ({ me }: MyBusiness) => me.role === "owner" || me.role === "manager";

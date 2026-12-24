@@ -213,7 +213,7 @@ export function BusinessDialog({
 
 export function RoleList({ role, onPick }: { role: StaffRole | null; onPick: (role: StaffRole) => void }) {
   return (
-    <div role="radiogroup" aria-label="Role" className={`${BOX} shrink-0`}>
+    <div role="radiogroup" aria-label="Job" className={`${BOX} shrink-0`}>
       {STAFF.map((item) => (
         <Row
           key={item.role}

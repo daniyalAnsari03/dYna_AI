@@ -41,13 +41,13 @@ export const shownCard = (draft: Draft): ShownCard => ({
 
 /** What the database refused, in words for the person. */
 const REFUSED: Partial<Record<string, Problem>> = {
-  not_allowed: problem("not_allowed", "Your role may not save this.", "Say plainly that the owner or a manager has to do it."),
+  not_allowed: problem("not_allowed", "Your job cannot save this.", "Say plainly that the owner or a manager has to do it."),
   not_found: problem("not_found", "This is no longer in the shop.", "Look it up again."),
   name_taken: problem("name_taken", "A product with this name is already in the shop.", "Use another name, or change the product that is there."),
-  unit_fixed: problem("unit_fixed", "The unit of this product cannot change, because its stock was recorded in it.", "Add a bigger unit instead, or make a new product."),
+  unit_fixed: problem("unit_fixed", "You cannot change the unit, because stock is saved in it.", "Add a bigger unit instead, or make a new product."),
   too_little: problem("too_little", "There is not enough stock for this.", "Read the stock again."),
-  changed: problem("changed", "The figures changed meanwhile.", "Read them again and prepare a new card."),
-  card_differs: problem("card_differs", "The card on this screen is not the newest one.", "Load the page again."),
+  changed: problem("changed", "The numbers changed.", "Read them again and prepare a new card."),
+  card_differs: problem("card_differs", "This card is old.", "Load the page again."),
 };
 
 export class Cards {
@@ -73,7 +73,7 @@ export class Cards {
       if (error instanceof BusinessProblem) {
         return problem("not_found", "This file is not here.", "Ask the person to attach the Excel file again.");
       }
-      if (error instanceof FileProblem) return problem(error.code, "This file could not be read as an Excel list.", "Ask for a normal .xlsx file with headings in the first row.");
+      if (error instanceof FileProblem) return problem(error.code, "This Excel file cannot be read.", "Ask for a normal .xlsx file with headings in the first row.");
       throw error;
     }
   }

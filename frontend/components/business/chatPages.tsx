@@ -51,7 +51,7 @@ export function useNewChat() {
 export function deleteState(chat: ChatRow, done?: () => void): ConfirmState {
   return {
     title: "Delete this chat?",
-    body: `"${chat.title}" is taken off your list. What was saved from it stays saved.`,
+    body: `"${chat.title}" is removed from your list. Saved work stays saved.`,
     confirmLabel: "Delete",
     run: async () => {
       await removeChat(chat.id);
@@ -70,9 +70,9 @@ export function firstQuestions(business: MyBusiness): string[] {
   const cash = hasCash(business) ? ["How much cash is there?"] : [];
   const staff = hasStaff(business) ? ["Show me the attendance of this month"] : [];
   const dated = hasExpiry(business) ? ["What expires soon?"] : [];
-  if (business.me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?", ...buying, ...cash, ...staff];
-  const both = ["Which products are low in stock?", "Show me the sales of today", "Make a new sale", ...(takesOrders(business) ? ["Which orders have to go out?"] : []), ...dated];
-  return leads(business) ? [...both, "What was my profit this month?", ...buying, ...cash, ...staff] : both;
+  if (business.me.role === "accounts") return ["Show me the sales of today", "Who has not paid yet?", ...buying, ...cash, ...staff];
+  const both = ["Which products are almost finished?", "Show me the sales of today", "Make a new sale", ...(takesOrders(business) ? ["Which orders have to go out?"] : []), ...dated];
+  return leads(business) ? [...both, "How much profit this month?", ...buying, ...cash, ...staff] : both;
 }
 
 function NewChat({ business }: { business: MyBusiness }) {
@@ -81,12 +81,12 @@ function NewChat({ business }: { business: MyBusiness }) {
   return (
     <InputPage
       width={WIDTH}
-      footer={<BusinessInput autoFocus placeholder="Ask about your business" adds={addsOf(business)} onSend={start} />}
+      footer={<BusinessInput autoFocus placeholder="Ask about your shop" adds={addsOf(business)} onSend={start} />}
     >
       <div>
         <h1 className={TITLE}>What do you need?</h1>
         <p className="mt-1.5 leading-[1.5] text-text-secondary">
-          Write it in your own words. Nothing is saved before you press Allow.
+          Write in your own words. Nothing is saved until you press Allow.
         </p>
       </div>
       <div className="flex flex-wrap gap-2.5">
@@ -220,7 +220,7 @@ function Chat({ id, business }: { id: string; business: MyBusiness }) {
     return (
       <div className="m-auto flex max-w-[380px] flex-col items-center gap-4 px-6 text-center max-lg:absolute max-lg:inset-0 max-lg:m-0 max-lg:max-w-none max-lg:justify-center">
         <p role="alert" className="leading-[1.5] text-text-secondary">
-          {chat.status === "missing" ? "This chat was deleted or does not belong to you." : chat.problem}
+          {chat.status === "missing" ? "This chat is not here." : chat.problem}
         </p>
         <button
           type="button"

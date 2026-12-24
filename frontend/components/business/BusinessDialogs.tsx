@@ -41,7 +41,7 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "add-place":
       return "Add";
     case "place-form":
-      return dialog.place === null ? "New place" : "Edit place";
+      return dialog.place === null ? "New place" : "Change place";
     case "move-goods":
       return "Move goods";
     case "goods":
@@ -49,7 +49,7 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "person":
       return dialog.person.name;
     case "person-form":
-      return dialog.person === null ? "New person" : "Edit person";
+      return dialog.person === null ? "New person" : "Change person";
     case "advance":
       return `Advance for ${dialog.person.name}`;
     case "pay-salary":
@@ -69,11 +69,11 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "rates":
       return dialog.name;
     case "rates-form":
-      return dialog.list === null ? "New price list" : "Edit price list";
+      return dialog.list === null ? "New price list" : "Change price list";
     case "rates-remove":
-      return `Take ${dialog.list.name} away`;
+      return `Remove ${dialog.list.name}`;
     case "area-form":
-      return dialog.area === null ? "New area" : "Edit area";
+      return dialog.area === null ? "New area" : "Change area";
     case "expense-form":
       return "New expense";
     case "expense":
@@ -83,17 +83,17 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "money-move":
       return "Move money";
     case "owner-money":
-      return "Money of the owner";
+      return "Owner's own money";
     case "count-money":
-      return dialog.closing ? "Close the day" : "Set a balance";
+      return dialog.closing ? "Close the day" : "Write the money";
     case "form":
-      return dialog.product === null ? "New product" : "Edit product";
+      return dialog.product === null ? "New product" : "Change product";
     case "stock":
       return `Stock of ${dialog.product.name}`;
     case "count":
       return `Count ${dialog.product.name}`;
     case "import":
-      return "Import products";
+      return "Add from Excel";
     case "product":
     case "history":
       return dialog.product.name;
@@ -102,11 +102,11 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "sale":
       return `Sale ${dialog.no}`;
     case "return":
-      return `Return from sale ${dialog.sale.no}`;
+      return `Goods back from sale ${dialog.sale.no}`;
     case "cancel":
       return `Cancel sale ${dialog.sale.no}`;
     case "customer-form":
-      return dialog.person === null ? "New customer" : "Edit customer";
+      return dialog.person === null ? "New customer" : "Change customer";
     case "payment":
       return `Payment of ${dialog.person.name}`;
     case "new-purchase":
@@ -116,11 +116,11 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "purchase-photo":
       return `Bill of purchase ${dialog.no}`;
     case "purchase-return":
-      return `Send back from purchase ${dialog.bill.no}`;
+      return `Send goods back, purchase ${dialog.bill.no}`;
     case "purchase-cancel":
       return `Cancel purchase ${dialog.bill.no}`;
     case "supplier-form":
-      return dialog.person === null ? "New supplier" : "Edit supplier";
+      return dialog.person === null ? "New supplier" : "Change supplier";
     case "supplier-payment":
       return `Payment to ${dialog.person.name}`;
     case "customer":
@@ -225,12 +225,12 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
 type AddRow = { title: string; sub: string; icon: IconName; dialog: BusinessDialogState };
 const ADD: readonly AddRow[] = [
   { title: "New product", sub: "Name, price and stock", icon: "box", dialog: { kind: "form", product: null } },
-  { title: "Import products", sub: "From an Excel file", icon: "file", dialog: { kind: "import" } },
+  { title: "Add from Excel", sub: "From an Excel file", icon: "file", dialog: { kind: "import" } },
 ];
 
 const ADD_BUYING: readonly AddRow[] = [
   { title: "New supplier bill", sub: "Goods that came in, with their prices", icon: "file", dialog: { kind: "new-purchase", person: null } },
-  { title: "New supplier", sub: "Name, phone and what you owe", icon: "truck", dialog: { kind: "supplier-form", person: null } },
+  { title: "New supplier", sub: "Name, phone and money to pay", icon: "truck", dialog: { kind: "supplier-form", person: null } },
 ];
 
 const ADD_PLACE: readonly AddRow[] = [
@@ -251,10 +251,10 @@ const addMoney = (business: MyBusiness): AddRow[] => [
   ...(hasExpenses(business) ? [{ title: "New expense", sub: "Rent, electricity, tea and the like", icon: "cash" as const, dialog: { kind: "expense-form" as const } }] : []),
   ...(hasCash(business)
     ? [
-        { title: "Close the day", sub: "Compare the counted cash with the record", icon: "check" as const, dialog: { kind: "count-money" as const, closing: true } },
-        { title: "Move money", sub: "For example from cash to the bank", icon: "arrowRight" as const, dialog: { kind: "money-move" as const } },
-        ...(leads(business) ? [{ title: "Money of the owner", sub: "Taken out or put in", icon: "users" as const, dialog: { kind: "owner-money" as const } }] : []),
-        { title: "Set a balance", sub: "What the bank or the wallet shows now", icon: "pencil" as const, dialog: { kind: "count-money" as const, closing: false } },
+        { title: "Close the day", sub: "Count the cash and check it", icon: "check" as const, dialog: { kind: "count-money" as const, closing: true } },
+        { title: "Move money", sub: "Like from cash to bank", icon: "arrowRight" as const, dialog: { kind: "money-move" as const } },
+        ...(leads(business) ? [{ title: "Owner's own money", sub: "Taken out or put in", icon: "users" as const, dialog: { kind: "owner-money" as const } }] : []),
+        { title: "Write the money", sub: "What the bank or the wallet shows now", icon: "pencil" as const, dialog: { kind: "count-money" as const, closing: false } },
       ]
     : []),
 ];
@@ -273,12 +273,12 @@ function archiveState(product: Product): ConfirmState {
   // one id for this question: a second press does not run twice
   const id = crypto.randomUUID();
   return {
-    title: `Take ${product.name} off the list?`,
+    title: `Remove ${product.name} from the list?`,
     body:
       product.stock > 0
-        ? `${amount(product.stock)} ${product.base_unit} are still in the record and will no longer be counted. Its history stays.`
-        : "It no longer shows in your products. Its history stays.",
-    confirmLabel: "Take off",
+        ? `${amount(product.stock)} ${product.base_unit} are still in stock. They will not be counted now. The old history stays.`
+        : "It will not show in your products. The old history stays.",
+    confirmLabel: "Remove",
     run: async () => {
       try {
         const { card } = await archiveProduct(id, product.id);
@@ -333,17 +333,17 @@ function ProductDetails({
         <>
           <div className="flex shrink-0 gap-2.5">
             <button type="button" onClick={() => openDialog({ kind: "form", product })} className={`${GHOST_BTN} flex-1`}>
-              Edit
+              Change
             </button>
             <button type="button" onClick={() => openDialog({ kind: "stock", product })} className={`${MAIN_BTN} flex-1`}>
               Add stock
             </button>
           </div>
           <div className={`${BOX} shrink-0`}>
-            <Row left={<IconBox name="check" />} title="Count stock" sub="Write what is really on the shelf" onClick={() => openDialog({ kind: "count", product })} />
+            <Row left={<IconBox name="check" />} title="Count stock" sub="Write how much is really there" onClick={() => openDialog({ kind: "count", product })} />
             {places && <Row left={<IconBox name="arrowRight" />} title="Move goods" sub="To another place" onClick={() => openDialog({ kind: "move-goods", product, from: null })} />}
             <Row left={<IconBox name="clock" />} title="Stock history" sub="The last 90 days" onClick={() => openDialog({ kind: "history", product })} />
-            <Row left={<IconBox name="trash" />} title={<span className="text-bad">Take off the list</span>} onClick={onArchive} />
+            <Row left={<IconBox name="trash" />} title={<span className="text-bad">Remove from list</span>} onClick={onArchive} />
           </div>
         </>
       )}
@@ -358,7 +358,7 @@ function History({ product }: { product: Product }) {
     <>
       <p className="text-text-secondary">Stock history of the last 90 days</p>
       {data.rows.length === 0 ? (
-        <p className="leading-[1.5]">Nothing changed in this time.</p>
+        <p className="leading-[1.5]">Nothing changed in these days.</p>
       ) : (
         <div className={`${BOX} shrink-0`}>
           <DataTable columns={data.columns} rows={data.rows} label={data.title} />

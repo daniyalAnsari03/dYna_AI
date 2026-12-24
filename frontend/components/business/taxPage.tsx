@@ -41,7 +41,7 @@ function Tax({ business }: { business: MyBusiness }) {
       ) : fresh && data.sales_without.count === 0 && data.purchases_without.count === 0 ? (
         <Empty
           icon="file"
-          text={leader ? "No GST is set. Write the rate once, then every bill names its share and this page adds up the month." : "No GST is set. The owner or a manager writes the rate."}
+          text={leader ? "No GST yet. Write the rate once. Then bills show GST and this page shows the month total." : "No GST yet. The owner or a manager writes the rate."}
           button={leader ? "Set the GST rate" : null}
           onClick={set}
         />
@@ -59,15 +59,15 @@ function Month({ report, currency }: { report: TaxReport; currency: string }) {
     <>
       <Tiles
         tiles={[
-          { label: "Collected on sales", value: `${amount(report.collected)} ${currency}`, note: `in ${bills(report.bills)}` },
-          { label: "Paid on purchases", value: `${amount(report.paid)} ${currency}`, note: `in ${bills(report.purchases_with.length)}` },
-          { label: "Difference", value: `${amount(Math.round((report.collected - report.paid) * 100) / 100)} ${currency}`, note: "collected less paid" },
+          { label: "GST from sales", value: `${amount(report.collected)} ${currency}`, note: `in ${bills(report.bills)}` },
+          { label: "GST paid on buying", value: `${amount(report.paid)} ${currency}`, note: `in ${bills(report.purchases_with.length)}` },
+          { label: "Gap", value: `${amount(Math.round((report.collected - report.paid) * 100) / 100)} ${currency}`, note: "sales GST minus buying GST" },
           { label: "Rate now", value: report.rate === null ? "Not set" : `${amount(report.rate)}%`, note: report.tax_no ?? "no tax number" },
         ]}
       />
       {report.rates.length > 1 && (
         <Part title="Sales by rate">
-          <DataTable label="Sales by rate" columns={[{ label: "Rate", number: false }, { label: "Sales", number: true }, { label: "GST in them", number: true }]} rows={report.rates.map((row) => [`${amount(row.rate)}%`, amount(row.sales), amount(row.tax)])} />
+          <DataTable label="Sales by rate" columns={[{ label: "Rate", number: false }, { label: "Sales", number: true }, { label: "GST amount", number: true }]} rows={report.rates.map((row) => [`${amount(row.rate)}%`, amount(row.sales), amount(row.tax)])} />
         </Part>
       )}
       {report.purchases_with.length > 0 && (
@@ -104,8 +104,8 @@ function Month({ report, currency }: { report: TaxReport; currency: string }) {
         </section>
       )}
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-        {open.count > 0 && `${bills(open.count)} of ${amount(open.total)} ${currency} were sold without a GST rate. `}
-        This is what your record holds. What you have to pay, your tax adviser knows.
+        {open.count > 0 && `${bills(open.count)} of ${amount(open.total)} ${currency} were sold with no GST. `}
+        This is only what is saved in dYna. Ask your tax person how much to pay.
       </p>
     </>
   );

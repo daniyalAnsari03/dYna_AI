@@ -24,7 +24,7 @@ export async function reportXlsx(shop: Business, report: Report, title: string):
     name: "Report", title, columns: report.columns.map((column) => column.label), types: report.columns.map((column) => column.type), rows: report.rows, totals: sums,
   };
   const book = {
-    filename: "report", sheets: [input], title, subtitle: [shop.name, `Amounts in ${shop.currency}`, ...report.remarks, ...cut(report)].join(". ").replaceAll("..", "."),
+    filename: "report", sheets: [input], title, subtitle: [shop.name, `Money in ${shop.currency}`, ...report.remarks, ...cut(report)].join(". ").replaceAll("..", "."),
     key_numbers: report.tiles.map(({ label, value }) => ({ label, value })),
   };
   return drawXlsx([{ name: "Report", sheet: readSheet(input, book, 0) }], { layout: "minimal_list", color: "navy" });
@@ -44,7 +44,7 @@ export function reportDoc(shop: Business, report: Report, title: string): PdfDoc
     rtl: mostlyUrdu([title, shop.name, ...rows.map((row) => row[0] ?? "")]),
     sections: [
       ...(drawn.length === 0 ? [] : [{ heading: chart!.label, blocks: drawn }]),
-      { heading: tidy(report.title), blocks: rows.length === 0 ? [{ kind: "text", text: "Nothing was recorded here." }]
+      { heading: tidy(report.title), blocks: rows.length === 0 ? [{ kind: "text", text: "Nothing here." }]
         : [{ kind: "table", total: report.columns[0]?.label === "Part", columns: columns.map((column) => column.label), rows: rows.map((row) => row.map(tidy)) }] },
       ...(notes.length === 0 ? [] : [{ heading: "Please note", blocks: [{ kind: "list" as const, items: notes.map(tidy), numbered: false }] }]),
     ],
