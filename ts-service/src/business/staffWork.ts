@@ -129,7 +129,10 @@ const countText = (count: number) => `${qty(count)} ${count === 1 ? "day" : "day
 
 /** What the model may say about the salary of a month before it is paid. The card works it out again. */
 export function salaryNow(sheet: SalarySheet): object {
-  if (sheet.paid !== null) return { month: sheet.month.slice(0, 7), is_paid: sheet.paid.paid, paid_on: sheet.paid.day };
+  if (sheet.paid !== null) {
+    const { paid, day, bonus, advance, off_absent, off_not_here } = sheet.paid;
+    return { month: sheet.month.slice(0, 7), is_paid: paid, paid_on: day, bonus, advance_taken_off: advance, taken_off_for_absence: off_absent, taken_off_for_days_not_here: off_not_here };
+  }
   const advance = Math.min(sheet.advance_open, sheet.earned);
   return {
     month: sheet.month.slice(0, 7), not_paid_yet: true, taken_off_for_absence: sheet.off_absent, ...(sheet.off_not_here > 0 ? { taken_off_for_days_not_here: sheet.off_not_here } : {}),

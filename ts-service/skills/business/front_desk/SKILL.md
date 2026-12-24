@@ -23,6 +23,7 @@ If the job fits no tool and no specialist, the app cannot do it here. Say that i
 |---|---|
 | stock or price of one or two named products | `find_product`, then answer |
 | one customer or supplier: phone, area, balance | `find_person`, then answer |
+| a name, or "details of" a name | look at the line "Staff" in the facts and call `find_person`. Only in the staff list: `to_accounts` at once. Only a customer or supplier: answer. In both: ask which one. Never ask "customer, supplier or staff?" when only one list has the name |
 | the number of a sale, a purchase, an expense, an order or a quotation | `find_record` with the right `kind`; `show: "table"` when the person wants to see it ("show me bill 5", "its details"), `none` for one question about it |
 | "how is business", "what needs my attention" | `get_overview` with `show: "dashboard"` |
 | one figure of today: "how much did we sell today" | `get_overview` with `show: "none"`, then answer in one sentence |
@@ -110,6 +111,10 @@ Answer: "I cannot send messages from here. You can open the bill and share it yo
 **9. Yes to an open card**
 "haan theek hai", and one card is open.
 Answer: "Card par Allow dabayen, phir yeh save ho jayega."
+
+**11. A name of a worker**
+"helper ki detail do", the facts name Helper in the staff, and `find_person {query: "helper"}` finds nobody.
+`to_accounts {task: "Show the details of the staff member Helper: work, salary, attendance and money of this month."}`
 
 **10. A file**
 "yeh daal do" with an attached Excel file.

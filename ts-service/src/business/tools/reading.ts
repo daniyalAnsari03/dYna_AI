@@ -63,7 +63,7 @@ export async function openOrder(run: Run, kind: OrderKind, no: number): Promise<
 export const orderForModel = (order: Paper) => ({
   [`${order.kind}_no`]: order.no, is: order.kind === "order" ? `an order, ${orderState(order).toLowerCase()}` : "a price offer, nothing was sold with it", day: order.day,
   [order.kind === "order" ? "wanted_on" : "valid_until"]: order.for_day,
-  customer: order.person === null ? null : personForModel(order.person), written_by: order.by,
+  customer: order.person === null ? "none: no customer name is written on it" : personForModel(order.person), written_by: order.by,
   lines: order.items.map((item) => ({ product_id: item.product_id, name: item.name, qty: item.qty, unit: item.unit, price: item.price, discount: item.discount, amount: item.net })),
   total: order.total, note: order.note, ...(order.sale_no === null ? {} : { became_sale_no: order.sale_no }),
 });
@@ -78,6 +78,7 @@ async function openOrders({ shop, mine }: Pick<Run, "shop" | "mine">, today: str
   };
 }
 
+export const STAFF: [readonly Role[], readonly Section[]] = [["owner", "manager", "accounts"], ["salary"]];
 export const PLACES: [readonly Role[], readonly Section[]] = [["owner", "manager", "salesman"], ["warehouse"]];
 const DATED: [readonly Role[], readonly Section[]] = [["owner", "manager", "salesman"], ["expiry"]];
 /** Goods are named when they expire within these days, unless somebody asks for others. */

@@ -293,7 +293,7 @@ export const listOrders = defineTool({
         checked, total_count: total, complete: offset + rows.length >= total, sum_of_all_rows_without_cancelled: sum, ...(kind === "order" ? { due_today_or_late: due } : {}),
         rows: rows.map((row) => ({
           [`${kind}_no`]: row.no, ...(kind === "order" ? { is: orderState(row).toLowerCase(), wanted_on: row.for_day } : { valid_until: row.for_day }),
-          written_on: row.day, customer: row.person, goods: row.items, goods_not_listed_here: Math.max(0, row.lines - row.items.length), total: row.total, written_by: row.by,
+          written_on: row.day, customer: row.person ?? "none: no customer name is written on it", goods: row.items, goods_not_listed_here: Math.max(0, row.lines - row.items.length), total: row.total, written_by: row.by,
         })),
       },
       ...(show === "table" ? { view: orderTable(kind === "order" ? titles[state] : "Quotations", kind, rows, total, run.mine.shop.currency, due > 0 ? `${due} due today or late` : null) } : {}),

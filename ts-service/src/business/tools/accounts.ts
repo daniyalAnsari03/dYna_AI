@@ -6,7 +6,7 @@ import { defineTool } from "../registry.js";
 import { cashEnds } from "../reports.js";
 import { problem } from "../problems.js";
 import { isDay, isMonth, monthDays, monthName } from "../rules/dates.js";
-import { attendanceTable, gstTable } from "../staffViews.js";
+import { attendanceTable, gstTable, personTable } from "../staffViews.js";
 import { salaryNow } from "../staffWork.js";
 import { daysOf, expenseForModel, WRONG_DAYS } from "./reading.js";
 import { remember } from "./shared.js";
@@ -209,11 +209,14 @@ export const listAttendance = defineTool({
     "Do not use it for logins or invites. " +
     "Nothing has to be called first. " +
     "It returns one row per person with employee_id, the monthly salary, open advances, the counts, the months that are paid and the days without an entry; a missing day is not an absence. For days of one month it also says what the salary of that month comes to.",
-  input: { ...range, member: z.string().max(80).nullable().describe("Name of one person; null for everybody.") },
+  input: {
+    ...range, member: z.string().max(80).nullable().describe("Name of one person; null for everybody."),
+    about: z.enum(["days", "person"]).describe("What the table shows: days = the attendance; person = the details of one person with work, salary, days and money of the month."),
+  },
   show: ["none", "table"], roles: BOOKS, sections: ["salary"], step: 7,
-  example: { say: "attendance of this month", input: { from: "2026-01-01", to: "2026-01-31", member: null } },
+  example: { say: "attendance of this month", input: { from: "2026-01-01", to: "2026-01-31", member: null, about: "days" } },
   busy: "Reading the attendance",
-  async run({ from, to, member }, run, show) {
+  async run({ from, to, member, about }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
     const { rows: all } = await run.shop.staff({ employee: null, from, to, today: run.today });
     if (all.length === 0) return { data: { rows: [], checked: "the staff list", next: "Nobody is in the staff list yet. The owner or a manager adds people on the page Staff & salary." } };
@@ -238,7 +241,9 @@ export const listAttendance = defineTool({
           salaries_paid: row.salaries, ...(sheetOf.has(row.id) ? { salary_of_this_month: salaryNow(sheetOf.get(row.id)!) } : {}),
         })),
       },
-      ...(show === "table" ? { view: attendanceTable(rows, from, to, daysOf(from, to)) } : {}),
+      ...(show !== "table" ? {} : about === "person" && rows.length === 1
+        ? { view: personTable(rows[0]!, sheetOf.get(rows[0]!.id), daysOf(from, to), run.mine.shop.currency) }
+        : { view: attendanceTable(rows, from, to, daysOf(from, to)) }),
     };
   },
 });

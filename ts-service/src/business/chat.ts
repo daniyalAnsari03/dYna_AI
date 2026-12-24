@@ -8,7 +8,7 @@ import { reportTitle, type Report } from "./reports.js";
 import { dayIn } from "./rules/dates.js";
 import { BusinessProblem, type ChatMessage, type Mine, type ShopDoor } from "./store.js";
 import type { Card } from "./cards.js";
-import { PLACES, sees } from "./tools/reading.js";
+import { PLACES, sees, STAFF } from "./tools/reading.js";
 import { wantedViews, type View } from "./views.js";
 
 /**
@@ -183,11 +183,13 @@ export async function answerMessage(work: ChatWork): Promise<void> {
         emit({ type: "card", card });
       },
     };
-    const [{ found: files, photos }, places] = await Promise.all([
+    const [{ found: files, photos }, places, staff] = await Promise.all([
       filesOf(messages, cards, work), sees(mine, ...PLACES) ? shop.places().then(({ rows }) => rows.map(({ id, name, main }) => ({ id, name, main }))) : [],
+      sees(mine, ...STAFF) ? shop.staff({ employee: null, from: run.today, to: run.today, today: run.today })
+        .then(({ rows }) => rows.filter((row) => row.left_on === null || row.left_on >= run.today).slice(0, 40).map(({ id, name }) => ({ id, name }))) : [],
     ]);
     const facts: Facts = {
-      openCards, named, files, places, photos: [...photos].map(([file_id, { name }]) => ({ file_id, name })),
+      openCards, named, files, places, staff, photos: [...photos].map(([file_id, { name }]) => ({ file_id, name })),
       reports: messages.flatMap((message) => partsOf(message).reports ?? []).slice(-8).map((report) => ({ report_id: report.id, title: reportTitle(report) })),
       earlier: older.length === 0 && !chat.more ? null
         : `${chat.more ? "(the oldest are left out) " : ""}${older.filter((message) => message.role === "user").map((message) => JSON.stringify(shorten(message.text))).join(", ")}`,

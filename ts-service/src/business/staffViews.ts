@@ -1,7 +1,7 @@
 import { monthName, shortDay } from "./rules/dates.js";
 import { money, qty } from "./rules/money.js";
 import { STATE_NAMES } from "./staffWork.js";
-import type { Employee, ExpiryRow, GstReport, PlaceStock } from "./store.js";
+import type { Employee, ExpiryRow, GstReport, PlaceStock, SalarySheet } from "./store.js";
 import type { View } from "./views.js";
 
 /** Tables of attendance, GST, expiry and places of goods. */
@@ -25,6 +25,32 @@ export function attendanceTable(rows: readonly Employee[], from: string, to: str
   return table("Attendance", days, [
     { label: "Name", number: false }, { label: "Present", number: true }, { label: "Absent", number: true }, { label: "Half days", number: true }, { label: "Leave", number: true }, { label: "No entry", number: true },
   ], rows.map((row) => [row.name, qty(row.present), qty(row.absent), qty(row.half), qty(row.leave), qty(row.missing.length)]));
+}
+
+/** One person: work, salary, the days and the money of the month. */
+export function personTable(one: Employee, sheet: SalarySheet | undefined, days: string, currency: string): View {
+  const amount = (value: number) => money(value, currency);
+  const lines: [string, string][] = [
+    ...(one.job === null ? [] : [["Work", one.job] as [string, string]]),
+    ...(one.phone === null ? [] : [["Phone", one.phone] as [string, string]]),
+    ["Salary for one month", amount(one.salary)],
+    ["First day", shortDay(one.started_on)],
+    ...(one.left_on === null ? [] : [["Last day", shortDay(one.left_on)] as [string, string]]),
+    ["Present", qty(one.present)], ["Absent", qty(one.absent)], ["Half days", qty(one.half)], ["Leave", qty(one.leave)], ["No entry", qty(one.missing.length)],
+    ["Open advances", amount(one.advance_open)],
+  ];
+  if (sheet !== undefined) {
+    const month = monthName(sheet.month.slice(0, 7));
+    const { paid } = sheet;
+    const off = paid ?? sheet;
+    const advance = paid?.advance ?? Math.min(sheet.advance_open, sheet.earned);
+    if (off.off_not_here > 0) lines.push([`Taken off, not here (${month})`, amount(off.off_not_here)]);
+    if (off.off_absent > 0) lines.push([`Taken off, absent (${month})`, amount(off.off_absent)]);
+    if (paid !== null && paid.bonus > 0) lines.push([`Bonus (${month})`, amount(paid.bonus)]);
+    if (advance > 0) lines.push([`Advance taken off (${month})`, amount(advance)]);
+    lines.push(paid === null ? [`To pay for ${month}`, amount(sheet.earned - advance)] : [`Paid for ${month}, on ${shortDay(paid.day)}`, amount(paid.paid)]);
+  }
+  return table(one.name, days, [{ label: "What", number: false }, { label: "Details", number: true }], lines);
 }
 
 export function gstTable(report: GstReport, month: string, currency: string): View {
