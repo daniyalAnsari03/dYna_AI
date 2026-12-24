@@ -39,7 +39,32 @@ export type ImportInput = {
     cost: string | null; retail: string | null; wholesale: string | null;
   };
 };
+export const METHODS = ["cash", "bank", "easypaisa", "jazzcash", "cheque"] as const;
+export type Method = (typeof METHODS)[number];
+export type CustomerInput = {
+  person_id: string | null; name: string; phone: string | null; area: string | null;
+  credit_limit: number | null; opening_balance: number | null; date: string;
+};
+export type SaleInput = {
+  person_id: string | null;
+  price_kind: "retail" | "wholesale";
+  items: { product_id: string; qty: number; unit: string; price: number | null; discount: number | null }[];
+  bill_discount: number | null;
+  /** null: all of it */
+  paid: number | null;
+  method: Method | null;
+  due_on: string | null;
+  date: string;
+  note: string | null;
+};
+export type SaleReturnInput = {
+  sale_no: number; items: { product_id: string; qty: number; unit: string }[];
+  refund: "cash" | "bank" | "credit"; note: string | null; date: string;
+};
+export type SaleCancelInput = { sale_no: number; reason: string; date: string };
+export type CustomerPaymentInput = { person_id: string; amount: number; method: Method; date: string; note: string | null };
 export type Inputs = {
+  customer: CustomerInput; sale: SaleInput; sale_return: SaleReturnInput; sale_cancel: SaleCancelInput; customer_payment: CustomerPaymentInput;
   product: ProductInput; prices: PricesInput; adjust: AdjustInput;
   count: CountInput; archive: ArchiveInput; import: ImportInput;
 };

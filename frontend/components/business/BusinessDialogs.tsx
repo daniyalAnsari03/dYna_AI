@@ -10,10 +10,13 @@ import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged } from "@/lib/businessChats";
 import { closeDialog, openDialog, say, useBusinessDialog, useSaid, type BusinessDialogState } from "@/lib/businessDialogs";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
+import { CustomerDetails, CustomerForm, LedgerView } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
 import ImportSteps from "./ImportSteps";
 import { BOX, BusinessDialog, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import ProductForm from "./ProductForm";
+import SaleDetails from "./SaleDetails";
+import { CancelForm, PaymentForm, ReturnForm, SaleForm } from "./SaleForms";
 import { CountForm, StockForm } from "./StockForms";
 import { useLoaded } from "./useLoaded";
 
@@ -32,10 +35,28 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "product":
     case "history":
       return dialog.product.name;
+    case "new-sale":
+      return "New sale";
+    case "sale":
+      return `Sale ${dialog.no}`;
+    case "return":
+      return `Return from sale ${dialog.sale.no}`;
+    case "cancel":
+      return `Cancel sale ${dialog.sale.no}`;
+    case "customer-form":
+      return dialog.person === null ? "New customer" : "Edit customer";
+    case "payment":
+      return `Payment of ${dialog.person.name}`;
+    case "customer":
+    case "ledger":
+      return dialog.person.name;
     default:
       return "";
   }
 }
+
+/** dialogs with a table */
+const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "return", "ledger"];
 
 /** Every form of the business pages, and the short line after saving. */
 export default function BusinessDialogs({ business, overInput }: { business: MyBusiness; overInput: boolean }) {
@@ -55,6 +76,16 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
     const { product } = dialog;
     content = <ProductDetails product={product} leader={leads(business)} currency={currency} onArchive={() => setConfirm(archiveState(product))} />;
   }
+  else if (dialog?.kind === "new-sale") {
+    const { kind, sections } = business.shop;
+    content = <SaleForm person={dialog.person} shopKind={kind} customers={sections.includes("customers")} currency={currency} busy={busy} setBusy={setBusy} />;
+  } else if (dialog?.kind === "sale") content = <SaleDetails key={dialog.no} no={dialog.no} leader={leads(business)} currency={currency} />;
+  else if (dialog?.kind === "return") content = <ReturnForm sale={dialog.sale} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "cancel") content = <CancelForm sale={dialog.sale} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "customer") content = <CustomerDetails person={dialog.person} role={business.me.role} currency={currency} />;
+  else if (dialog?.kind === "customer-form") content = <CustomerForm person={dialog.person} leader={leads(business)} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "payment") content = <PaymentForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "ledger") content = <LedgerView person={dialog.person} currency={currency} />;
   return (
     <>
       <BusinessDialog
@@ -62,7 +93,7 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
         title={titleOf(dialog)}
         onClose={closeDialog}
         busy={busy}
-        wide={dialog?.kind === "history" || dialog?.kind === "import"}
+        wide={dialog !== null && WIDE.includes(dialog.kind)}
       >
         {content}
       </BusinessDialog>

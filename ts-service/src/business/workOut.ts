@@ -3,6 +3,7 @@ import type { AdjustInput, ArchiveInput, CountInput, ImportInput, Inputs, Prices
 import { problem, type Problem } from "./problems.js";
 import { MAX_QTY, money, qty, roundCost, roundMoney, roundQty, signed } from "./rules/money.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
+import { customer, customerPayment, sale, saleCancel, saleReturn } from "./salesWork.js";
 import type { DraftKind, Product, ShopDoor } from "./store.js";
 import { readRows, type Sheet } from "./workbook.js";
 
@@ -20,7 +21,7 @@ export type WorkedOut = {
   facts: Record<string, unknown>;
 };
 export type Desk = {
-  shop: Pick<ShopDoor, "products" | "takenNames" | "findProducts">;
+  shop: Pick<ShopDoor, "products" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale">;
   currency: string;
   sheet: (fileId: string) => Promise<{ name: string; sheet: Sheet } | Problem>;
 };
@@ -338,7 +339,7 @@ async function importFile(input: ImportInput, desk: Desk): Promise<WorkedOut | P
 }
 
 const HOW: { [K in DraftKind]: (input: Inputs[K], desk: Desk, extra: Extra) => Promise<WorkedOut | Problem> } =
-  { product, prices, adjust, count, archive, import: importFile };
+  { product, prices, adjust, count, archive, import: importFile, customer, sale, sale_return: saleReturn, sale_cancel: saleCancel, customer_payment: customerPayment };
 
 export function workOut<K extends DraftKind>(kind: K, input: Inputs[K], desk: Desk, extra: Extra = {}): Promise<WorkedOut | Problem> {
   return HOW[kind](input, desk, extra);

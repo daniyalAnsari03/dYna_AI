@@ -277,6 +277,18 @@ export function changeText({ actor, action, details }: Change): { title: string;
     }
     case "products.imported":
       return { title: `${actor} added ${figure(details.count)} products from Excel`, sub: word(details.file) };
+    case "customer.created":
+      return { title: `${actor} added a customer`, sub: name };
+    case "customer.updated":
+      return { title: `${actor} changed a customer`, sub: name };
+    case "customer.paid":
+      return { title: `${actor} recorded a payment of ${name}`, sub: figure(details.amount) };
+    case "sale.created":
+      return { title: `${actor} made sale ${String(details.no)}`, sub: [name === "none" ? "" : name, figure(details.total)].filter(Boolean).join(", ") };
+    case "sale.returned":
+      return { title: `${actor} took goods of sale ${String(details.sale_no)} back`, sub: figure(details.total) };
+    case "sale.cancelled":
+      return { title: `${actor} cancelled sale ${String(details.no)}`, sub: figure(details.total) };
     default:
       return { title: `${actor} made a change`, sub: "" };
   }

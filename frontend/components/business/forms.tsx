@@ -59,6 +59,7 @@ export function NumberField({
   onChange,
   after,
   autoFocus,
+  placeholder = "0",
 }: {
   label: string;
   value: string;
@@ -66,6 +67,7 @@ export function NumberField({
   /** the currency or the unit, at the right side of the field */
   after?: string;
   autoFocus?: boolean;
+  placeholder?: string;
 }) {
   const id = useId();
   return (
@@ -81,7 +83,7 @@ export function NumberField({
           inputMode="decimal"
           autoComplete="off"
           maxLength={16}
-          placeholder="0"
+          placeholder={placeholder}
           autoFocus={autoFocus}
           onChange={(event) => onChange(event.target.value)}
         />

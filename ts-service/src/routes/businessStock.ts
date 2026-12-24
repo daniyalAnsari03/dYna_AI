@@ -6,8 +6,9 @@ import { Money, Qty, REASONS, type Inputs } from "../business/inputs.js";
 import { isProblem, type Problem } from "../business/problems.js";
 import { dayIn, isDay, zoneOf } from "../business/rules/dates.js";
 import { ROLES, type Role } from "../business/rules/roles.js";
-import type { DraftKind, Overview } from "../business/store.js";
+import type { DraftKind } from "../business/store.js";
 import type { Extra } from "../business/workOut.js";
+import { salesToday } from "../business/tools/reading.js";
 import { attention, historyTable, overviewTiles } from "../business/views.js";
 import { XLSX_MIME } from "../tools/fileSupport.js";
 import { idSchema, line, parse, parseId, type Door, type Entry } from "./businessDoor.js";
@@ -61,7 +62,7 @@ const historySchema = z.strictObject({ from: day.optional(), to: day.optional(),
 const zoneSchema = z.strictObject({ timezone: z.string().max(60).optional() });
 
 /** The sentence is for the person at the form; `next` was only for the model. */
-const refuse = (reply: FastifyReply, { problem, say }: Problem) =>
+export const refuse = (reply: FastifyReply, { problem, say }: Problem) =>
   reply.code(problem === "not_found" ? 404 : problem === "not_allowed" ? 403 : 409).send({ error: problem, say });
 
 export function stockRoutes(app: FastifyInstance, door: Door): void {
@@ -74,9 +75,10 @@ export function stockRoutes(app: FastifyInstance, door: Door): void {
 
   app.get("/business/overview", async (request) => {
     const { shop, mine } = await enter(request, ROLES);
-    const { stock }: Overview = await shop.overview();
-    if (stock === null) return { tiles: [], attention: [], products: null, low: 0 };
-    return { tiles: overviewTiles(stock, mine.shop.currency), attention: attention(stock), products: stock.products, low: stock.low };
+    const { timezone } = parse(zoneSchema, request.query);
+    const [{ stock }, sold] = await Promise.all([shop.overview(), salesToday({ shop, mine }, dayIn(zoneOf(timezone, mine.shop.currency), new Date()))]);
+    if (stock === null) return { tiles: sold.tiles, attention: [], products: null, low: 0 };
+    return { tiles: [...sold.tiles, ...overviewTiles(stock, mine.shop.currency)], attention: attention(stock), products: stock.products, low: stock.low };
   });
 
   app.get("/business/products", async (request) => {

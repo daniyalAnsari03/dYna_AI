@@ -1,0 +1,148 @@
+"use client";
+
+import { useState } from "react";
+import type { Role } from "@/lib/business";
+import { openDialog } from "@/lib/businessDialogs";
+import { addCustomer, dayLabel, editCustomer, getLedger, type Customer, type LedgerKind } from "@/lib/businessSales";
+import { amount, typedNumber, zone } from "@/lib/businessWork";
+import { DataTable } from "./DataView";
+import { EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
+import { balanceLabel } from "./SaleForms";
+import { useLoaded } from "./useLoaded";
+
+type Form = { person: Customer | null; leader: boolean; currency: string; busy: boolean; setBusy: (busy: boolean) => void };
+
+/** A new customer, or the details of one. Limit and old balance are for owner and manager. */
+export function CustomerForm({ person, leader, currency, busy, setBusy }: Form) {
+  const [name, setName] = useState(person?.name ?? "");
+  const [phone, setPhone] = useState(person?.phone ?? "");
+  const [area, setArea] = useState(person?.area ?? "");
+  const [limit, setLimit] = useState(person?.credit_limit?.toString() ?? "");
+  const [opening, setOpening] = useState("");
+  const { save, error, setError } = useSaver(setBusy);
+
+  const submit = () => {
+    const [credit, before] = [typedNumber(limit), typedNumber(opening)];
+    if (name.trim() === "") return setError("Write the name of the customer.");
+    if (Number.isNaN(credit)) return setError("Credit limit: write only a number.");
+    if (Number.isNaN(before)) return setError("Owes from before: write only a number.");
+    const form = { name: name.trim(), phone: phone.trim() || null, area: area.trim() || null, credit_limit: credit };
+    void save({ form, before }, (id) => (person === null ? addCustomer(id, form, before) : editCustomer(id, person, form)));
+  };
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) submit();
+      }}
+    >
+      <TextField label="Name" value={name} maxLength={80} placeholder={EXAMPLE} autoFocus={person === null} onChange={setName} />
+      <div className="flex gap-3">
+        <TextField label="Phone" value={phone} maxLength={30} placeholder={EXAMPLE} onChange={setPhone} />
+        <TextField label="Area" value={area} maxLength={60} placeholder={EXAMPLE} onChange={setArea} />
+      </div>
+      {leader && (
+        <div className="flex gap-3">
+          <NumberField label="Credit limit" value={limit} after={currency} onChange={setLimit} />
+          {person === null && <NumberField label="Owes from before" value={opening} after={currency} onChange={setOpening} />}
+        </div>
+      )}
+      {leader && <p className="text-[12.5px] leading-[1.45] text-text-secondary">Leave the credit limit empty for no limit. Above it, dYna warns before a sale.</p>}
+      <ErrorLine>{error}</ErrorLine>
+      <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
+        {busy ? "Saving…" : "Save"}
+      </button>
+    </form>
+  );
+}
+
+export function CustomerDetails({ person, role, currency }: { person: Customer; role: Role; currency: string }) {
+  const leader = role === "owner" || role === "manager";
+  const books = leader || role === "accounts";
+  const rows: [string, string][] = [
+    ["Balance", balanceLabel(person.balance)],
+    ...(person.phone === null ? [] : [["Phone", person.phone] as [string, string]]),
+    ...(person.area === null ? [] : [["Area", person.area] as [string, string]]),
+    ["Credit limit", person.credit_limit === null ? "No limit" : amount(person.credit_limit)],
+  ];
+  return (
+    <>
+      <Facts rows={rows} />
+      <p className="px-0.5 text-[12.5px] text-text-secondary">Amounts in {currency}</p>
+      <div className="flex shrink-0 gap-2.5">
+        {books && (
+          <button type="button" onClick={() => openDialog({ kind: "payment", person })} className={`${role === "accounts" ? MAIN_BTN : GHOST_BTN} flex-1`}>
+            Payment
+          </button>
+        )}
+        {role !== "accounts" && (
+          <button type="button" onClick={() => openDialog({ kind: "new-sale", person })} className={`${MAIN_BTN} flex-1`}>
+            New sale
+          </button>
+        )}
+      </div>
+      {books && (
+        <div className={`${BOX} shrink-0`}>
+          <Row left={<IconBox name="file" />} title="Ledger" sub="Sales, payments and returns of the last 90 days" onClick={() => openDialog({ kind: "ledger", person })} />
+          {leader && <Row left={<IconBox name="pencil" />} title="Edit" sub="Name, phone, area and credit limit" onClick={() => openDialog({ kind: "customer-form", person })} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Label and value lines of a dialog. */
+export function Facts({ rows }: { rows: readonly [string, string][] }) {
+  return (
+    <dl className={`${BOX} shrink-0`}>
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-5 border-t border-row-line px-4 py-[13px] first:border-t-0 max-lg:text-[15.5px]">
+          <dt className="shrink-0 text-text-secondary">{label}</dt>
+          <dd className="min-w-0 text-right font-semibold tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const WORDS: Record<LedgerKind, string> = {
+  opening: "Owed from before",
+  sale: "Sale",
+  payment: "Payment",
+  return: "Goods returned",
+  refund: "Money given back",
+  cancel: "Sale cancelled",
+};
+const plain = (balance: number) => (balance < 0 ? `${amount(-balance)} in advance` : amount(balance));
+
+export function LedgerView({ person, currency }: { person: Customer; currency: string }) {
+  const { data, error } = useLoaded(person.id, () => getLedger(person.id, zone()));
+  if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  return (
+    <>
+      <Facts rows={[["90 days ago", plain(data.opening)], ["Today", balanceLabel(data.closing)]]} />
+      {data.rows.length === 0 ? (
+        <p className="leading-[1.5]">Nothing happened in this time.</p>
+      ) : (
+        <div className={`${BOX} shrink-0`}>
+          <DataTable
+            label={`Ledger of ${person.name}`}
+            columns={[{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "Balance", number: true }]}
+            rows={data.rows.map((row) => [
+              dayLabel(row.day),
+              `${WORDS[row.kind]}${row.sale_no === null ? "" : row.kind === "payment" ? ` with sale ${row.sale_no}` : ` ${row.sale_no}`}${row.note === null ? "" : `: ${row.note}`}`,
+              amount(row.amount),
+              plain(row.balance),
+            ])}
+          />
+        </div>
+      )}
+      <p className="text-[12.5px] text-text-secondary">
+        Amounts in {currency}
+        {data.total > data.rows.length && `. The newest ${data.rows.length} of ${data.total} entries`}
+      </p>
+    </>
+  );
+}

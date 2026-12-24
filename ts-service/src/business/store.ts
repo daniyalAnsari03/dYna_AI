@@ -75,10 +75,37 @@ export type Overview = {
   };
 };
 
-export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import"] as const;
+/** balance above zero: the person owes the shop. */
+export type Customer = {
+  id: string; kind: "customer" | "supplier"; name: string; phone: string | null; area: string | null;
+  credit_limit: number | null; balance: number; rev: number;
+};
+export type LedgerRow = {
+  day: string; kind: "opening" | "sale" | "payment" | "return" | "refund" | "cancel"; sale_no: number | null;
+  amount: number; balance: number; note: string | null;
+};
+export type Ledger = { person: Customer; opening: number; closing: number; total: number; rows: LedgerRow[] };
+export type SaleState = "all" | "paid" | "unpaid" | "cancelled";
+export type SaleRow = {
+  no: number; kind: "sale" | "return"; day: string; person_id: string | null; person: string | null; total: number; open: number;
+  due_on: string | null; cancelled: boolean; by: string;
+};
+export type SaleItem = {
+  id: string; product_id: string; name: string; qty: number; unit: string; base_qty: number; price: number; discount: number; net: number;
+  returned_qty: number; returned_value: number;
+};
+export type Sale = {
+  no: number; kind: "sale" | "return"; day: string; price_kind: "retail" | "wholesale" | null; of_sale: number | null; returns: number[];
+  person: Customer | null; subtotal: number; bill_discount: number; total: number; paid_now: number; returned: number; open: number;
+  due_on: string | null; note: string | null; cancelled: boolean; cancel_reason: string | null; by: string;
+  items: SaleItem[]; payments: { day: string; amount: number; method: string }[];
+};
+
+export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import", "customer", "sale", "sale_return", "sale_cancel", "customer_payment"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
-export type SavedResult = { product_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string };
+export type SavedResult = { product_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
+  sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string };
 export type Draft = {
   id: string; kind: DraftKind; card: Card; hash: string; state: DraftState; result: SavedResult | null;
 };
@@ -198,6 +225,19 @@ export class BusinessStore {
         this.call<StockHistory>("biz_stock_history", {
           ...who, p_product: product, p_from: from, p_to: to, p_zone: zone, p_limit: limit,
         }),
+
+      findPeople: (kind: Customer["kind"], query: string, limit: number) =>
+        this.call<{ rows: (Customer & { match: number })[] }>("biz_person_find", { ...who, p_kind: kind, p_query: query, p_limit: limit }),
+      person: (id: string) => this.call<Customer>("biz_person_get", { ...who, p_person: id }),
+      customers: (query: string | null, owing: boolean, limit: number, offset: number) =>
+        this.call<{ total: number; owed: number; rows: Customer[] }>("biz_customer_list", { ...who, p_query: query, p_owing: owing, p_limit: limit, p_offset: offset }),
+      ledger: (person: string, from: string, to: string, limit: number) =>
+        this.call<Ledger>("biz_customer_ledger", { ...who, p_person: person, p_from: from, p_to: to, p_limit: limit }),
+      sales: (list: { from: string; to: string; person: string | null; state: SaleState; limit: number; offset: number }) =>
+        this.call<{ total: number; sum: number; open: number; rows: SaleRow[] }>("biz_sale_list", {
+          ...who, p_from: list.from, p_to: list.to, p_person: list.person, p_state: list.state, p_limit: list.limit, p_offset: list.offset,
+        }),
+      sale: (no: number) => this.call<Sale>("biz_sale_get", { ...who, p_no: no }),
 
       startChat: (chat: { id: string; messageId: string; title: string; text: string; files: readonly string[] }) =>
         this.call<{ answer_id: string }>("biz_chat_start", {

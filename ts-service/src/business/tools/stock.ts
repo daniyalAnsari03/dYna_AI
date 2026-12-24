@@ -3,9 +3,13 @@ import { Id, REASONS } from "../inputs.js";
 import { problem } from "../problems.js";
 import { defineTool } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
-import { historyTable, productTable, REASONS as REASON_TEXT } from "../views.js";
+import { categoryTable, historyTable, productTable, REASONS as REASON_TEXT } from "../views.js";
+import { countByCategory, sorted } from "./reading.js";
 import { HEADS, maybeMoney, note, page, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { forModel, remember } from "./shared.js";
+
+/** the most the database gives in one answer */
+const WHOLE_SHOP = 5000;
 
 export const listProducts = defineTool({
   name: "list_products",
@@ -13,26 +17,38 @@ export const listProducts = defineTool({
   agents: ["stock"],
   short: "list products, or only those that are low or out of stock",
   description:
-    "Lists the products of the shop with stock and prices, in the order of their names. " +
-    "Use it for 'what is running out', 'show everything in one category' or 'show all products'. " +
+    "Lists the products of the shop with stock and prices, or counts them by category. " +
+    "Use it for 'what is running out', 'show everything in one category', 'show all products', and with order and a small limit for 'the cheapest product' or 'what do I have most of'. " +
     "Do not use it to look up one product by name; find_product does that and forgives spelling mistakes. " +
     "Nothing has to be called first. " +
     "It returns rows, total_count and complete. When complete is false the list is cut: say how many there are in all and never present the part as everything.",
   input: {
     filter: z.enum(["all", "low", "out"]).describe("low = at or below the low stock mark, out of stock included; out = nothing left; all = every product."),
     category: z.string().max(60).nullable().describe("The category as the shop writes it; null for all categories."),
+    order: z.enum(["name", "price_low", "price_high", "stock_low", "stock_high"]).describe("The app sorts all products before it cuts the list. price_low = lowest retail price first; stock_high = most in stock first; name when no order was asked. For 'the cheapest' take price_low with limit 1."),
+    by_category: z.boolean().describe("true only for 'how many products are in each category': the answer is then one row per category with its number of products. Otherwise false."),
     ...page,
   },
   show: ["none", "table"],
   roles: SELLERS,
   sections: ["stock"],
   step: 2,
-  example: { say: "what is running out?", input: { filter: "low", category: null, limit: 50, offset: 0 } },
+  example: { say: "what is running out?", input: { filter: "low", category: null, order: "name", by_category: false, limit: 50, offset: 0 } },
   busy: "Reading the products",
-  async run({ filter, category, limit, offset }, run, show) {
-    const { total, rows, categories } = await run.shop.listProducts({ filter, category, query: null, limit, offset });
+  async run({ filter, category, order, by_category, limit, offset }, run, show) {
+    const whole = by_category || order !== "name";
+    const found = await run.shop.listProducts({ filter, category, query: null, limit: whole ? WHOLE_SHOP : limit, offset: whole ? 0 : offset });
+    const { total, categories } = found;
+    const rows = whole && !by_category ? sorted(found.rows, order).slice(offset, offset + limit) : found.rows;
     const what = `${{ all: "all products", low: "products that are low or out of stock", out: "products that are out of stock" }[filter]}${category === null ? "" : ` in ${category}`}`;
     if (rows.length === 0) return { data: { rows: [], checked: what, categories_of_the_shop: categories } };
+    if (by_category) {
+      const counts = countByCategory(rows);
+      return {
+        data: { categories: counts, total_products: total, complete: rows.length >= total },
+        ...(show === "table" ? { view: categoryTable(counts) } : {}),
+      };
+    }
     remember(run, rows.slice(0, 5).reverse());
     const title = { all: "Products", low: "Low stock", out: "Out of stock" }[filter];
     return {

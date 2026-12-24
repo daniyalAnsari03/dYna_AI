@@ -30,7 +30,9 @@ export type TableView = {
   marks: Mark[];
   total: number;
 };
-export type View = TableView | { type: "dashboard"; title: string; note: string | null; tiles: Tile[]; attention: Attention[] };
+/** the PDF bill of a saved sale, fetched when Download is pressed */
+export type BillView = { type: "bill"; title: string; note: string | null; no: number };
+export type View = TableView | BillView | { type: "dashboard"; title: string; note: string | null; tiles: Tile[]; attention: Attention[] };
 
 // ---------------------------------------------------------------- chats
 
@@ -208,7 +210,7 @@ export const REASONS: readonly { reason: Reason; label: string; text: string; co
 ];
 type Saved = { card: ShownCard };
 
-export const getOverview = () => tsRequest<OverviewData>("/business/overview");
+export const getOverview = () => tsRequest<OverviewData>(`/business/overview?${new URLSearchParams({ timezone: zone() })}`);
 
 export function listProducts(query: { filter: "all" | "low"; query: string; category: string | null; offset: number }) {
   const params = new URLSearchParams({ filter: query.filter, query: query.query, limit: "50", offset: String(query.offset) });
@@ -234,14 +236,20 @@ export const productHistory = (id: string) =>
 export const prepareImport = (requestId: string, fileId: string, columns: ColumnChoice) =>
   send<Saved>("/business/products/import", "POST", { request_id: requestId, file_id: fileId, columns });
 
-/** The Excel file of all products, saved by the browser. */
-export async function downloadProducts(): Promise<void> {
-  const response = await open(`/business/products/export?${new URLSearchParams({ timezone: zone() })}`, {});
+/** The Excel file of all products; the day is that of this device, as 2026-12-31. */
+export const downloadProducts = () =>
+  downloadFile(
+    `/business/products/export?${new URLSearchParams({ timezone: zone() })}`,
+    `products-${new Intl.DateTimeFormat("en-CA").format(new Date())}.xlsx`,
+  );
+
+/** A file of the server, saved by the browser. */
+export async function downloadFile(path: string, name: string): Promise<void> {
+  const response = await open(path, {});
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;
-  // the day of this device, as 2026-12-31
-  link.download = `products-${new Intl.DateTimeFormat("en-CA").format(new Date())}.xlsx`;
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

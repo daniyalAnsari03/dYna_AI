@@ -61,6 +61,7 @@ function Overview({ business }: { business: MyBusiness }) {
   const leader = leads(business);
   const stock = data !== null && data.products !== null;
   const chips: { label: string; icon: IconName; run: () => void }[] = [
+    ...(me.role === "accounts" ? [] : [{ label: "New sale", icon: "sale" as const, run: () => openDialog({ kind: "new-sale", person: null }) }]),
     ...(leader
       ? [
           { label: "Add product", icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) },
@@ -93,8 +94,8 @@ function Overview({ business }: { business: MyBusiness }) {
         <p className="mt-1 text-text-secondary">{dayText(new Date())}</p>
       </div>
       <ErrorLine>{error}</ErrorLine>
-      {data === null && error === null && me.role !== "accounts" && <TileLines />}
-      {stock && <Tiles tiles={data.tiles} />}
+      {data === null && error === null && <TileLines />}
+      {data !== null && data.tiles.length > 0 && <Tiles tiles={data.tiles} />}
       {data !== null && (
       <section aria-label="Needs your attention" className="flex flex-col gap-2.5">
         <h2 className="font-medium max-lg:sr-only">{me.role === "accounts" ? "Your work" : "Needs your attention"}</h2>
@@ -132,7 +133,7 @@ function Overview({ business }: { business: MyBusiness }) {
       </section>
       )}
       <p className="px-0.5 leading-[1.5] text-text-secondary">
-        Sales, udhaar, purchases and expenses are being built and open here one after another.
+        Purchases, cash, expenses and orders are being built and open here one after another.
       </p>
     </InputPage>
   );

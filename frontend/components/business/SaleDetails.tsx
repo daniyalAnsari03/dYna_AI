@@ -1,0 +1,97 @@
+"use client";
+
+import { useState } from "react";
+import Icon from "@/components/ui/icons";
+import { businessErrorMessage } from "@/lib/businessApi";
+import { openDialog } from "@/lib/businessDialogs";
+import { dayLabel, downloadBill, getSale, returnable, type Sale } from "@/lib/businessSales";
+import { amount } from "@/lib/businessWork";
+import { Facts } from "./CustomerDialogs";
+import { DataTable } from "./DataView";
+import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
+import { useLoaded } from "./useLoaded";
+
+export function StatePill({ sale }: { sale: Pick<Sale, "kind" | "cancelled" | "open"> }) {
+  if (sale.cancelled) return <Pill tone="bad">Cancelled</Pill>;
+  if (sale.kind === "return") return <Pill>Return</Pill>;
+  return sale.open > 0 ? <Pill tone="bad">Not paid</Pill> : <Pill>Paid</Pill>;
+}
+
+/** The PDF bill; the server makes it from the saved sale. */
+export function BillButton({ sale, className = MAIN_BTN }: { sale: Pick<Sale, "no" | "kind">; className?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await downloadBill(sale);
+    } catch (reason) {
+      setError(businessErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" disabled={busy} onClick={() => void save()} className={className}>
+        <Icon name="download" size={16} /> {busy ? "Making the PDF…" : "Download bill"}
+      </button>
+      <ErrorLine>{error}</ErrorLine>
+    </>
+  );
+}
+
+/** One sale or return: lines, amounts, the bill, and what can still be done with it. */
+export default function SaleDetails({ no, leader, currency }: { no: number; leader: boolean; currency: string }) {
+  const { data: sale, error } = useLoaded(String(no), () => getSale(no));
+  if (sale === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  const back = sale.kind === "return";
+  const lines: [string, string][] = [
+    ["Day", dayLabel(sale.day)],
+    ["Customer", sale.person?.name ?? "Without a name"],
+    ...(back ? [["From sale", String(sale.of_sale)] as [string, string]] : []),
+    ...(sale.bill_discount > 0 ? [["Before discount", amount(sale.subtotal)], ["Discount", amount(sale.bill_discount)]] as [string, string][] : []),
+    ["Total", amount(sale.total)],
+    ...(sale.returned > 0 ? [["Goods returned", amount(sale.returned)] as [string, string]] : []),
+    ...(sale.open > 0 ? [["Still to pay", amount(sale.open)] as [string, string]] : []),
+    ...(sale.due_on !== null && sale.open > 0 ? [["Pays on", dayLabel(sale.due_on)] as [string, string]] : []),
+    ...(sale.returns.length > 0 ? [["Returns", sale.returns.join(", ")] as [string, string]] : []),
+    ...(sale.cancel_reason !== null ? [["Cancelled", sale.cancel_reason] as [string, string]] : []),
+    ...(sale.note !== null ? [["Note", sale.note] as [string, string]] : []),
+    ["By", sale.by],
+  ];
+  const changeable = leader && !back && !sale.cancelled;
+  return (
+    <>
+      <div className="flex shrink-0">
+        <StatePill sale={sale} />
+      </div>
+      <div className={`${BOX} shrink-0`}>
+        <DataTable
+          label="Products"
+          columns={[{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true }, { label: "Amount", number: true }]}
+          rows={sale.items.map((item) => [
+            item.name,
+            `${amount(item.qty)} ${item.unit}`,
+            amount(item.price),
+            amount(back ? item.net : Math.round((item.qty * item.price - item.discount) * 100) / 100),
+          ])}
+        />
+      </div>
+      <Facts rows={lines} />
+      <p className="px-0.5 text-[12.5px] text-text-secondary">Amounts in {currency}</p>
+      <BillButton sale={sale} className={`${changeable ? GHOST_BTN : MAIN_BTN} shrink-0`} />
+      {changeable && (returnable(sale).length > 0 || sale.returns.length === 0) && (
+        <div className={`${BOX} shrink-0`}>
+          {returnable(sale).length > 0 && (
+            <Row left={<IconBox name="back" />} title="Return goods" sub="Some or all of it came back" onClick={() => openDialog({ kind: "return", sale })} />
+          )}
+          {sale.returns.length === 0 && (
+            <Row left={<IconBox name="close" />} title={<span className="text-bad">Cancel the sale</span>} sub="It was a mistake" onClick={() => openDialog({ kind: "cancel", sale })} />
+          )}
+        </div>
+      )}
+    </>
+  );
+}

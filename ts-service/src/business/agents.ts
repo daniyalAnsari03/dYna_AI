@@ -65,6 +65,7 @@ export function factsText(run: Run, facts: Facts): string {
   const lead = me.role === "owner" || me.role === "manager";
   const pages = [
     "Overview", "Chat", ...(me.role === "accounts" ? [] : ["Products & stock"]),
+    ...(shop.sections.includes("sales") ? ["Sales"] : []), ...(shop.sections.includes("customers") ? ["Customers (balances and ledger)"] : []),
     ...(lead ? [me.role === "owner" ? "Team (invite people, change roles)" : "Team (this role sees it, only the owner changes it)"] : []),
     ...(me.role === "owner" ? ["Business settings (name, type, city, currency, sections)"] : []),
   ];
@@ -80,7 +81,7 @@ export function factsText(run: Run, facts: Facts): string {
     "- Team: the app sets no fixed number of people. Each person joins with their own link and has one role: Owner, Manager, Accounts or Salesman.",
     `- Today: ${longDay(run.zone, run.now)} (${run.today}).`,
     `- Open cards that wait for Allow: ${facts.openCards.length === 0 ? "none" : facts.openCards.map((card) => `${card.id} ${quoted(card.about === null ? card.title : `${card.title} ${card.about}`)}`).join("; ")}.`,
-    `- Products named in this chat, newest first: ${facts.named.size === 0 ? "none" : [...facts.named].reverse().slice(0, 12).map(([id, name]) => `${quoted(name)} ${id}`).join("; ")}.`,
+    `- Products and people named in this chat, newest first: ${facts.named.size === 0 ? "none" : [...facts.named].reverse().slice(0, 12).map(([id, name]) => `${quoted(name)} ${id}`).join("; ")}.`,
   ];
   if (facts.files.length > 0) lines.push(`- Attached Excel files: ${facts.files.map(quoted).join("; ")}.`);
   if (facts.earlier !== null) lines.push(`- Older messages of this chat, shortened: ${facts.earlier}`);

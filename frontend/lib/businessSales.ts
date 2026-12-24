@@ -1,0 +1,155 @@
+import { tsRequest } from "./api";
+import { downloadFile, type ShownCard } from "./businessWork";
+
+/** Sales and customers of dYna Business: the shapes and the calls. Every figure comes finished from the server. */
+
+export type Customer = {
+  id: string;
+  name: string;
+  phone: string | null;
+  area: string | null;
+  credit_limit: number | null;
+  /** above zero: owes the shop; below zero: paid in advance */
+  balance: number;
+  rev: number;
+};
+export type SaleState = "all" | "unpaid" | "paid" | "cancelled";
+export type SaleRow = {
+  no: number;
+  kind: "sale" | "return";
+  day: string;
+  person: string | null;
+  total: number;
+  open: number;
+  due_on: string | null;
+  cancelled: boolean;
+  by: string;
+};
+export type SaleItem = {
+  id: string;
+  product_id: string;
+  name: string;
+  qty: number;
+  unit: string;
+  base_qty: number;
+  price: number;
+  discount: number;
+  net: number;
+  returned_qty: number;
+};
+export type Sale = {
+  no: number;
+  kind: "sale" | "return";
+  day: string;
+  of_sale: number | null;
+  returns: number[];
+  person: Customer | null;
+  subtotal: number;
+  bill_discount: number;
+  total: number;
+  returned: number;
+  open: number;
+  due_on: string | null;
+  note: string | null;
+  cancelled: boolean;
+  cancel_reason: string | null;
+  by: string;
+  items: SaleItem[];
+};
+export type LedgerKind = "opening" | "sale" | "payment" | "return" | "refund" | "cancel";
+export type Ledger = {
+  person: Customer;
+  opening: number;
+  closing: number;
+  total: number;
+  rows: { day: string; kind: LedgerKind; sale_no: number | null; amount: number; balance: number; note: string | null }[];
+};
+export type Page<T> = { total: number; rows: T[] };
+
+export const METHODS = [
+  { method: "cash", label: "Cash" },
+  { method: "bank", label: "Bank" },
+  { method: "easypaisa", label: "Easypaisa" },
+  { method: "jazzcash", label: "JazzCash" },
+  { method: "cheque", label: "Cheque" },
+] as const;
+export type Method = (typeof METHODS)[number]["method"];
+export type SaleForm = {
+  person_id: string | null;
+  price_kind: "retail" | "wholesale";
+  items: { product_id: string; qty: number; unit: string; price: number | null; discount: null }[];
+  bill_discount: number | null;
+  /** null: all of it */
+  paid: number | null;
+  method: Method | null;
+  due_on: string | null;
+  date: string;
+  note: string | null;
+};
+export type CustomerForm = { name: string; phone: string | null; area: string | null; credit_limit: number | null };
+
+type Made = { card: ShownCard };
+const send = (path: string, method: string, requestId: string, body: object) =>
+  tsRequest<Made>(path, { method, body: JSON.stringify({ request_id: requestId, ...body }) });
+
+export function listSales(query: { from: string; to: string; state: SaleState; offset: number }) {
+  const params = new URLSearchParams({ from: query.from, to: query.to, state: query.state, limit: "50", offset: String(query.offset) });
+  return tsRequest<Page<SaleRow> & { sum: number; open: number }>(`/business/sales?${params}`);
+}
+export const getSale = (no: number) => tsRequest<Sale>(`/business/sales/${no}`);
+export const downloadBill = ({ no, kind }: Pick<Sale, "no" | "kind">) =>
+  downloadFile(`/business/sales/${no}/bill`, `${kind === "return" ? "return" : "bill"}-${no}.pdf`);
+
+export function listCustomers(query: { query: string; owing: boolean; offset: number; limit?: number }) {
+  const params = new URLSearchParams({ query: query.query, owing: String(query.owing), limit: String(query.limit ?? 50), offset: String(query.offset) });
+  return tsRequest<Page<Customer> & { owed: number }>(`/business/customers?${params}`);
+}
+export const getLedger = (id: string, timezone: string) =>
+  tsRequest<Ledger>(`/business/customers/${id}/ledger?${new URLSearchParams({ timezone })}`);
+
+/** These four only make the card. It is saved with its own Save button. */
+export const checkSale = (requestId: string, form: SaleForm) => send("/business/sales", "POST", requestId, form);
+export const checkReturn = (
+  requestId: string,
+  no: number,
+  body: { items: { product_id: string; qty: number; unit: string }[]; refund: "cash" | "bank" | "credit"; note: string | null; date: string },
+) => send(`/business/sales/${no}/return`, "POST", requestId, body);
+export const checkCancel = (requestId: string, no: number, body: { reason: string; date: string }) =>
+  send(`/business/sales/${no}/cancel`, "POST", requestId, body);
+export const checkPayment = (requestId: string, id: string, body: { amount: number; method: Method; date: string; note: string | null }) =>
+  send(`/business/customers/${id}/payment`, "POST", requestId, body);
+
+export const addCustomer = (requestId: string, form: CustomerForm, opening: number | null) =>
+  send("/business/customers", "POST", requestId, { ...form, opening_balance: opening, date: today() });
+export const editCustomer = (requestId: string, { id, rev }: Customer, form: CustomerForm) =>
+  send(`/business/customers/${id}`, "PUT", requestId, { ...form, rev, date: today() });
+
+// ---------------------------------------------------------------- days
+
+/** YYYY-MM-DD on this device */
+const dayOf = (date: Date) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+export const today = () => dayOf(new Date());
+export function daysAgo(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return dayOf(date);
+}
+/** "24 Dec 2026" */
+export const dayLabel = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+
+// ---------------------------------------------------------------- returns
+
+export type Returnable = { product_id: string; name: string; unit: string; left: number };
+
+/** What can still come back, one entry per product, in the unit of the bill. */
+export function returnable(sale: Pick<Sale, "items">): Returnable[] {
+  const found = new Map<string, Returnable & { size: number }>();
+  for (const item of sale.items) {
+    const base = item.base_qty - item.returned_qty;
+    const entry = found.get(item.product_id) ?? { product_id: item.product_id, name: item.name, unit: item.unit, left: 0, size: item.base_qty / item.qty };
+    entry.left = Math.round((entry.left + base / entry.size) * 1000) / 1000;
+    found.set(item.product_id, entry);
+  }
+  return [...found.values()].filter((entry) => entry.left > 0).map(({ product_id, name, unit, left }) => ({ product_id, name, unit, left }));
+}

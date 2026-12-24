@@ -62,9 +62,9 @@ export const NewChatPage = () => <WithBusiness>{(business) => <NewChat business=
 
 /** Questions that work today, for the role of this person. */
 export function firstQuestions({ me }: MyBusiness): string[] {
-  if (me.role === "accounts") return ["What can you do for me?"];
-  const both = ["Which products are low in stock?", "Show me all products"];
-  return leads({ me }) ? [...both, "What is my stock worth?", "Add a new product"] : both;
+  if (me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?"];
+  const both = ["Which products are low in stock?", "Show me the sales of today", "Make a new sale"];
+  return leads({ me }) ? [...both, "What is my stock worth?"] : both;
 }
 
 function NewChat({ business }: { business: MyBusiness }) {

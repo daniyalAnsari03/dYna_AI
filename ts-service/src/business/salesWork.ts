@@ -1,0 +1,313 @@
+import { emptyCard, orDash, type Card, type Cell } from "./cards.js";
+import type { CustomerInput, CustomerPaymentInput, SaleCancelInput, SaleInput, SaleReturnInput } from "./inputs.js";
+import { problem, type Problem } from "./problems.js";
+import { MAX_MONEY, MAX_QTY, money, qty, roundMoney, roundQty } from "./rules/money.js";
+import { findUnit, unitKey, unitNames } from "./rules/units.js";
+import { BusinessProblem, type Customer, type Product, type Sale } from "./store.js";
+import { isDay, shortDay } from "./rules/dates.js";
+import { balanceText } from "./views.js";
+import type { Desk, Extra, WorkedOut } from "./workOut.js";
+
+/** The cards of sales, returns, customers and their payments: every figure is worked out here. */
+
+const squash = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
+const clean = (text: string | null, max: number) => (text === null ? null : squash(text).slice(0, max) || null);
+
+const NO_PERSON = problem("not_found", "This customer is not in the shop.", "Call find_person and use a person_id from its answer.");
+const NO_SALE = problem("not_found", "There is no sale with this number.", "Ask for the number on the bill, or look for it with list_sales.");
+
+const NO_DAY = problem("wrong_dates", "This day does not exist.", "Work the day out again from today's date in the facts.");
+
+/** null for "not there"; everything else is a real failure. */
+async function orNull<T>(asked: Promise<T>): Promise<T | null> {
+  try {
+    return await asked;
+  } catch (error) {
+    if (error instanceof BusinessProblem && error.code === "not_found") return null;
+    throw error;
+  }
+}
+const customerOf = async (desk: Desk, id: string): Promise<Customer | null> => {
+  const person = await orNull(desk.shop.person(id));
+  return person?.kind === "customer" ? person : null;
+};
+
+const moved = (from: number, to: number, currency: string): Cell => {
+  const [before, after] = [balanceText(from, currency), balanceText(to, currency)];
+  return before === after ? after : { from: before, to: after };
+};
+
+/** Shares of a discount that add up to it exactly: the last line that has a value takes the rest. */
+export function spread(discount: number, lines: readonly number[]): number[] {
+  const sum = roundMoney(lines.reduce((all, line) => all + line, 0));
+  const last = lines.reduce((at, line, i) => (line > 0 ? i : at), -1);
+  let left = discount;
+  return lines.map((line, i) => {
+    const share = sum === 0 ? 0 : i === last ? left : Math.min(roundMoney((discount * line) / sum), left, line);
+    left = roundMoney(left - share);
+    return share;
+  });
+}
+
+export async function customer(input: CustomerInput, desk: Desk, extra: Extra): Promise<WorkedOut | Problem> {
+  const { currency } = desk;
+  const old = input.person_id === null ? null : await customerOf(desk, input.person_id);
+  if (input.person_id !== null && old === null) return NO_PERSON;
+  if (old !== null && extra.rev !== undefined && extra.rev !== old.rev) {
+    return problem("changed", "Somebody changed this customer in the meantime. Please open it again.", "Look the customer up again.");
+  }
+  if (!isDay(input.date)) return NO_DAY;
+  const keep = extra.full === true ? null : old;
+  const name = squash(input.name).slice(0, 80);
+  if (name === "") return problem("missing_name", "A customer needs a name.", "Ask for the name.");
+  if (old !== null && input.opening_balance !== null) {
+    return problem("no_opening", "An opening balance is only for a new customer.", "Use prepare_customer_payment for money that came in.");
+  }
+  const next = {
+    name,
+    phone: clean(input.phone, 30) ?? keep?.phone ?? null,
+    area: clean(input.area, 60) ?? keep?.area ?? null,
+    credit_limit: input.credit_limit === null ? (keep?.credit_limit ?? null) : roundMoney(input.credit_limit),
+  };
+  const card = emptyCard(old === null ? "Save this customer?" : "Save these changes?", old?.name ?? name);
+  const rows: [string, string, string][] = [
+    ["Name", old?.name ?? "—", name],
+    ["Phone", old?.phone ?? "—", next.phone ?? "—"],
+    ["Area", old?.area ?? "—", next.area ?? "—"],
+    ["Credit limit", orDash(old?.credit_limit, (v) => money(v, currency)), orDash(next.credit_limit, (v) => money(v, currency))],
+  ];
+  const opening = input.opening_balance === null ? 0 : roundMoney(input.opening_balance);
+  if (old === null) {
+    for (const [label, , value] of rows) if (label !== "Name" && value !== "—") card.lines.push({ label, value });
+    if (opening !== 0) card.lines.push({ label: "Owes from before", value: money(opening, currency) });
+    const { rows: near } = await desk.shop.findPeople("customer", name, 3);
+    for (const other of near) if (other.match >= 0.8) card.warnings.push(`A customer with a similar name is already there: ${[other.name, other.area, other.phone].filter((part) => part !== null).join(", ")}.`);
+  } else {
+    for (const [label, from, to] of rows) if (from !== to) card.lines.push({ label, value: { from, to } });
+    if (card.lines.length === 0) return problem("no_change", `Nothing would change on ${old.name}.`, "Tell the person that it is already like this.");
+  }
+  return {
+    payload: { id: old?.id ?? null, rev: old?.rev ?? null, ...next, opening_balance: opening, date: input.date },
+    card,
+    facts: { name, new: old === null },
+  };
+}
+
+export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Problem> {
+  const { currency } = desk;
+  if (!isDay(input.date) || (input.due_on !== null && !isDay(input.due_on))) return NO_DAY;
+  const buyer = input.person_id === null ? null : await customerOf(desk, input.person_id);
+  if (input.person_id !== null && buyer === null) return NO_PERSON;
+  const found = new Map((await desk.shop.products([...new Set(input.items.map((item) => item.product_id))])).map((item) => [item.id, item]));
+
+  const lines: { product: Product; qty: number; unit: string; base: number; price: number; discount: number; total: number }[] = [];
+  const leaving = new Map<string, number>();
+  const card = emptyCard("Save this sale?", buyer?.name ?? null);
+  for (const item of input.items) {
+    const product = found.get(item.product_id);
+    if (product === undefined) return problem("not_found", "This product is not in the shop.", "Call find_product and use a product_id from its answer.");
+    const unit = findUnit(product, item.unit);
+    if (unit === null) {
+      return problem("unknown_unit", `${product.name} is sold by ${unitNames(product).join(", ")}; "${squash(item.unit).slice(0, 30)}" is not one of its units.`, "Ask how many of a known unit it is.");
+    }
+    const count = roundQty(item.qty);
+    const base = roundQty(count * unit.contains);
+    if (count <= 0 || base <= 0 || base > MAX_QTY) return problem("wrong_quantity", "This quantity is too small or too large.", "Ask for the quantity again.");
+    const saved = product[input.price_kind];
+    if (item.price === null && saved === null) {
+      return problem("no_price", `${product.name} has no ${input.price_kind} price.`, "Ask for the price of this sale.");
+    }
+    const price = roundMoney(item.price ?? saved! * unit.contains);
+    const full = roundMoney(count * price);
+    const discount = roundMoney(item.discount ?? 0);
+    if (discount > full) return problem("wrong_discount", `The discount on ${product.name} is more than its price.`, "Ask for the discount again.");
+    lines.push({ product, qty: count, unit: unit.name, base, price, discount, total: roundMoney(full - discount) });
+    leaving.set(product.id, roundQty((leaving.get(product.id) ?? 0) + base));
+    // missing for a role that may not see purchase prices
+    if (product.cost !== null && product.cost !== undefined && (full - discount) / base < product.cost) {
+      card.warnings.push(`${product.name}: this price is below the buy price ${money(product.cost, currency)} per ${product.base_unit}.`);
+    }
+  }
+  for (const [id, base] of leaving) {
+    const { name, stock, base_unit, low_stock_at } = found.get(id)!;
+    if (base > stock) {
+      return problem("too_little", `Only ${qty(stock)} ${base_unit} of ${name} are in stock, ${qty(base)} cannot be sold.`,
+        "Tell the person the stock and ask for the right quantity, or offer a stock count.");
+    }
+    if (low_stock_at !== null && stock - base <= low_stock_at) card.warnings.push(`${name} will be low in stock: ${qty(stock - base)} ${base_unit} left.`);
+  }
+
+  const subtotal = roundMoney(lines.reduce((sum, line) => sum + line.total, 0));
+  const billDiscount = roundMoney(input.bill_discount ?? 0);
+  if (billDiscount > subtotal) return problem("wrong_discount", "The discount is more than the whole bill.", "Ask for the discount again.");
+  const total = roundMoney(subtotal - billDiscount);
+  if (total > MAX_MONEY) return problem("wrong_quantity", "This bill is too large.", "Ask for the quantities and prices again.");
+  const paid = input.paid === null ? total : roundMoney(input.paid);
+  if (paid > total) {
+    return problem("paid_too_much", `The bill is ${money(total, currency)}, but ${money(paid, currency)} was paid.`,
+      buyer === null ? "Ask how much was really kept; change that was given back is not counted." : "Record the bill as fully paid, and the rest with prepare_customer_payment if the customer leaves it as an advance.");
+  }
+  if (buyer === null && paid < total) {
+    return problem("needs_customer", `${money(total - paid, currency)} stay open, and nobody is named who owes them.`, "Ask for the customer's name.");
+  }
+  const method = paid === 0 ? null : (input.method ?? "cash");
+
+  const shares = spread(billDiscount, lines.map((line) => line.total));
+  const discounted = lines.some((line) => line.discount > 0);
+  card.table = {
+    columns: [
+      { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true },
+      ...(discounted ? [{ label: "Discount", number: true }] : []), { label: "Amount", number: true },
+    ],
+    rows: lines.map((line) => [
+      line.product.name, `${qty(line.qty)} ${line.unit}`, money(line.price, currency),
+      ...(discounted ? [line.discount === 0 ? "—" : money(line.discount, currency)] : []), money(line.total, currency),
+    ]),
+    more: 0,
+  };
+  if (buyer === null) card.lines.push({ label: "Customer", value: "Without a name" });
+  card.lines.push({ label: "Day", value: shortDay(input.date) });
+  if (billDiscount > 0) card.lines.push({ label: "Before discount", value: money(subtotal, currency) }, { label: "Discount on the bill", value: money(billDiscount, currency) });
+  card.lines.push({ label: "Paid now", value: method === null ? money(0, currency) : `${money(paid, currency)} (${method})` });
+  const after = buyer === null ? null : roundMoney(buyer.balance + total - paid);
+  if (total > paid) card.lines.push({ label: "On credit", value: money(total - paid, currency) });
+  if (buyer !== null && after !== null) {
+    card.lines.push({ label: `Balance of ${buyer.name}`, value: moved(buyer.balance, after, currency) });
+    if (input.due_on !== null && total > paid) card.lines.push({ label: "Promised to pay on", value: shortDay(input.due_on) });
+    if (total > paid && buyer.credit_limit !== null && after > buyer.credit_limit) {
+      card.warnings.push(`${buyer.name} will owe ${money(after, currency)}; the credit limit is ${money(buyer.credit_limit, currency)}.`);
+    }
+  }
+  const note = clean(input.note, 300);
+  if (note !== null) card.lines.push({ label: "Note", value: note });
+  card.total = { label: "Total", value: money(total, currency) };
+
+  return {
+    payload: {
+      person_id: buyer?.id ?? null, balance: buyer?.balance ?? null, person_rev: buyer?.rev ?? null,
+      date: input.date, price_kind: input.price_kind,
+      items: lines.map((line, i) => ({
+        id: line.product.id, name: line.product.name, stock: line.product.stock, rev: line.product.rev, qty: line.qty, unit: line.unit,
+        base_qty: line.base, price: line.price, discount: line.discount, net: roundMoney(line.total - shares[i]!),
+      })),
+      subtotal, bill_discount: billDiscount, total, paid, method, due_on: total > paid ? input.due_on : null, note,
+    },
+    card,
+    facts: { customer: buyer?.name ?? null, total, paid, on_credit: roundMoney(total - paid), balance_after: after },
+  };
+}
+
+/** The sale a return or cancellation is about, when it can still be changed. */
+async function openSale(no: number, desk: Desk): Promise<Sale | Problem> {
+  const found = await orNull(desk.shop.sale(no));
+  if (found === null) return NO_SALE;
+  if (found.kind === "return") return problem("is_return", `Number ${no} is a return of sale ${found.of_sale}.`, "Ask for the number of the sale itself.");
+  if (found.cancelled) return problem("is_cancelled", `Sale ${no} was cancelled already.`, "Say so. Nothing more can be done with it.");
+  return found;
+}
+
+export async function saleReturn(input: SaleReturnInput, desk: Desk): Promise<WorkedOut | Problem> {
+  const { currency } = desk;
+  if (!isDay(input.date)) return NO_DAY;
+  const old = await openSale(input.sale_no, desk);
+  if ("problem" in old) return old;
+  if (input.refund === "credit" && old.person === null) {
+    return problem("needs_money_back", "This sale has no customer, so there is no balance to take it off.", "Ask whether the money goes back in cash or by bank.");
+  }
+  const products = new Map((await desk.shop.products([...new Set(input.items.map((item) => item.product_id))])).map((item) => [item.id, item]));
+  const taken = new Map<string, number>();
+  const items: { item_id: string; qty: number; unit: string; base_qty: number; value: number }[] = [];
+  const rows: Cell[][] = [];
+  for (const item of input.items) {
+    const lines = old.items.filter((line) => line.product_id === item.product_id);
+    if (lines.length === 0) return problem("not_in_sale", `This product was not on sale ${old.no}.`, "Call get_sale and take a product of that sale, or ask for another bill number.");
+    const { name } = lines[0]!;
+    // the size a unit had on the bill counts, also when the product was changed since
+    const same = lines.find((line) => unitKey(line.unit) === unitKey(item.unit));
+    const product = products.get(item.product_id);
+    const size = same !== undefined ? same.base_qty / same.qty : product === undefined ? undefined : findUnit(product, item.unit)?.contains;
+    if (size === undefined) return problem("unknown_unit", `On this bill ${name} was sold by ${lines[0]!.unit}.`, "Ask how many of that unit came back.");
+    let left = roundQty(item.qty * size);
+    if (left <= 0) return problem("wrong_quantity", "This quantity is too small.", "Ask for the quantity again.");
+    for (const line of lines) {
+      const before = roundQty(line.returned_qty + (taken.get(line.id) ?? 0));
+      const base = Math.min(left, roundQty(line.base_qty - before));
+      if (base <= 0) continue;
+      if (items.some((other) => other.item_id === line.id)) return problem("twice", `${name} is in the list twice.`, "Send every product once.");
+      const rest = roundMoney(line.net - line.returned_value);
+      // in proportion; the last piece takes the rest, exactly as the database does it
+      const value = roundQty(before + base) === line.base_qty ? rest : Math.min(roundMoney((line.net * base) / line.base_qty), rest);
+      taken.set(line.id, base);
+      left = roundQty(left - base);
+      const whole = roundQty(base / size);
+      const [count, unit] = roundQty(whole * size) === base ? [whole, item.unit] : [base, product?.base_unit ?? line.unit];
+      items.push({ item_id: line.id, qty: count, unit: squash(unit), base_qty: base, value });
+      rows.push([name, `${qty(count)} ${squash(unit)}`, money(value, currency)]);
+    }
+    if (left > 0) {
+      const open = lines.reduce((sum, line) => sum + line.base_qty - line.returned_qty, 0);
+      return problem("too_much_back", `Only ${qty(open)} ${product?.base_unit ?? "piece"} of ${name} from sale ${old.no} can still come back.`, "Tell the person and ask for the right quantity or another bill.");
+    }
+  }
+  const total = roundMoney(items.reduce((sum, item) => sum + item.value, 0));
+  const card = emptyCard("Take these goods back?", old.person?.name ?? null);
+  card.lines.push({ label: "From sale", value: String(old.no) });
+  card.table = { columns: [{ label: "Product", number: false }, { label: "Comes back", number: true }, { label: "Value", number: true }], rows, more: 0 };
+  card.lines.push({ label: "The customer gets", value: input.refund === "credit" ? "off the balance" : input.refund === "cash" ? "cash back" : "money back by bank" });
+  const after = old.person === null ? null : input.refund === "credit" ? roundMoney(old.person.balance - total) : old.person.balance;
+  if (old.person !== null && after !== null) card.lines.push({ label: `Balance of ${old.person.name}`, value: moved(old.person.balance, after, currency) });
+  if (input.refund !== "credit" && old.open > 0) card.warnings.push(`${money(old.open, currency)} of this sale are not paid yet. Taking it off the balance may be meant.`);
+  const note = clean(input.note, 300);
+  if (note !== null) card.lines.push({ label: "Note", value: note });
+  card.total = { label: "Value", value: money(total, currency) };
+  return {
+    payload: { sale_no: old.no, date: input.date, refund: input.refund, note, total, items },
+    card,
+    facts: { of_sale: old.no, value: total, balance_after: after },
+  };
+}
+
+export async function saleCancel(input: SaleCancelInput, desk: Desk): Promise<WorkedOut | Problem> {
+  const { currency } = desk;
+  const old = await openSale(input.sale_no, desk);
+  if ("problem" in old) return old;
+  if (old.returns.length > 0) {
+    return problem("has_return", `Goods of sale ${old.no} came back already (${old.returns.join(", ")}), so it cannot be cancelled.`, "Offer a return of the rest with prepare_sale_return.");
+  }
+  const reason = clean(input.reason, 200);
+  if (reason === null) return problem("missing_reason", "A cancellation needs a reason.", "Ask why.");
+  const card: Card = emptyCard("Cancel this sale?", old.person?.name ?? null);
+  card.lines.push({ label: "Sale", value: String(old.no) }, { label: "Day", value: shortDay(old.day) }, { label: "Reason", value: reason });
+  card.table = {
+    columns: [{ label: "Back into stock", number: false }, { label: "Quantity", number: true }],
+    rows: old.items.map((line) => [line.name, `${qty(line.qty)} ${line.unit}`]), more: 0,
+  };
+  const after = old.person === null ? null : roundMoney(old.person.balance - old.total + old.paid_now);
+  if (old.person !== null && after !== null) card.lines.push({ label: `Balance of ${old.person.name}`, value: moved(old.person.balance, after, currency) });
+  if (old.paid_now > 0) card.warnings.push(`${money(old.paid_now, currency)} were paid at this sale and are recorded as given back.`);
+  card.total = { label: "Total of the sale", value: money(old.total, currency) };
+  return { payload: { sale_no: old.no, reason, date: input.date }, card, facts: { sale_no: old.no, total: old.total, money_back: old.paid_now, balance_after: after } };
+}
+
+export async function customerPayment(input: CustomerPaymentInput, desk: Desk): Promise<WorkedOut | Problem> {
+  const { currency } = desk;
+  if (!isDay(input.date)) return NO_DAY;
+  const payer = await customerOf(desk, input.person_id);
+  if (payer === null) return NO_PERSON;
+  const amount = roundMoney(input.amount);
+  if (amount <= 0) return problem("wrong_amount", "This amount is too small.", "Ask how much was received.");
+  const after = roundMoney(payer.balance - amount);
+  const note = clean(input.note, 300);
+  const card = emptyCard("Save this payment?", payer.name);
+  card.lines.push(
+    { label: "Received", value: `${money(amount, currency)} (${input.method})` }, { label: "Day", value: shortDay(input.date) },
+    { label: "Balance", value: moved(payer.balance, after, currency) },
+  );
+  if (note !== null) card.lines.push({ label: "Note", value: note });
+  if (after < 0) card.warnings.push(`This is ${money(Math.min(amount, -after), currency)} more than ${payer.name} owes. It stays as an advance.`);
+  return {
+    payload: { person_id: payer.id, balance: payer.balance, amount, method: input.method, date: input.date, note },
+    card,
+    facts: { name: payer.name, amount, balance_before: payer.balance, balance_after: after },
+  };
+}

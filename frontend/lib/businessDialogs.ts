@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Customer, Sale } from "./businessSales";
 import type { Product } from "./businessWork";
 
 /** The one dialog of the business pages; every page and the phone's "+" open it here. */
@@ -9,7 +10,15 @@ export type BusinessDialogState =
   | { kind: "stock"; product: Product }
   | { kind: "count"; product: Product }
   | { kind: "history"; product: Product }
-  | { kind: "import" };
+  | { kind: "import" }
+  | { kind: "new-sale"; person: Customer | null }
+  | { kind: "sale"; no: number }
+  | { kind: "return"; sale: Sale }
+  | { kind: "cancel"; sale: Sale }
+  | { kind: "customer"; person: Customer }
+  | { kind: "customer-form"; person: Customer | null }
+  | { kind: "payment"; person: Customer }
+  | { kind: "ledger"; person: Customer };
 
 let shown: BusinessDialogState | null = null;
 /** a short line after saving, "Saved. ..." */

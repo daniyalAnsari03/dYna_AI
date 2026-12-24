@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { defineTool } from "../registry.js";
 import { shortDay } from "../rules/dates.js";
-import { overviewView } from "../views.js";
+import { attention, overviewTiles, saleView, type View } from "../views.js";
 import { ALL } from "./fields.js";
+import { openSale, saleForModel, salesToday } from "./reading.js";
 import { remember } from "./shared.js";
 
 export const getOverview = defineTool({
@@ -11,7 +12,7 @@ export const getOverview = defineTool({
   agents: ["front_desk"],
   short: "today's key figures of the business",
   description:
-    "Gives the key figures of the shop at this moment: how many products there are, how many are low or out of stock, the value of the stock at buy price, and the products that need attention first. " +
+    "Gives the key figures of the shop at this moment: today's sales, what customers owe, how many products there are, how many are low or out of stock, the value of the stock at buy price, and the products that need attention first. " +
     "Use it for open questions such as 'how is business today' or 'what needs my attention'. " +
     "Do not use it for one product (find_product) or for the full list of low products (the stock specialist). " +
     "Nothing has to be called first. " +
@@ -24,19 +25,21 @@ export const getOverview = defineTool({
   example: { say: "how is the shop doing today?", input: {} },
   busy: "Reading today's figures",
   async run(_input, run, show) {
-    const { stock } = await run.shop.overview();
+    const [{ stock }, sold] = await Promise.all([run.shop.overview(), salesToday(run, run.today)]);
     const day = shortDay(run.today);
     // the parts of the later steps, named so that nobody takes them for zero
-    const missing = ["sales", "money to collect", "money to pay", "cash", "expenses", "profit"];
-    if (stock === null) return { data: { rows: [], checked: "the figures this role may see", not_here_yet: missing } };
+    const missing = ["money to pay", "cash", "expenses", "profit"];
+    const view = (tiles: typeof sold.tiles, list: ReturnType<typeof attention>): { view?: View } =>
+      (show === "dashboard" ? { view: { type: "dashboard", title: "Your business", note: day, tiles, attention: list } } : {});
+    if (stock === null) return { data: { day, ...sold.data, not_here_yet: missing }, ...view(sold.tiles, []) };
     remember(run, stock.attention);
     return {
       data: {
-        day, products: stock.products, low_stock: stock.low, out_of_stock: stock.out,
+        day, ...sold.data, products: stock.products, low_stock: stock.low, out_of_stock: stock.out,
         ...(stock.value === undefined ? {} : { stock_value_at_buy_price: stock.value, products_without_buy_price: stock.value_unknown }),
         needs_attention: stock.attention.map(({ id, ...row }) => ({ product_id: id, ...row })), not_here_yet: missing,
       },
-      ...(show === "dashboard" ? { view: overviewView(stock, run.mine.shop.currency, day) } : {}),
+      ...view([...sold.tiles, ...overviewTiles(stock, run.mine.shop.currency)], attention(stock)),
     };
   },
 });
@@ -59,4 +62,11 @@ export const findRecord = defineTool({
   step: 3,
   example: { say: "show me bill 1042", input: { number: "1042" } },
   busy: "Opening the record",
+  async run({ number }, run, show) {
+    const no = Number(number.replace(/[^0-9]/g, ""));
+    // purchases, orders and expenses get their numbers in later steps
+    const sale = no >= 1 && no <= 2_000_000_000 ? await openSale(run, no) : null;
+    if (sale === null) return { data: { rows: [], checked: `sales and returns with the number ${number}` } };
+    return { data: saleForModel(sale), ...(show === "table" ? { view: saleView(sale, run.mine.shop.currency) } : {}) };
+  },
 });

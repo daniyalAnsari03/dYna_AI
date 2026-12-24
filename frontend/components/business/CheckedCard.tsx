@@ -1,0 +1,116 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { businessErrorMessage } from "@/lib/businessApi";
+import { stockChanged } from "@/lib/businessChats";
+import { say } from "@/lib/businessDialogs";
+import { allowCard, denyCard, type ShownCard } from "@/lib/businessWork";
+import { CardContent } from "./BusinessCard";
+import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
+
+/**
+ * A form in two steps: the server works out the card with its figures and
+ * warnings, the person looks at it and presses Save. Nothing is saved before.
+ */
+export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: ShownCard) => void) {
+  const [card, setCard] = useState<ShownCard | null>(null);
+  const [renewed, setRenewed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const work = async (task: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await task();
+    } catch (reason) {
+      setError(businessErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** every check is a new card with its own id */
+  const check = (call: (requestId: string) => Promise<{ card: ShownCard }>) =>
+    work(async () => {
+      setRenewed(false);
+      setCard((await call(crypto.randomUUID())).card);
+    });
+  const back = () => {
+    // the card is not used any more; it would end by itself after a day
+    if (card !== null) void denyCard(card).catch(() => undefined);
+    setCard(null);
+    setError(null);
+  };
+  const save = () =>
+    work(async () => {
+      if (card === null) return;
+      const decision = await allowCard(card);
+      if (decision.outcome === "failed") return setError(decision.say);
+      if (decision.outcome === "renewed") {
+        setCard(decision.card);
+        setRenewed(true);
+        return;
+      }
+      if (decision.card.state !== "saved") return setError("This card was closed. Go back and check it again.");
+      stockChanged();
+      say(decision.card.saved ?? "Saved");
+      onSaved(decision.card);
+    });
+  return { card, renewed, error, setError, check, back, save };
+}
+
+export type Checked = ReturnType<typeof useChecked>;
+
+/** The card with Back and Save, in the place of the form. */
+export function CheckedCard({ checked, busy, saveLabel = "Save" }: { checked: Checked; busy: boolean; saveLabel?: string }) {
+  const { card, renewed, error, back, save } = checked;
+  if (card === null) return null;
+  return (
+    <>
+      {renewed && <p className="leading-[1.5] text-text-secondary">The figures changed meanwhile. Please check this card and save again.</p>}
+      <div className={`${BOX} shrink-0 pt-3`}>
+        <CardContent card={card.card} />
+      </div>
+      <ErrorLine>{error}</ErrorLine>
+      <div className="flex shrink-0 justify-end gap-2.5">
+        <button type="button" disabled={busy} onClick={back} className={`${GHOST_BTN} max-lg:flex-1`}>
+          Back
+        </button>
+        <button type="button" data-autofocus disabled={busy} onClick={() => void save()} className={`${MAIN_BTN} max-lg:flex-1`}>
+          {busy ? "Saving…" : saveLabel}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** The form keeps what was typed while the card is open. */
+export function CheckedForm({
+  checked,
+  busy,
+  onCheck,
+  saveLabel,
+  children,
+}: {
+  checked: Checked;
+  busy: boolean;
+  onCheck: () => void;
+  saveLabel?: string;
+  children: ReactNode;
+}) {
+  if (checked.card !== null) return <CheckedCard checked={checked} busy={busy} saveLabel={saveLabel} />;
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) onCheck();
+      }}
+    >
+      {children}
+      <ErrorLine>{checked.error}</ErrorLine>
+      <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
+        {busy ? "Checking…" : "Continue"}
+      </button>
+    </form>
+  );
+}

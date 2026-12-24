@@ -6,7 +6,8 @@ import { isProblem } from "./problems.js";
 import type { Run } from "./registry.js";
 import { dayIn } from "./rules/dates.js";
 import type { ChatMessage, Mine, ShopDoor } from "./store.js";
-import type { View } from "./views.js";
+import type { Card } from "./cards.js";
+import { wantedViews, type View } from "./views.js";
 
 /**
  * One message of a business chat: history, agents, checks and saving (plan,
@@ -112,12 +113,16 @@ export async function answerMessage(work: ChatWork): Promise<void> {
   const now = work.now ?? new Date();
   const views: View[] = [];
   const cardIds: string[] = [];
+  const made: Card[] = [];
   const known = new KnownFigures();
   let calls = 0;
   const named = new Map<string, string>();
   const usage = { model: typeof work.model === "string" ? work.model : "test", requests: 0, input_tokens: 0, output_tokens: 0, agent: "front_desk" };
   const finish = async (text: string, status: "done" | "failed") => {
-    const parts: Parts = { views, named: [...named].slice(-12) };
+    // drawn at the end, when it is known which tables were only read for a card
+    const wanted = wantedViews(views, made);
+    for (const view of wanted) emit({ type: "view", view });
+    const parts: Parts = { views: wanted, named: [...named].slice(-12) };
     if (text !== "") emit({ type: "text", text });
     await shop.finishChat({ id: answerId, text, parts, status, usage });
     emit({ type: "done", status });
@@ -144,10 +149,10 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       },
       drawn: (view) => {
         views.push(view);
-        emit({ type: "view", view });
       },
       carded: (card) => {
         cardIds.push(card.id);
+        made.push(card.card);
         emit({ type: "card", card });
       },
     };

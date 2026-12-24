@@ -8,9 +8,9 @@ import Icon from "@/components/ui/icons";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
-import { businessNav, leads, phoneNav, ROLE_LABEL, type MyBusiness, type NavItem } from "@/lib/business";
+import { businessNav, phoneNav, ROLE_LABEL, type MyBusiness, type NavItem, type Role } from "@/lib/business";
 import { useChat, useChatList } from "@/lib/businessChats";
-import { closeDialog, openDialog } from "@/lib/businessDialogs";
+import { closeDialog, openDialog, type BusinessDialogState } from "@/lib/businessDialogs";
 import { loadBusiness, retryBusiness, useBusiness } from "@/lib/businessStore";
 import { useIsPhone } from "@/lib/useIsPhone";
 import BusinessDialogs from "./BusinessDialogs";
@@ -21,7 +21,12 @@ import { Avatar, BOX, BusinessDialog, BusinessLogo, GHOST_BTN, IconBox, MAIN_BTN
 const HOME = "/business";
 const SETUP = "/business/setup";
 const CHAT = "/business/chat";
-const PRODUCTS = "/business/products";
+/** Pages that name themselves on a phone, with what their "+" opens and for whom. */
+const LISTS: Record<string, { title: string; roles: readonly Role[]; add: BusinessDialogState }> = {
+  "/business/products": { title: "Products & stock", roles: ["owner", "manager"], add: { kind: "add" } },
+  "/business/sales": { title: "Sales", roles: ["owner", "manager", "salesman"], add: { kind: "new-sale", person: null } },
+  "/business/customers": { title: "Customers", roles: ["owner", "manager", "salesman"], add: { kind: "customer-form", person: null } },
+};
 
 /** The chat in the address, or null on every other page. */
 const chatIn = (pathname: string) => (pathname.startsWith(`${CHAT}/`) ? pathname.slice(CHAT.length + 1) : null);
@@ -200,6 +205,7 @@ function PhoneShell({
   });
   const cell = "ui-focus grid flex-1 place-items-center rounded-[24px] transition-colors duration-150 ease-out";
   const openMore = () => setMoreOn(pathname);
+  const list = LISTS[pathname];
 
   return (
     <div className="m-panel m-page absolute inset-0 overflow-hidden text-[15px]">
@@ -210,8 +216,8 @@ function PhoneShell({
           <RoundButton icon="menu" label="Menu" onClick={openMore} />
         )}
         <div className="ml-1 min-w-0 flex-1">
-          {pathname === PRODUCTS ? (
-            <p className="truncate font-semibold">Products & stock</p>
+          {list !== undefined ? (
+            <p className="truncate font-semibold">{list.title}</p>
           ) : (
             <>
               {inChat ? <ChatTitle id={openId} /> : <p className="truncate font-semibold">{business.shop.name}</p>}
@@ -221,8 +227,8 @@ function PhoneShell({
             </>
           )}
         </div>
-        {pathname === PRODUCTS && leads(business) ? (
-          <RoundButton icon="plus" label="Add" onClick={() => openDialog({ kind: "add" })} />
+        {list?.roles.includes(business.me.role) ? (
+          <RoundButton icon="plus" label="Add" onClick={() => openDialog(list.add)} />
         ) : (
           pathname !== CHAT && <RoundButton icon="compose" label="New chat" size={19} onClick={() => router.push(CHAT)} />
         )}

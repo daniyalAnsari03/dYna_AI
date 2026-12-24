@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { Product } from "../store.js";
+import type { Customer, Product } from "../store.js";
 import { defineTool, type Run } from "../registry.js";
-import { productTable } from "../views.js";
+import { peopleTable, productTable } from "../views.js";
 import { ALL } from "./fields.js";
 
 /** A product as the model reads it: names that explain themselves, no field that its role may not see. */
@@ -26,6 +26,11 @@ export function remember(run: Run, products: readonly Pick<Product, "id" | "name
     run.named.set(id, name);
   }
 }
+
+/** balance_owed below zero is money the person left in advance. */
+export const personForModel = (person: Customer) => ({
+  person_id: person.id, name: person.name, phone: person.phone, area: person.area, balance_owed: person.balance, credit_limit: person.credit_limit,
+});
 
 export const findProduct = defineTool({
   name: "find_product",
@@ -76,8 +81,17 @@ export const findPerson = defineTool({
   },
   show: ["none", "table"],
   roles: ALL,
-  sections: ["customers", "suppliers"],
+  sections: ["sales", "customers", "suppliers"],
   step: 3,
   example: { say: "what does Example Store owe us?", input: { query: "Example Store", kind: "customer" } },
   busy: "Looking up the person",
+  async run({ query, kind }, run, show) {
+    const { rows } = await run.shop.findPeople(kind, query, 5);
+    remember(run, rows.filter((row) => row.match >= 0.8).map((row) => ({ id: row.id, name: `${row.name} (${kind})` })).reverse());
+    if (rows.length === 0) return { data: { rows: [], checked: `all ${kind}s of the shop for "${query}"` } };
+    return {
+      data: { rows: rows.map((row) => ({ ...personForModel(row), match: row.match })), total_count: rows.length, complete: rows.length < 5 },
+      ...(show === "table" ? { view: peopleTable(kind === "customer" ? "Customers" : "Suppliers", rows, rows.length, run.mine.shop.currency) } : {}),
+    };
+  },
 });

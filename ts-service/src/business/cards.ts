@@ -54,6 +54,11 @@ export function savedLine(kind: DraftKind, result: SavedResult | null): string {
     case "count": return count === 1 ? `Saved. The count of ${name} was recorded.` : `Saved. The count of ${count} products was recorded.`;
     case "archive": return `Saved. ${name} is no longer in your products.`;
     case "import": return `Saved. ${plural(count, "product was", "products were")} added.`;
+    case "customer": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
+    case "sale": return `Saved. This is sale ${result?.sale_no ?? ""}.`;
+    case "sale_return": return `Saved. The goods of sale ${result?.of_sale ?? ""} are back in stock.`;
+    case "sale_cancel": return `Saved. Sale ${result?.sale_no ?? ""} is cancelled.`;
+    case "customer_payment": return `Saved. The payment of ${name} was recorded.`;
   }
 }
 

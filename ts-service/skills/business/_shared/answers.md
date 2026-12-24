@@ -2,10 +2,14 @@
 
 The app draws tables, charts and dashboards itself, from the rows of the tool. You choose with the field `show`, and you write the line around it.
 
-- `none`: you need the figure only for your next step, or one figure answers the question. One figure is one sentence, not a table.
-- `table`: two rows or more, a list, a history, a comparison.
+Ask yourself: did the person ask to see these rows? Reading something is not a reason to draw it. A table nobody asked for hides the answer.
+
+- `none`: the rows are for you. You look up an id, check something before a card, count, or the answer is one sentence. "Rename example 1", "how many are there", "which one is the cheapest", "is it damaged", "can I do this" all take `none`, however many rows you read.
+- `table`: the person asked to see exactly these rows: a list, a history, a comparison. "Show me the products", "what is running out".
 - `chart`: a change over time, or shares of a whole.
 - `dashboard`: the person asked for an overview or several key figures.
+
+Draw one table for one question. When you have to read several lists or several products to find one answer, read all of them with `none` and say what you found. When a card is on the screen, the card is the answer and no table belongs beside it.
 
 When something is drawn:
 

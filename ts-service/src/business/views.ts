@@ -1,7 +1,7 @@
-import type { Cell } from "./cards.js";
+import type { Card, Cell } from "./cards.js";
 import { money, qty, signed } from "./rules/money.js";
-import { moment } from "./rules/dates.js";
-import type { Overview, Product, StockHistory } from "./store.js";
+import { moment, shortDay } from "./rules/dates.js";
+import type { Customer, Ledger, LedgerRow, Overview, Product, Sale, SaleRow, StockHistory } from "./store.js";
 
 /**
  * Tables and dashboards of an answer. The server draws them from the rows of the
@@ -16,7 +16,9 @@ export type View =
     type: "dashboard"; title: string; note: string | null;
     tiles: { label: string; value: string; note: string | null }[];
     attention: { text: string; value: string; mark: Mark }[];
-  };
+  }
+  /** a bill the page gets from the server when the person presses Download */
+  | { type: "bill"; title: string; note: string | null; no: number };
 
 const stock = (product: Pick<Product, "stock" | "base_unit">) => `${qty(product.stock)} ${product.base_unit}`;
 const price = (value: number | null | undefined, currency: string) => (value === null || value === undefined ? "—" : money(value, currency));
@@ -36,9 +38,37 @@ export function productTable(title: string, rows: readonly Product[], total: num
   };
 }
 
+export function categoryTable(rows: readonly { category: string | null; products: number }[]): View {
+  return {
+    type: "table", title: "Categories", note: null, total: rows.length,
+    columns: [{ label: "Category", number: false }, { label: "Products", number: true }],
+    rows: rows.map((row) => [row.category ?? "No category", String(row.products)]),
+    marks: rows.map(() => null),
+  };
+}
+
+const LOOKUPS = ["Products", "Customers", "Suppliers"];
+const textOf = (cell: Cell | undefined) => (cell === undefined ? "" : typeof cell === "string" ? cell : cell.from);
+
+/**
+ * What of the drawn tables the person really gets. The same table twice is one,
+ * and a plain list that holds the subject of a card of this answer was only
+ * read to make that card.
+ */
+export function wantedViews(views: readonly View[], cards: readonly Card[]): View[] {
+  const subjects = new Set(cards.flatMap((card) => [card.name ?? "", ...(card.table?.rows ?? []).map((row) => textOf(row[0]))]).filter((name) => name !== ""));
+  const seen = new Set<string>();
+  return views.filter((view) => {
+    const key = JSON.stringify(view);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return !(view.type === "table" && LOOKUPS.includes(view.title) && view.rows.some((row) => subjects.has(textOf(row[0]))));
+  });
+}
+
 export const REASONS: Record<string, string> = {
   opening: "Opening stock", received: "Goods came in", damaged: "Damaged", lost: "Lost", found: "Found",
-  own_use: "Own use", expired: "Expired", count: "Stock count",
+  own_use: "Own use", expired: "Expired", count: "Stock count", sale: "Sale", sale_return: "Goods returned", sale_cancel: "Sale cancelled",
 };
 
 export function historyTable(history: StockHistory, zone: string, note: string): View {
@@ -75,6 +105,67 @@ export const attention = (overview: NonNullable<Overview["stock"]>) => overview.
   text: row.name, value: row.stock <= 0 ? "out of stock" : `${stock(row)} left`, mark: (row.stock <= 0 ? "out" : "low") as Mark,
 }));
 
-export function overviewView(overview: NonNullable<Overview["stock"]>, currency: string, day: string): View {
-  return { type: "dashboard", title: "Your business", note: day, tiles: overviewTiles(overview, currency), attention: attention(overview) };
+/** What somebody owes, or what the shop owes back. */
+export const balanceText = (value: number, currency: string): string =>
+  value < 0 ? `${money(-value, currency)} in advance` : money(value, currency);
+
+export const saleState = (row: Pick<SaleRow, "kind" | "cancelled" | "open">, currency: string): string =>
+  row.cancelled ? "Cancelled" : row.kind === "return" ? "Return" : row.open > 0 ? `${money(row.open, currency)} open` : "Paid";
+
+export function saleTable(title: string, rows: readonly SaleRow[], total: number, currency: string, note: string): View {
+  return {
+    type: "table", title, note, total,
+    columns: [
+      { label: "Number", number: false }, { label: "Day", number: false }, { label: "Customer", number: false },
+      { label: "Total", number: true }, { label: "State", number: false }, { label: "By", number: false },
+    ],
+    rows: rows.map((row) => [
+      String(row.no), shortDay(row.day), row.person ?? "Without a name", money(row.kind === "return" ? -row.total : row.total, currency), saleState(row, currency), row.by,
+    ]),
+    marks: rows.map(() => null),
+  };
+}
+
+export function saleView(sale: Sale, currency: string): View {
+  const back = sale.kind === "return";
+  const facts = [
+    shortDay(sale.day), sale.person?.name ?? "Without a name", ...(back ? [`from sale ${sale.of_sale}`] : []),
+    ...(sale.bill_discount > 0 ? [`discount ${money(sale.bill_discount, currency)}`] : []),
+    `total ${money(sale.total, currency)}`, ...(sale.returned > 0 ? [`returned ${money(sale.returned, currency)}`] : []),
+    ...(back ? [] : [saleState(sale, currency).replace(/^[CP]/, (letter) => letter.toLowerCase())]),
+  ];
+  return {
+    type: "table", title: `${back ? "Return" : "Sale"} ${sale.no}`, note: facts.join(", "), total: sale.items.length,
+    columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true }, { label: "Amount", number: true }],
+    rows: sale.items.map((item) => [
+      item.name, `${qty(item.qty)} ${item.unit}`, money(item.price, currency), money(back ? item.net : item.qty * item.price - item.discount, currency),
+    ]),
+    marks: sale.items.map(() => null),
+  };
+}
+
+export const LEDGER_WORDS: Record<LedgerRow["kind"], string> = {
+  opening: "Owed from before", sale: "Sale", payment: "Payment", return: "Goods returned", refund: "Money given back", cancel: "Sale cancelled",
+};
+
+export function ledgerTable(ledger: Ledger, currency: string, note: string): View {
+  return {
+    type: "table", title: `${ledger.person.name}: ledger`, total: ledger.total,
+    note: `${note}, ${balanceText(ledger.opening, currency)} at the start, ${balanceText(ledger.closing, currency)} at the end`,
+    columns: [{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "Balance", number: true }],
+    rows: ledger.rows.map((row) => [
+      shortDay(row.day), `${LEDGER_WORDS[row.kind]}${row.sale_no === null ? "" : ` ${row.sale_no}`}${row.note === null ? "" : `: ${row.note}`}`,
+      money(row.amount, currency), balanceText(row.balance, currency),
+    ]),
+    marks: ledger.rows.map(() => null),
+  };
+}
+
+export function peopleTable(title: string, rows: readonly Customer[], total: number, currency: string): View {
+  return {
+    type: "table", title, note: null, total,
+    columns: [{ label: "Name", number: false }, { label: "Phone", number: false }, { label: "Area", number: false }, { label: "Balance", number: true }],
+    rows: rows.map((row) => [row.name, row.phone ?? "—", row.area ?? "—", balanceText(row.balance, currency)]),
+    marks: rows.map(() => null),
+  };
 }

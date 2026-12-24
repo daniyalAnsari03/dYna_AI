@@ -20,7 +20,7 @@ export type AgentId = (typeof AGENTS)[number];
 export const SPECIALISTS = AGENTS.filter((id): id is Exclude<AgentId, "front_desk"> => id !== "front_desk");
 
 /** Steps of the plan that are finished and switched on. */
-export const BUILT_STEP = 2;
+export const BUILT_STEP = 3;
 export type Step = 2 | 3 | 4 | 5 | 6 | 7;
 
 /** Everything one message of one person may touch. */
@@ -51,8 +51,8 @@ export type Answer = {
 };
 
 const SHOW = {
-  none: "none: you only need the figure for your next step, or one figure answers the question",
-  table: "table: two or more rows, a list, a ledger, a comparison",
+  none: "none: the rows are for you, to find an id, to check something before a card, to count, or to answer in one sentence; take this whenever the person did not ask to see these rows",
+  table: "table: the person asked to see exactly these rows, a list, a ledger, a comparison",
   chart: "chart: a change over time, or shares of a whole",
   dashboard: "dashboard: an overview or several key figures were asked for",
 } as const;
@@ -85,7 +85,7 @@ type Prepares<S extends z.ZodRawShape> = Common<S> & {
   does: "prepare";
   /** missing until its step is built */
   card?: DraftKind;
-  toInput?: (input: z.output<z.ZodObject<S>>) => Inputs[DraftKind] | Problem;
+  toInput?: (input: z.output<z.ZodObject<S>>, run: Run) => Inputs[DraftKind] | Problem;
 };
 
 export type Tool = {
@@ -112,7 +112,7 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
   const { name, agents, short, description, does, roles, sections, step, busy } = spec;
   const example = {
     say: spec.example.say,
-    input: { ...spec.example.input, ...(does === "read" ? { show: (spec as Reads<S>).show.at(-1) } : { replaces_card: null }) },
+    input: { ...spec.example.input, ...(does === "read" ? { show: name.startsWith("find_") ? "none" : (spec as Reads<S>).show.at(-1) } : { replaces_card: null }) },
   };
   return {
     name, agents, short, description, does, parameters, roles, sections, step, busy, example,
@@ -124,7 +124,7 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
         return spec.run(input as never, run, show as Show);
       }
       if (spec.card === undefined) throw new Error(`${name} is not built`);
-      const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : spec.toInput(input as never);
+      const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : spec.toInput(input as never, run);
       if (isProblem(wanted)) return wanted;
       const result = await run.cards.prepare(spec.card, wanted as never, {
         chatId: run.chatId, answerId: run.answerId, replaces: (replaces_card as string | null) ?? null,

@@ -1,0 +1,57 @@
+import { drawPdf } from "../files/pdf/draw.js";
+import type { Pair, PdfDoc } from "../files/pdf/model.js";
+import { cleanText, mostlyUrdu } from "../files/pdf/text.js";
+import { shortDay } from "./rules/dates.js";
+import { money, qty } from "./rules/money.js";
+import type { Sale, Shop } from "./store.js";
+
+/** The bill of a saved sale, or the slip of a return. Every figure is the saved one; nothing is worked out by a model. */
+
+const tidy = (text: string) => cleanText(text).replace(/\s+/gu, " ").trim();
+
+export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sale): PdfDoc {
+  const cash = (value: number) => money(value, shop.currency);
+  const back = sale.kind === "return";
+  const details: Pair[] = [
+    { label: "Date", value: shortDay(sale.day) },
+    ...(sale.person === null ? [] : [{ label: "Customer", value: tidy(sale.person.name) }]),
+    ...(sale.person?.phone ? [{ label: "Phone", value: tidy(sale.person.phone) }] : []),
+    ...(sale.person?.area ? [{ label: "Area", value: tidy(sale.person.area) }] : []),
+    ...(sale.due_on !== null && sale.open > 0 && !sale.cancelled ? [{ label: "To pay by", value: shortDay(sale.due_on) }] : []),
+  ];
+  const discounted = sale.items.some((item) => item.discount > 0);
+  const paid = sale.total - sale.returned - sale.open;
+  const total = { label: "Total", value: cash(sale.total) };
+  // the last line is the big one: what the customer has to know
+  const totals: Pair[] = [
+    ...(sale.bill_discount > 0 ? [{ label: "Before discount", value: cash(sale.subtotal) }, { label: "Discount", value: `-${cash(sale.bill_discount)}` }] : []),
+    total,
+    ...(back || sale.cancelled ? [] : [
+      ...(sale.returned > 0 ? [{ label: "Goods returned", value: `-${cash(sale.returned)}` }] : []),
+      ...(sale.open > 0 ? [{ label: "Paid", value: cash(Math.max(paid, 0)) }, { label: "Still to pay", value: cash(sale.open) }] : []),
+    ]),
+  ];
+  const seller = sale.by === null ? "" : `Served by ${tidy(sale.by)}`;
+  const names = [shop.name, sale.person?.name ?? "", ...sale.items.map((item) => item.name)];
+  return {
+    title: back ? `Return ${sale.no}` : `Bill ${sale.no}`,
+    subtitle: sale.cancelled ? "CANCELLED" : back ? `Goods returned from bill ${sale.of_sale}` : "",
+    date: shortDay(sale.day), business: tidy(shop.name), businessInfo: [shop.city ?? "", seller].filter((part) => part !== "").join("\n"),
+    details, numbers: [], totals, rtl: mostlyUrdu(names),
+    sections: [{
+      heading: "Items",
+      blocks: [{
+        kind: "table", total: false,
+        columns: ["Product", "Quantity", "Price", ...(discounted ? ["Discount"] : []), "Amount"],
+        rows: sale.items.map((item) => [
+          tidy(item.name), `${qty(item.qty)} ${tidy(item.unit)}`, cash(item.price), ...(discounted ? [item.discount > 0 ? cash(item.discount) : "—"] : []),
+          // a line of a return holds the value that was given back
+          cash(back ? item.net : item.qty * item.price - item.discount),
+        ]),
+      }],
+    }, ...(sale.note === null ? [] : [{ heading: "Note", blocks: [{ kind: "text" as const, text: tidy(sale.note) }] }])],
+  };
+}
+
+export const drawBill = (shop: Pick<Shop, "name" | "city" | "currency">, sale: Sale): Promise<Buffer> =>
+  drawPdf(billDoc(shop, sale), { layout: "clean_invoice", color: "navy" });

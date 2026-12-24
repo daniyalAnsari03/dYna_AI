@@ -1,7 +1,8 @@
 "use client";
 
 import type { Attention, Cell, Column, Mark, Tile, View } from "@/lib/businessWork";
-import { BOX, IconBox, Pill, Row } from "./parts";
+import { BOX, GHOST_BTN, IconBox, Pill, Row } from "./parts";
+import { BillButton } from "./SaleDetails";
 
 /** Tables, tiles and lists. Every figure comes finished from the server. */
 
@@ -74,7 +75,7 @@ export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
           className="min-w-0 rounded-[14px] border border-card-line bg-card px-[17px] py-[15px] last:odd:max-lg:col-span-2 max-lg:rounded-[18px]"
         >
           <p className="truncate text-[13px] text-text-secondary max-lg:text-[13.5px]">{tile.label}</p>
-          <p className="mt-1.5 text-[23px] font-semibold leading-[1.25] tabular-nums [overflow-wrap:anywhere]">{tile.value}</p>
+          <p className={`mt-1.5 text-[23px] font-semibold leading-[1.25] tabular-nums [overflow-wrap:anywhere] ${tiles.length > 4 ? "lg:text-[19px]" : ""}`}>{tile.value}</p>
           {tile.note !== null && <p className="mt-1 text-[12.5px] leading-[1.35] text-text-secondary">{tile.note}</p>}
         </div>
       ))}
@@ -94,6 +95,13 @@ export function AttentionRows({ rows }: { rows: readonly Attention[] }) {
 
 /** A table or a small dashboard inside an answer. */
 export function DataView({ view }: { view: View }) {
+  if (view.type === "bill") {
+    return (
+      <section aria-label={view.title} className={`ui-step-in ${BOX}`}>
+        <Row left={<IconBox name="file" />} title={view.title} sub={view.note ?? ""} right={<BillButton sale={{ no: view.no, kind: view.title.startsWith("Return") ? "return" : "sale" }} className={`${GHOST_BTN} shrink-0 !px-4`} />} />
+      </section>
+    );
+  }
   const more = view.type === "table" ? view.total - view.rows.length : 0;
   return (
     <section aria-label={view.title} className="ui-step-in flex min-w-0 flex-col gap-2.5">

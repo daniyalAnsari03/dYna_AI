@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { Day, Id } from "../inputs.js";
+import { problem } from "../problems.js";
 import { defineTool } from "../registry.js";
+import { isDay, shortDay } from "../rules/dates.js";
+import { LEDGER_WORDS, ledgerTable, saleTable, saleView } from "../views.js";
 import { ALL, BOOKS, HEADS, maybeMoney, method, money, note, page, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
+import { openSale, saleForModel } from "./reading.js";
+import { personForModel, remember } from "./shared.js";
 
 /** Sales, customers, orders, quotations and price lists: steps 3 and 6. */
 
@@ -20,6 +25,9 @@ const saleItems = z.array(z.object({
 })).min(1).max(100).describe("One entry per product that is sold.");
 const returned = z.array(z.object({ product_id: productId, qty, unit })).min(1).max(100).describe("One entry per product that comes back.");
 
+const WRONG_DAYS = problem("wrong_dates", "These days are not a valid range.", "Work the days out again from today's date in the facts.");
+const daysOf = (from: string, to: string) => (from === to ? shortDay(from) : `${shortDay(from)} to ${shortDay(to)}`);
+
 export const listSales = defineTool({
   name: "list_sales", does: "read", agents: ["sales"], short: "list sales by date, customer or payment state",
   description:
@@ -37,6 +45,23 @@ export const listSales = defineTool({
   show: ["none", "table"], roles: ALL, sections: ["sales"], step: 3,
   example: { say: "today's sales", input: { from: "2026-01-15", to: "2026-01-15", person_id: null, state: "all", limit: 50, offset: 0 } },
   busy: "Reading the sales",
+  async run({ from, to, person_id, state, limit, offset }, run, show) {
+    if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
+    const { total, sum, open, rows } = await run.shop.sales({ from, to, person: person_id, state, limit, offset });
+    const days = daysOf(from, to);
+    const whose = run.mine.me.role === "salesman" ? "only the sales of this salesman" : "all sales of the shop";
+    if (rows.length === 0) return { data: { rows: [], checked: `${whose}, state ${state}, ${days}`, total_count: total } };
+    return {
+      data: {
+        checked: whose, total_count: total, complete: offset + rows.length >= total,
+        sum_of_all_rows_less_returns_and_cancelled: sum, still_open_in_all_rows: open,
+        rows: rows.map((row) => ({
+          sale_no: row.no, is: row.cancelled ? "cancelled" : row.kind, day: row.day, customer: row.person, total: row.total, still_open: row.open, due_on: row.due_on, sold_by: row.by,
+        })),
+      },
+      ...(show === "table" ? { view: saleTable(state === "unpaid" ? "Unpaid sales" : state === "cancelled" ? "Cancelled sales" : "Sales", rows, total, run.mine.shop.currency, days) } : {}),
+    };
+  },
 });
 
 export const getSale = defineTool({
@@ -51,6 +76,11 @@ export const getSale = defineTool({
   show: ["none", "table"], roles: ALL, sections: ["sales"], step: 3,
   example: { say: "what was on bill 1042?", input: { sale_no: 1042 } },
   busy: "Opening the sale",
+  async run({ sale_no }, run, show) {
+    const sale = await openSale(run, sale_no);
+    if (sale === null) return { data: { rows: [], checked: `sale number ${sale_no}` } };
+    return { data: saleForModel(sale), ...(show === "table" ? { view: saleView(sale, run.mine.shop.currency) } : {}) };
+  },
 });
 
 export const getCustomerLedger = defineTool({
@@ -65,6 +95,19 @@ export const getCustomerLedger = defineTool({
   show: ["none", "table"], roles: BOOKS, sections: ["customers"], step: 3,
   example: { say: "show the khata of Example Store for this month", input: { person_id: C, from: "2026-01-01", to: "2026-01-31" } },
   busy: "Reading the ledger",
+  async run({ person_id, from, to }, run, show) {
+    if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
+    const ledger = await run.shop.ledger(person_id, from, to, 200);
+    remember(run, [{ id: ledger.person.id, name: `${ledger.person.name} (customer)` }]);
+    return {
+      data: {
+        customer: personForModel(ledger.person), balance_at_the_start: ledger.opening, balance_at_the_end: ledger.closing,
+        total_count: ledger.total, complete: ledger.rows.length >= ledger.total,
+        rows: ledger.rows.map((row) => ({ day: row.day, what: LEDGER_WORDS[row.kind], sale_no: row.sale_no, amount: row.amount, balance_after: row.balance, note: row.note })),
+      },
+      ...(show === "table" ? { view: ledgerTable(ledger, run.mine.shop.currency, daysOf(from, to)) } : {}),
+    };
+  },
 });
 
 export const prepareSale = defineTool({
@@ -96,6 +139,7 @@ export const prepareSale = defineTool({
     },
   },
   busy: "Preparing the sale",
+  card: "sale",
 });
 
 export const prepareSaleReturn = defineTool({
@@ -114,6 +158,8 @@ export const prepareSaleReturn = defineTool({
   roles: HEADS, sections: ["sales"], step: 3,
   example: { say: "2 mugs of bill 1042 came back, give cash", input: { sale_no: 1042, items: [{ product_id: P, qty: 2, unit: "piece" }], refund: "cash", note: null } },
   busy: "Preparing the return",
+  card: "sale_return",
+  toInput: (input, run) => ({ ...input, date: run.today }),
 });
 
 export const prepareSaleCancel = defineTool({
@@ -128,6 +174,8 @@ export const prepareSaleCancel = defineTool({
   roles: HEADS, sections: ["sales"], step: 3,
   example: { say: "cancel bill 1042, wrong customer", input: { sale_no: 1042, reason: "wrong customer" } },
   busy: "Preparing the cancellation",
+  card: "sale_cancel",
+  toInput: (input, run) => ({ ...input, date: run.today }),
 });
 
 export const prepareCustomer = defineTool({
@@ -149,6 +197,8 @@ export const prepareCustomer = defineTool({
   roles: SELLERS, sections: ["customers"], step: 3,
   example: { say: "add customer Example Store, limit 50 thousand", input: { person_id: null, name: "Example Store", phone: null, area: null, credit_limit: 50000, opening_balance: null } },
   busy: "Preparing the customer",
+  card: "customer",
+  toInput: (input, run) => ({ ...input, date: run.today }),
 });
 
 export const prepareCustomerPayment = defineTool({
@@ -169,6 +219,7 @@ export const prepareCustomerPayment = defineTool({
   roles: BOOKS, sections: ["customers"], step: 3,
   example: { say: "Example Store gave 5000 cash", input: { person_id: C, amount: 5000, method: "cash", date: "2026-01-15", note: null } },
   busy: "Preparing the payment",
+  card: "customer_payment",
 });
 
 export const makeBillPdf = defineTool({
@@ -183,6 +234,15 @@ export const makeBillPdf = defineTool({
   show: ["none"], roles: ALL, sections: ["sales"], step: 3,
   example: { say: "give me the bill for 1042", input: { sale_no: 1042 } },
   busy: "Making the bill",
+  async run({ sale_no }, run) {
+    const sale = await openSale(run, sale_no);
+    if (sale === null) return problem("not_found", "There is no sale with this number.", "Ask for the number on the bill, or look for it with list_sales.");
+    const title = `${sale.kind === "return" ? "Return" : "Bill"} ${sale.no}`;
+    return {
+      data: { file: `${title}, PDF`, shown: "The app shows the file with a Download button.", sale_no: sale.no, total: sale.total, still_open: sale.open, customer: sale.person?.name ?? null },
+      view: { type: "bill", title, note: `${shortDay(sale.day)}, ${sale.person?.name ?? "without a name"}`, no: sale.no },
+    };
+  },
 });
 
 export const listOrders = defineTool({
