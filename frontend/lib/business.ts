@@ -181,6 +181,9 @@ export function initials(name: string): string {
   return letters.join("").toUpperCase();
 }
 
+/** The owner and the managers: they add, change and import. */
+export const leads = ({ me }: { me: { role: Role } }) => me.role === "owner" || me.role === "manager";
+
 export const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? name;
 
 /** "Thursday, 24 December" */
@@ -214,6 +217,19 @@ function fieldText(field: string, value: unknown): string {
   return `${FIELD_LABEL[field] ?? field}: ${word(from)} to ${word(to)}`;
 }
 
+const STOCK_REASON: Record<string, string> = {
+  received: "goods came in", found: "found", damaged: "damaged", lost: "lost", own_use: "own use", expired: "expired",
+};
+const figure = (value: unknown) => (typeof value === "number" ? value.toLocaleString("en-US", { maximumFractionDigits: 3 }) : "none");
+const items = (details: Record<string, unknown>) =>
+  (Array.isArray(details.items) ? details.items : []) as { name?: unknown; from?: unknown; to?: unknown }[];
+
+/** "one, two and 3 more" */
+export function namesText(names: readonly string[], total: number): string {
+  if (total <= names.length) return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `${names.join(", ")} and ${total - names.length} more`;
+}
+
 /** One line of "Recent changes" in plain words. */
 export function changeText({ actor, action, details }: Change): { title: string; sub: string } {
   const name = word(details.name);
@@ -237,6 +253,30 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: `${actor} changed the role of ${name}`, sub: `${role(details.from)} to ${role(details.to)}` };
     case "member.removed":
       return { title: `${actor} removed ${name}`, sub: role(details.role) };
+    case "product.created":
+      return { title: `${actor} added a product`, sub: name };
+    case "product.updated":
+      return { title: `${actor} changed a product`, sub: name };
+    case "product.archived":
+      return { title: `${actor} took a product off the list`, sub: name };
+    case "prices.changed":
+      return { title: `${actor} changed prices`, sub: namesText(items(details).slice(0, 2).map((item) => word(item.name)), items(details).length) };
+    case "stock.adjusted":
+      return {
+        title: `${actor} changed the stock of ${name}`,
+        sub: `${figure(details.from)} to ${figure(details.to)} ${word(details.unit)}, ${STOCK_REASON[String(details.reason)] ?? word(details.reason)}`,
+      };
+    case "stock.counted": {
+      const [first] = items(details);
+      const one = items(details).length === 1;
+      return {
+        title: `${actor} counted stock`,
+        sub: one ? `${word(first?.name)}: ${figure(first?.from)} to ${figure(first?.to)}`
+          : namesText(items(details).slice(0, 2).map((item) => word(item.name)), items(details).length),
+      };
+    }
+    case "products.imported":
+      return { title: `${actor} added ${figure(details.count)} products from Excel`, sub: word(details.file) };
     default:
       return { title: `${actor} made a change`, sub: "" };
   }

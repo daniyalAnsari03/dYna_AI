@@ -16,8 +16,8 @@ import {
 import { useIsPhone } from "@/lib/useIsPhone";
 import { BOX, IconBox, Row } from "./parts";
 
-const FIELD = "ui-field h-11 !rounded-[11px] max-lg:h-[50px] max-lg:!rounded-[14px] max-lg:!text-[16px]";
-const LABEL = "mb-1.5 block font-medium";
+export const FIELD = "ui-field h-11 !rounded-[11px] max-lg:h-[50px] max-lg:!rounded-[14px] max-lg:!text-[16px]";
+export const LABEL = "mb-1.5 block font-medium";
 
 /** Name, type, city and currency: step 1 of the setup, and the settings. */
 export function AboutFields({

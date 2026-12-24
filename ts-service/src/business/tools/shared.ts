@@ -1,0 +1,83 @@
+import { z } from "zod";
+import type { Product } from "../store.js";
+import { defineTool, type Run } from "../registry.js";
+import { productTable } from "../views.js";
+import { ALL } from "./fields.js";
+
+/** A product as the model reads it: names that explain themselves, no field that its role may not see. */
+export const forModel = (product: Product) => ({
+  product_id: product.id,
+  name: product.name,
+  other_names: product.nicknames,
+  category: product.category,
+  base_unit: product.base_unit,
+  bigger_units: product.units.map((unit) => ({ unit: unit.name, holds: unit.contains, of: product.base_unit })),
+  in_stock: product.stock,
+  stock_state: product.state,
+  low_stock_at: product.low_stock_at,
+  retail_price_per_base_unit: product.retail,
+  wholesale_price_per_base_unit: product.wholesale,
+  ...(product.cost === undefined ? {} : { buy_price_per_base_unit: product.cost }),
+});
+
+export function remember(run: Run, products: readonly Pick<Product, "id" | "name">[]): void {
+  for (const { id, name } of products) {
+    run.named.delete(id);
+    run.named.set(id, name);
+  }
+}
+
+export const findProduct = defineTool({
+  name: "find_product",
+  does: "read",
+  agents: ["front_desk", "stock", "sales", "purchase", "reports"],
+  short: "find a product with its stock and prices",
+  description:
+    "Finds products of this shop by name, nickname or code, also when the word is misspelled. " +
+    "Use it for every product a person names: to answer a question about its stock or price, and always before a tool that needs a product_id. " +
+    "Do not use it to show a whole list or a category; list_products does that. " +
+    "Nothing has to be called first. Search with the bare name in Latin letters, without amounts, units or prices; if nothing is found, try once more with a shorter or differently spelled name. " +
+    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
+  input: {
+    query: z.string().min(1).max(100).describe("The name as the person said it, without amounts and units: from '5 dozen blue mugs' take 'blue mug'."),
+    limit: z.number().int().min(1).max(10).describe("How many matches to get. Take 5; more only when the person wants to choose."),
+  },
+  show: ["none", "table"],
+  roles: ALL,
+  sections: ["products"],
+  step: 2,
+  example: { say: "how many blue mugs are left?", input: { query: "blue mug", limit: 5 } },
+  busy: "Looking up the product",
+  async run({ query, limit }, run, show) {
+    const { rows } = await run.shop.findProducts(query, limit);
+    remember(run, rows.filter((row) => row.match >= 0.8).slice(0, 5).reverse());
+    if (rows.length === 0) return { data: { rows: [], checked: `all products of the shop for "${query}"` } };
+    return {
+      data: { rows: rows.map((row) => ({ ...forModel(row), match: row.match })), total_count: rows.length, complete: rows.length < limit },
+      ...(show === "table" ? { view: productTable("Products", rows, rows.length, run.mine.shop.currency, null) } : {}),
+    };
+  },
+});
+
+export const findPerson = defineTool({
+  name: "find_person",
+  does: "read",
+  agents: ["front_desk", "sales", "purchase", "accounts", "reports"],
+  short: "find a customer or a supplier",
+  description:
+    "Finds customers or suppliers by name or phone number, also when the name is misspelled. " +
+    "Use it for every person or firm that is named, and always before a tool that needs a person_id. " +
+    "Do not use it for staff of the shop, and do not use it for a whole list of people who owe money; the dues report does that. " +
+    "Nothing has to be called first. " +
+    "It returns the matches with person_id, phone, area and balance. Two people with the same name are two rows: ask which one, with the area or the phone, and never choose yourself.",
+  input: {
+    query: z.string().min(1).max(100).describe("The name or the phone number as the person said it, without titles such as sahib or bhai."),
+    kind: z.enum(["customer", "supplier"]).describe("customer buys from the shop, supplier sells to the shop."),
+  },
+  show: ["none", "table"],
+  roles: ALL,
+  sections: ["customers", "suppliers"],
+  step: 3,
+  example: { say: "what does Example Store owe us?", input: { query: "Example Store", kind: "customer" } },
+  busy: "Looking up the person",
+});

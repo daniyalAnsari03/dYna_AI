@@ -1,0 +1,192 @@
+import { z } from "zod";
+import { Day, Id } from "../inputs.js";
+import { defineTool } from "../registry.js";
+import { BOOKS, HEADS, maybeMoney, method, money, note, page, personId, productId, qty, range, unit } from "./fields.js";
+
+/** Supplier bills, suppliers and what we owe them: step 4. */
+
+const P = "00000000-0000-4000-8000-000000000001";
+const S = "00000000-0000-4000-8000-000000000007";
+const NOTHING_SAVED = "Nothing is saved until the person presses Allow. ";
+const purchaseNo = z.number().int().positive().describe("Our own number of the purchase, not the bill number of the supplier.");
+const read = (what: string) => z.number().nullable().describe(`${what}; null when the bill does not show it or it cannot be read.`);
+
+export const checkBill = defineTool({
+  name: "check_bill", does: "read", agents: ["purchase"], short: "check the sums of a supplier bill",
+  description:
+    "Adds up a supplier bill that you read and names every line or total that is written wrong. " +
+    "Use it for every photo of a bill, before prepare_purchase. " +
+    "Do not use it for bills of our own sales. " +
+    "Read the photo line by line first. Put what you could not read into unclear; never fill in a likely number. " +
+    "It returns each line with the right amount, the sum, and the differences to what is written.",
+  input: {
+    rows: z.array(z.object({
+      line: z.number().int().positive().describe("Number of the line on the bill, from 1."),
+      name: z.string().max(120).describe("The product as it is written."),
+      qty: z.number().describe("The quantity as it is written."),
+      rate: z.number().describe("The price for one, as it is written."),
+      discount: read("Discount of this line"),
+      written: read("The amount written at the end of the line"),
+      unclear: z.string().max(200).nullable().describe("What could not be read in this line; null when all of it is clear."),
+    })).min(1).max(200).describe("Every line of the bill, in its order, also the unclear ones."),
+    extra: read("Delivery, loading or other extra cost"),
+    tax: read("Tax"),
+    written_total: read("The total at the bottom of the bill"),
+  },
+  show: ["none", "table"], roles: BOOKS, sections: ["purchases"], step: 4,
+  example: {
+    say: "(a photo of a bill)",
+    input: {
+      rows: [{ line: 1, name: "Blue mug", qty: 24, rate: 320, discount: null, written: 7680, unclear: null }],
+      extra: null, tax: null, written_total: 7680,
+    },
+  },
+  busy: "Checking the bill",
+});
+
+export const listPurchases = defineTool({
+  name: "list_purchases", does: "read", agents: ["purchase"], short: "list supplier bills",
+  description:
+    "Lists supplier bills of a range of days, for all suppliers or for one. " +
+    "Use it for 'what did we buy this week' or 'which bills are unpaid'. " +
+    "Do not use it for the balance of a supplier (get_supplier_ledger). " +
+    "Call find_person first when a supplier is named. " +
+    "It returns rows, total_count and complete.",
+  input: {
+    ...range,
+    person_id: Id.nullable().describe("The supplier from find_person; null for all suppliers."),
+    state: z.enum(["all", "paid", "unpaid", "cancelled"]).describe("unpaid also holds bills that are paid in part."),
+    ...page,
+  },
+  show: ["none", "table"], roles: BOOKS, sections: ["purchases"], step: 4,
+  example: { say: "which supplier bills are unpaid?", input: { from: "2026-01-01", to: "2026-01-31", person_id: null, state: "unpaid", limit: 50, offset: 0 } },
+  busy: "Reading the supplier bills",
+});
+
+export const getSupplierLedger = defineTool({
+  name: "get_supplier_ledger", does: "read", agents: ["purchase"], short: "show what we owe a supplier",
+  description:
+    "Shows the ledger of one supplier: every bill, return and payment of the range, with the balance we owe after each. " +
+    "Use it for 'how much do we owe this supplier'. " +
+    "Do not use it for customers (the sales specialist). " +
+    "Call find_person first. " +
+    "It returns the opening balance, the rows and the closing balance; never add up yourself.",
+  input: { person_id: personId, ...range },
+  show: ["none", "table"], roles: BOOKS, sections: ["suppliers"], step: 4,
+  example: { say: "how much do we owe Example Wholesale?", input: { person_id: S, from: "2026-01-01", to: "2026-01-31" } },
+  busy: "Reading the ledger",
+});
+
+export const preparePurchase = defineTool({
+  name: "prepare_purchase", does: "prepare", agents: ["purchase"], short: "enter a supplier bill, also from a photo",
+  description:
+    `Prepares the card of a supplier bill. It adds the goods to the stock at this buy price. ${NOTHING_SAVED}` +
+    "Use it when goods come in from a supplier, for cash or on credit. " +
+    "Do not use it for rent, electricity or tea; those are expenses. " +
+    "Call find_person and find_product first, and check_bill for a photo. A product that is not in the shop yet goes on the same card as new_product. " +
+    "It returns the total, what we owe after it, and warns when this bill seems to be entered already.",
+  input: {
+    person_id: personId,
+    bill_no: z.string().max(40).nullable().describe("The number on the supplier's bill; null when there is none."),
+    date: Day.describe("The day on the bill; today when there is none."),
+    items: z.array(z.object({
+      product_id: Id.nullable().describe("The product from find_product; null when it is a new product."),
+      new_product: z.object({
+        name: z.string().min(1).max(120).describe("Name of the new product."),
+        category: z.string().max(60).nullable().describe("Category; null when none was said."),
+        retail: maybeMoney("Retail price per base unit; null when none was said."),
+        wholesale: maybeMoney("Wholesale price per base unit; null when none was said."),
+      }).nullable().describe("Only when product_id is null. Exactly one of the two is set."),
+      qty, unit,
+      cost: money("Buy price for one of the unit above, before the discount of the line."),
+      discount: maybeMoney("Discount of this line as an amount of money; null when there is none."),
+      expiry: Day.nullable().describe("Expiry date of these goods; null when none is written."),
+    })).min(1).max(200).describe("One entry per line of the bill."),
+    extra_cost: maybeMoney("Delivery or loading that the supplier charged; null when there is none."),
+    tax: maybeMoney("Tax on the bill; null when there is none."),
+    paid: maybeMoney("Money paid now. null when the whole bill was paid, so that the app takes the total; 0 when all of it is on credit."),
+    method: method.nullable().describe("How it was paid; null when paid is 0."),
+    file_id: Id.nullable().describe("The file_id of the photo in the facts; null without a photo."),
+  },
+  roles: BOOKS, sections: ["purchases"], step: 4,
+  example: {
+    say: "24 blue mugs came from Example Wholesale at 320, not paid yet",
+    input: {
+      person_id: S, bill_no: null, date: "2026-01-15",
+      items: [{ product_id: P, new_product: null, qty: 24, unit: "piece", cost: 320, discount: null, expiry: null }],
+      extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
+    },
+  },
+  busy: "Preparing the bill",
+});
+
+export const preparePurchaseReturn = defineTool({
+  name: "prepare_purchase_return", does: "prepare", agents: ["purchase"], short: "send goods back to a supplier",
+  description:
+    `Prepares a card for goods that go back to a supplier. ${NOTHING_SAVED}` +
+    "Use it when some goods of a purchase were broken, wrong or not wanted. " +
+    "Do not use it when the bill itself was entered wrong (prepare_purchase_cancel). " +
+    "Call list_purchases first to find the purchase. " +
+    "It returns the stock after it and what we owe then.",
+  input: {
+    purchase_no: purchaseNo,
+    items: z.array(z.object({ product_id: productId, qty, unit })).min(1).max(200).describe("One entry per product that goes back."),
+    note,
+  },
+  roles: BOOKS, sections: ["purchases"], step: 4,
+  example: { say: "send 4 mugs of purchase 88 back", input: { purchase_no: 88, items: [{ product_id: P, qty: 4, unit: "piece" }], note: null } },
+  busy: "Preparing the return",
+});
+
+export const preparePurchaseCancel = defineTool({
+  name: "prepare_purchase_cancel", does: "prepare", agents: ["purchase"], short: "cancel a wrong supplier bill",
+  description:
+    `Prepares a card that cancels one supplier bill that was entered wrong. It stays in the record. ${NOTHING_SAVED}` +
+    "Use it for a mistake or a bill that was entered twice. " +
+    "Do not use it for goods that go back (prepare_purchase_return). " +
+    "Call list_purchases first and be sure that it is the right one. " +
+    "It returns the stock and the balance after it.",
+  input: { purchase_no: purchaseNo, reason: z.string().min(1).max(200).describe("Why, in the person's words. Ask when it was not said.") },
+  roles: HEADS, sections: ["purchases"], step: 4,
+  example: { say: "purchase 88 was entered twice, cancel it", input: { purchase_no: 88, reason: "entered twice" } },
+  busy: "Preparing the cancellation",
+});
+
+export const prepareSupplier = defineTool({
+  name: "prepare_supplier", does: "prepare", agents: ["purchase"], short: "add or change a supplier",
+  description:
+    `Prepares a card that adds a supplier or changes one. ${NOTHING_SAVED}` +
+    "Use it for a firm or person the shop buys from. " +
+    "Do not use it for customers (the sales specialist). " +
+    "Call find_person first, so that nobody is added twice. " +
+    "For a change send null for everything that stays.",
+  input: {
+    person_id: Id.nullable().describe("null for a new supplier; for a change the person_id from find_person."),
+    name: z.string().min(1).max(80).describe("Name of the firm or person as it was said."),
+    phone: z.string().max(30).nullable().describe("Phone number; null when none was said."),
+    opening_balance: maybeMoney("What we owed before the app was used; null when none was said."),
+  },
+  roles: BOOKS, sections: ["suppliers"], step: 4,
+  example: { say: "add supplier Example Wholesale, we owe 20 thousand", input: { person_id: null, name: "Example Wholesale", phone: null, opening_balance: 20000 } },
+  busy: "Preparing the supplier",
+});
+
+export const prepareSupplierPayment = defineTool({
+  name: "prepare_supplier_payment", does: "prepare", agents: ["purchase"], short: "record money paid to a supplier",
+  description:
+    `Prepares a card for money that the shop paid to a supplier on the balance. ${NOTHING_SAVED}` +
+    "Use it when money goes out without new goods. " +
+    "Do not use it for the money paid together with a bill; that is the field paid of prepare_purchase. " +
+    "Call find_person first. " +
+    "It returns what we owe before and after.",
+  input: {
+    person_id: personId,
+    amount: z.number().positive().max(999_999_999).describe("How much was paid."),
+    method: method.describe("How it was paid. Ask when it was not said."),
+    date: Day.describe("The day it was paid; today unless another day was said."),
+    note,
+  },
+  roles: BOOKS, sections: ["suppliers"], step: 4,
+  example: { say: "paid Example Wholesale 10000 from the bank", input: { person_id: S, amount: 10000, method: "bank", date: "2026-01-15", note: null } },
+  busy: "Preparing the payment",
+});

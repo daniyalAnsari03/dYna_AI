@@ -45,11 +45,23 @@ const WORDS: Record<string, string> = {
   owner_fixed: "The owner cannot be changed or removed.",
   business_not_ready: "Business is not switched on yet. The database still needs its update.",
   invalid_request: "Please check what you entered and try again.",
+  busy: "dYna is still answering in this chat. Wait a moment and send it again.",
+  already_sent: "This message was already sent.",
+  changed: "This was changed meanwhile. Open it again and try once more.",
+  name_taken: "A product with this name is already in the shop.",
+  too_little: "There is not enough stock for this.",
+  unit_fixed: "The unit cannot change, because stock was recorded in it.",
+  card_differs: "This card is not the newest one. Load the page again.",
+  file_type: "Only Excel files that end in .xlsx can be read. In Excel choose Save As and pick .xlsx.",
+  file_too_large: "This file is too large. The limit is 3 MB.",
+  file_empty: "No list was found in this file. The first row needs headings.",
 };
 
 export const businessErrorCode = (error: unknown) => (isApiError(error) ? error.code : undefined);
 
 /** A failed request in plain words. */
 export function businessErrorMessage(error: unknown): string {
+  // the server knows the product and the figure, so its sentence comes first
+  if (isApiError(error) && typeof error.body?.say === "string") return error.body.say;
   return WORDS[businessErrorCode(error) ?? ""] ?? friendlyErrorMessage(error);
 }

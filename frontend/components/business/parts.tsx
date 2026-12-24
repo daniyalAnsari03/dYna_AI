@@ -153,6 +153,7 @@ export function BusinessDialog({
   title,
   onClose,
   busy = false,
+  wide = false,
   initialFocus,
   children,
 }: {
@@ -160,6 +161,8 @@ export function BusinessDialog({
   title: string;
   onClose: () => void;
   busy?: boolean;
+  /** room for a table */
+  wide?: boolean;
   initialFocus?: string;
   children: ReactNode;
 }) {
@@ -172,7 +175,7 @@ export function BusinessDialog({
       label={title}
       initialFocus={initialFocus}
       mobile={phone ? "sheet" : "popup"}
-      className={phone ? "max-h-[calc(100dvh-var(--m-top)-20px)]" : "w-full max-w-[440px] rounded-[18px] p-6 text-[14px]"}
+      className={phone ? "max-h-[calc(100dvh-var(--m-top)-20px)]" : `flex max-h-[calc(100dvh-40px)] w-full flex-col rounded-[18px] p-6 text-[14px] ${wide ? "max-w-[680px]" : "max-w-[440px]"}`}
     >
       {phone ? (
         <>
@@ -189,7 +192,7 @@ export function BusinessDialog({
         </>
       ) : (
         <>
-          <div className="mb-[18px] flex items-center justify-between gap-3">
+          <div className="mb-[18px] flex shrink-0 items-center justify-between gap-3">
             <h2 className="truncate text-[18px] font-semibold">{title}</h2>
             <button
               type="button"
@@ -201,7 +204,7 @@ export function BusinessDialog({
               <Icon name="close" size={18} />
             </button>
           </div>
-          <div className="flex flex-col gap-4">{children}</div>
+          <div className="chat-scrollbar -mx-6 -mb-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pb-6">{children}</div>
         </>
       )}
     </Modal>

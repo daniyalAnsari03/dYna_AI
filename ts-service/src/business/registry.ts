@@ -1,0 +1,248 @@
+import { existsSync, readFileSync } from "node:fs";
+import { tool, type FunctionTool } from "@openai/agents";
+import { z } from "zod";
+import type { Cards, ShownCard } from "./drafts.js";
+import type { KnownFigures } from "./figures.js";
+import type { Inputs } from "./inputs.js";
+import { isProblem, problem, type Problem } from "./problems.js";
+import type { Role, Section } from "./rules/roles.js";
+import { BusinessProblem, type DraftKind, type Mine, type ShopDoor } from "./store.js";
+import type { View } from "./views.js";
+
+/**
+ * All tools of dYna Business in one list (plan, section 5). `defineTool` does not
+ * compile without a name, a description, a schema, roles, sections, a step and an
+ * example, and `checkRegistry` stops the service when a skill is missing.
+ */
+
+export const AGENTS = ["front_desk", "stock", "sales", "purchase", "accounts", "reports"] as const;
+export type AgentId = (typeof AGENTS)[number];
+export const SPECIALISTS = AGENTS.filter((id): id is Exclude<AgentId, "front_desk"> => id !== "front_desk");
+
+/** Steps of the plan that are finished and switched on. */
+export const BUILT_STEP = 2;
+export type Step = 2 | 3 | 4 | 5 | 6 | 7;
+
+/** Everything one message of one person may touch. */
+export type Run = {
+  mine: Mine;
+  shop: ShopDoor;
+  cards: Cards;
+  zone: string;
+  /** today for the person, YYYY-MM-DD */
+  today: string;
+  now: Date;
+  chatId: string;
+  answerId: string;
+  known: KnownFigures;
+  /** products that were named, for the next message of this chat */
+  named: Map<string, string>;
+  /** what the page shows while a tool works */
+  busy: (label: string) => void;
+  drawn: (view: View) => void;
+  carded: (card: ShownCard) => void;
+};
+
+export type Answer = {
+  /** for the model */
+  data: Record<string, unknown>;
+  /** drawn by the server when the model asked for it */
+  view?: View;
+};
+
+const SHOW = {
+  none: "none: you only need the figure for your next step, or one figure answers the question",
+  table: "table: two or more rows, a list, a ledger, a comparison",
+  chart: "chart: a change over time, or shares of a whole",
+  dashboard: "dashboard: an overview or several key figures were asked for",
+} as const;
+export type Show = keyof typeof SHOW;
+
+type Common<S extends z.ZodRawShape> = {
+  name: string;
+  /** the agents that have it */
+  agents: readonly AgentId[];
+  /** a few words for the agent that hands over: "add or change a product" */
+  short: string;
+  description: string;
+  input: S;
+  roles: readonly Role[];
+  /** hidden while all of these are switched off */
+  sections: readonly Section[];
+  step: Step;
+  /** what a person says, and the exact input for it */
+  example: { say: string; input: z.input<z.ZodObject<S>> };
+  /** for the page while it works */
+  busy: string;
+};
+type Reads<S extends z.ZodRawShape> = Common<S> & {
+  does: "read";
+  show: readonly Show[];
+  /** missing until its step is built */
+  run?: (input: z.output<z.ZodObject<S>>, run: Run, show: Show) => Promise<Answer | Problem>;
+};
+type Prepares<S extends z.ZodRawShape> = Common<S> & {
+  does: "prepare";
+  /** missing until its step is built */
+  card?: DraftKind;
+  toInput?: (input: z.output<z.ZodObject<S>>) => Inputs[DraftKind] | Problem;
+};
+
+export type Tool = {
+  name: string;
+  agents: readonly AgentId[];
+  short: string;
+  description: string;
+  does: "read" | "prepare";
+  parameters: z.ZodObject;
+  roles: readonly Role[];
+  sections: readonly Section[];
+  step: Step;
+  example: { say: string; input: unknown };
+  busy: string;
+  ready: boolean;
+  execute: (input: unknown, run: Run) => Promise<Answer | Problem>;
+};
+
+export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>): Tool {
+  const extra: z.ZodRawShape = spec.does === "read"
+    ? { show: z.enum(spec.show as [Show, ...Show[]]).describe(`How the app draws the rows for the person. ${spec.show.map((item) => SHOW[item]).join("; ")}.`) }
+    : { replaces_card: z.string().uuid().nullable().describe("The id of the open card that this one corrects, from the open cards in the facts; null for anything new.") };
+  const parameters = z.object({ ...spec.input, ...extra });
+  const { name, agents, short, description, does, roles, sections, step, busy } = spec;
+  const example = {
+    say: spec.example.say,
+    input: { ...spec.example.input, ...(does === "read" ? { show: (spec as Reads<S>).show.at(-1) } : { replaces_card: null }) },
+  };
+  return {
+    name, agents, short, description, does, parameters, roles, sections, step, busy, example,
+    ready: spec.does === "read" ? spec.run !== undefined : spec.card !== undefined,
+    async execute(raw, run) {
+      const { show, replaces_card, ...input } = parameters.parse(raw) as Record<string, unknown>;
+      if (spec.does === "read") {
+        if (spec.run === undefined) throw new Error(`${name} is not built`);
+        return spec.run(input as never, run, show as Show);
+      }
+      if (spec.card === undefined) throw new Error(`${name} is not built`);
+      const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : spec.toInput(input as never);
+      if (isProblem(wanted)) return wanted;
+      const result = await run.cards.prepare(spec.card, wanted as never, {
+        chatId: run.chatId, answerId: run.answerId, replaces: (replaces_card as string | null) ?? null,
+      });
+      if (isProblem(result)) return result;
+      const { draft, facts } = result;
+      run.carded(draft);
+      return {
+        data: {
+          card_shown: true, saved: false, draft_id: draft.id, ...facts,
+          lines: draft.card.lines, total: draft.card.total, warnings: draft.card.warnings,
+          next: "The card is on the screen and nothing is saved yet. Say in one short sentence what it is for. Do not repeat its figures.",
+        },
+      };
+    },
+  };
+}
+
+/** May this person use this tool in this shop today? */
+export const allowed = (item: Tool, mine: Mine): boolean =>
+  item.ready && item.step <= BUILT_STEP && item.roles.includes(mine.me.role) &&
+  item.sections.some((section) => mine.shop.sections.includes(section));
+
+/** The example as the model reads it. Its ids are no ids, so nobody can copy one. */
+const exampleText = ({ say, input }: Tool["example"]) =>
+  `Example: "${say}" -> ${JSON.stringify(input).replace(/"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"/g, "<id from the answer or the facts>")}`;
+
+export const describe = (item: Tool): string => `${item.description}\n${exampleText(item.example)}`;
+
+/** The tool as the model gets it. Every call checks the role again. */
+export function toolFor(item: Tool, run: Run): FunctionTool {
+  return tool({
+    name: item.name,
+    description: describe(item),
+    parameters: item.parameters,
+    strict: true,
+    isEnabled: () => allowed(item, run.mine),
+    // a wrong input goes back to the model with the field that was wrong
+    errorFunction: (_context, error) =>
+      JSON.stringify(problem("wrong_input", error instanceof Error ? error.message.slice(0, 600) : "The input was not valid.", "Correct the input and call the tool once more.")),
+    async execute(input): Promise<string> {
+      const answer = await call(item, input, run);
+      run.known.add(answer);
+      return JSON.stringify(answer);
+    },
+  }) as unknown as FunctionTool;
+}
+
+async function call(item: Tool, input: unknown, run: Run): Promise<unknown> {
+  if (!allowed(item, run.mine)) return problem("not_allowed", "This role may not do this.", "Say so plainly.");
+  run.busy(item.busy);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const answer = await item.execute(input, run);
+      if (isProblem(answer)) return answer;
+      if (answer.view === undefined) return answer.data;
+      run.drawn(answer.view);
+      return { ...answer.data, shown: "The person sees these rows on the screen now. Do not write them again." };
+    } catch (error) {
+      if (error instanceof BusinessProblem) {
+        return error.code === "not_allowed"
+          ? problem("not_allowed", "This role may not see this.", "Say so plainly.")
+          : problem(error.code, "This was not found in the shop.", "Look it up again with the find tool.");
+      }
+      // reading once more changes nothing; a card is never made twice
+      if (attempt === 1 && item.does === "read") continue;
+      return problem("failed", "The shop's records could not be read just now.", "Say that it did not work this time. Do not show it as zero or empty.");
+    }
+  }
+}
+
+// ------------------------------------------------------------------- skills
+
+const SKILLS = new URL("../../skills/business/", import.meta.url);
+export const SHARED_SKILLS = ["how-to-work", "language", "shop-words", "money-and-dates", "answers", "safety"] as const;
+
+const read = (path: string): string => {
+  const file = new URL(path, SKILLS);
+  const text = existsSync(file) ? readFileSync(file, "utf8").replace(/\r\n/g, "\n").trim() : "";
+  if (text === "") throw new Error(`dYna Business: the skill file skills/business/${path} is missing or empty.`);
+  return text;
+};
+const withoutHead = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+
+const loaded = new Map<string, string>();
+/** The shared files and the agent's own SKILL.md, complete, on every run. */
+export function skillOf(agent: AgentId): string {
+  let text = loaded.get(agent);
+  if (text === undefined) {
+    text = [read(`${agent}/SKILL.md`), ...SHARED_SKILLS.map((name) => read(`_shared/${name}.md`))].map(withoutHead).join("\n\n---\n\n");
+    loaded.set(agent, text);
+  }
+  return text;
+}
+
+type JsonSchema = { description?: string; properties?: Record<string, JsonSchema>; items?: JsonSchema; anyOf?: JsonSchema[] };
+/** Fields that the model would have to guess. */
+function withoutDescription(schema: JsonSchema, path: string): string[] {
+  return [
+    ...Object.entries(schema.properties ?? {}).flatMap(([name, field]) =>
+      [...(field.description === undefined ? [`${path}.${name}`] : []), ...withoutDescription(field, `${path}.${name}`)]),
+    ...(schema.items === undefined ? [] : withoutDescription(schema.items, `${path}[]`)),
+    ...(schema.anyOf ?? []).flatMap((item) => withoutDescription(item, path)),
+  ];
+}
+
+/** Runs when the service starts; the text says exactly what is wrong. */
+export function checkRegistry(tools: readonly Tool[]): void {
+  const wrong: string[] = [];
+  const names = new Set<string>();
+  for (const item of tools) {
+    if (names.has(item.name)) wrong.push(`${item.name} exists twice`);
+    names.add(item.name);
+    if (item.step <= BUILT_STEP && !item.ready) wrong.push(`${item.name} belongs to a finished step but does nothing`);
+    if (item.agents.length === 0) wrong.push(`${item.name} has no agent`);
+    if (!item.parameters.safeParse(item.example.input).success) wrong.push(`the example of ${item.name} does not fit its schema`);
+    wrong.push(...withoutDescription(z.toJSONSchema(item.parameters, { io: "input" }) as JsonSchema, item.name).map((field) => `${field} has no description`));
+  }
+  for (const agent of AGENTS) skillOf(agent);
+  if (wrong.length > 0) throw new Error(`dYna Business tools: ${wrong.join("; ")}.`);
+}

@@ -57,6 +57,7 @@ import { SupabaseConnectorRepository } from "./connectors/repository.js";
 import { ConnectorService } from "./connectors/service.js";
 import { BusinessStore } from "./business/store.js";
 import { businessRoutes } from "./routes/business.js";
+import type { BusinessDeps } from "./routes/businessDoor.js";
 import { chatsRoutes } from "./routes/chats.js";
 import { connectorsRoutes } from "./routes/connectors.js";
 import { mcpConnectorsRoutes } from "./routes/mcpConnectors.js";
@@ -100,6 +101,8 @@ export type BuildAppOptions = {
   mcp?: McpService;
   /** Injected dYna Business store for tests (docs/dYna-Business-Workspace-Plan.md). */
   business?: BusinessStore;
+  /** Injected file store and scripted model of the business chat for tests. */
+  businessWork?: Pick<BusinessDeps, "model"> & { files: ReturnType<BusinessDeps["files"]> };
 };
 
 /** Usage rows are written on the side; the call must stay alive until they are saved. */
@@ -390,7 +393,12 @@ export async function buildApp(
   });
 
   await app.register(businessRoutes, {
-    deps: { store: () => options.business ?? defaults().business },
+    deps: {
+      store: () => options.business ?? defaults().business,
+      files: () => options.businessWork?.files ?? defaults().storage,
+      model: options.businessWork?.model ?? config.openaiModel,
+      keepAlive: (work) => (options.business === undefined ? defaults().shared?.keepAlive(work) : undefined),
+    },
   });
 
   let defaultMemory: MemoryRepository | undefined;

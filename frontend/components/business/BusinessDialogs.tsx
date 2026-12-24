@@ -1,0 +1,213 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useState } from "react";
+import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
+import Icon, { type IconName } from "@/components/ui/icons";
+import { ApiError } from "@/lib/errors";
+import { leads, type MyBusiness } from "@/lib/business";
+import { businessErrorMessage } from "@/lib/businessApi";
+import { stockChanged } from "@/lib/businessChats";
+import { closeDialog, openDialog, say, useBusinessDialog, useSaid, type BusinessDialogState } from "@/lib/businessDialogs";
+import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
+import { DataTable } from "./DataView";
+import ImportSteps from "./ImportSteps";
+import { BOX, BusinessDialog, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
+import ProductForm from "./ProductForm";
+import { CountForm, StockForm } from "./StockForms";
+import { useLoaded } from "./useLoaded";
+
+function titleOf(dialog: BusinessDialogState | null): string {
+  switch (dialog?.kind) {
+    case "add":
+      return "Add";
+    case "form":
+      return dialog.product === null ? "New product" : "Edit product";
+    case "stock":
+      return `Stock of ${dialog.product.name}`;
+    case "count":
+      return `Count ${dialog.product.name}`;
+    case "import":
+      return "Import products";
+    case "product":
+    case "history":
+      return dialog.product.name;
+    default:
+      return "";
+  }
+}
+
+/** Every form of the business pages, and the short line after saving. */
+export default function BusinessDialogs({ business, overInput }: { business: MyBusiness; overInput: boolean }) {
+  const dialog = useBusinessDialog();
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const { currency } = business.shop;
+
+  let content = null;
+  if (dialog?.kind === "add") content = <AddRows />;
+  else if (dialog?.kind === "form") content = <ProductForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "stock") content = <StockForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "count") content = <CountForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "import") content = <ImportSteps busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "history") content = <History product={dialog.product} />;
+  else if (dialog?.kind === "product") {
+    const { product } = dialog;
+    content = <ProductDetails product={product} leader={leads(business)} currency={currency} onArchive={() => setConfirm(archiveState(product))} />;
+  }
+  return (
+    <>
+      <BusinessDialog
+        open={dialog !== null}
+        title={titleOf(dialog)}
+        onClose={closeDialog}
+        busy={busy}
+        wide={dialog?.kind === "history" || dialog?.kind === "import"}
+      >
+        {content}
+      </BusinessDialog>
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+      <SaidLine overInput={overInput} />
+    </>
+  );
+}
+
+const ADD: readonly { title: string; sub: string; icon: IconName; dialog: BusinessDialogState }[] = [
+  { title: "New product", sub: "Name, price and stock", icon: "box", dialog: { kind: "form", product: null } },
+  { title: "Import products", sub: "From an Excel file", icon: "file", dialog: { kind: "import" } },
+];
+
+function AddRows() {
+  return (
+    <div className={`${BOX} shrink-0`}>
+      {ADD.map((item) => (
+        <Row key={item.title} left={<IconBox name={item.icon} />} title={item.title} sub={item.sub} onClick={() => openDialog(item.dialog)} />
+      ))}
+    </div>
+  );
+}
+
+function archiveState(product: Product): ConfirmState {
+  // one id for this question: a second press does not run twice
+  const id = crypto.randomUUID();
+  return {
+    title: `Take ${product.name} off the list?`,
+    body:
+      product.stock > 0
+        ? `${amount(product.stock)} ${product.base_unit} are still in the record and will no longer be counted. Its history stays.`
+        : "It no longer shows in your products. Its history stays.",
+    confirmLabel: "Take off",
+    run: async () => {
+      try {
+        const { card } = await archiveProduct(id, product.id);
+        stockChanged();
+        say(card.saved ?? "Saved");
+        closeDialog();
+      } catch (reason) {
+        throw new ApiError(businessErrorMessage(reason), 409);
+      }
+    },
+  };
+}
+
+function ProductDetails({
+  product,
+  leader,
+  currency,
+  onArchive,
+}: {
+  product: Product;
+  leader: boolean;
+  currency: string;
+  onArchive: () => void;
+}) {
+  const unit = product.base_unit;
+  const rows: [string, string][] = [
+    ["In stock", `${amount(product.stock)} ${unit}`],
+    ...(product.cost === undefined ? [] : [["Buy price", amount(product.cost)] as [string, string]]),
+    ["Retail price", amount(product.retail)],
+    ["Wholesale price", amount(product.wholesale)],
+    ...(product.category === null ? [] : [["Category", product.category] as [string, string]]),
+    ...product.units.map((item): [string, string] => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`]),
+    ...(product.low_stock_at === null ? [] : [["Low stock at", `${amount(product.low_stock_at)} ${unit}`] as [string, string]]),
+    ...(product.nicknames.length === 0 ? [] : [["Other names", product.nicknames.join(", ")] as [string, string]]),
+  ];
+  return (
+    <>
+      <dl className={`${BOX} shrink-0`}>
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-5 border-t border-row-line px-4 py-[13px] first:border-t-0 max-lg:text-[15.5px]">
+            <dt className="shrink-0 text-text-secondary">{label}</dt>
+            <dd className="min-w-0 text-right font-semibold tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="px-0.5 text-[12.5px] text-text-secondary">Prices in {currency}, for one {unit}</p>
+      {leader && (
+        <>
+          <div className="flex shrink-0 gap-2.5">
+            <button type="button" onClick={() => openDialog({ kind: "form", product })} className={`${GHOST_BTN} flex-1`}>
+              Edit
+            </button>
+            <button type="button" onClick={() => openDialog({ kind: "stock", product })} className={`${MAIN_BTN} flex-1`}>
+              Add stock
+            </button>
+          </div>
+          <div className={`${BOX} shrink-0`}>
+            <Row left={<IconBox name="check" />} title="Count stock" sub="Write what is really on the shelf" onClick={() => openDialog({ kind: "count", product })} />
+            <Row left={<IconBox name="clock" />} title="Stock history" sub="The last 90 days" onClick={() => openDialog({ kind: "history", product })} />
+            <Row left={<IconBox name="trash" />} title={<span className="text-bad">Take off the list</span>} onClick={onArchive} />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function History({ product }: { product: Product }) {
+  const { data, error } = useLoaded(product.id, () => productHistory(product.id));
+  if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  return (
+    <>
+      <p className="text-text-secondary">Stock history of the last 90 days</p>
+      {data.rows.length === 0 ? (
+        <p className="leading-[1.5]">Nothing changed in this time.</p>
+      ) : (
+        <div className={`${BOX} shrink-0`}>
+          <DataTable columns={data.columns} rows={data.rows} label={data.title} />
+        </div>
+      )}
+      {data.total > data.rows.length && (
+        <p className="text-[12.5px] text-text-secondary">
+          The newest {data.rows.length} of {data.total} changes
+        </p>
+      )}
+    </>
+  );
+}
+
+/** "Saved. ..." for a few seconds, above the icon row of a phone and above the input. */
+function SaidLine({ overInput }: { overInput: boolean }) {
+  const said = useSaid();
+  const reducedMotion = useReducedMotion();
+  const away = reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 };
+  return (
+    <div role="status" className={`pointer-events-none fixed inset-x-4 z-40 flex justify-center ${overInput ? "bottom-[142px] max-lg:bottom-[160px]" : "bottom-[30px] max-lg:bottom-[92px]"}`}>
+      <AnimatePresence>
+        {said !== null && (
+          <motion.p
+            key={said.id}
+            initial={away}
+            animate={{ opacity: 1, y: 0 }}
+            exit={away}
+            transition={{ duration: reducedMotion ? 0.01 : 0.24 }}
+            className="ui-pop flex max-w-[440px] items-center gap-2.5 !px-4 !py-3 leading-[1.4]"
+          >
+            <Icon name="check" size={17} strokeWidth={2} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{said.text}</span>
+          </motion.p>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -64,6 +64,8 @@ type PopMenuProps = {
   width?: number;
   align?: "start" | "end";
   gap?: number;
+  /** a longer menu scrolls inside */
+  maxHeight?: number;
   disabled?: boolean;
   /** right before the menu opens, for example to go back to its first step */
   onOpen?: () => void;
@@ -79,6 +81,7 @@ export default function PopMenu({
   width = 170,
   align = "end",
   gap = 6,
+  maxHeight,
   disabled = false,
   onOpen,
 }: PopMenuProps) {
@@ -87,8 +90,9 @@ export default function PopMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [finished, setFinished] = useState<string | null>(null);
-  const height =
+  const whole =
     items.reduce((sum, item) => sum + (item.hint ? 58 : 38) + (item.separated ? LINE : 0), 14) + (heading ? 28 : 0);
+  const height = Math.min(whole, maxHeight ?? whole);
   const menuMotion = useMenuMotion(position?.up ? "bottom" : "top");
 
   useEffect(() => {
@@ -214,9 +218,10 @@ export default function PopMenu({
                   top: position.top,
                   left: position.left,
                   width,
+                  ...(maxHeight === undefined ? {} : { maxHeight }),
                   transformOrigin: `${position.up ? "bottom" : "top"} ${align === "end" ? "right" : "left"}`,
                 }}
-                className="ui ui-pop z-[90]"
+                className={`ui ui-pop z-[90] ${maxHeight === undefined ? "" : "chat-scrollbar overflow-y-auto overscroll-contain"}`}
               >
                 {heading && (
                   <p className="px-2.5 pb-1.5 pt-2 text-[12px] text-text-secondary">{heading}</p>

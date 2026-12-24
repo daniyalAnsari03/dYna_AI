@@ -5,16 +5,28 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
 import Icon from "@/components/ui/icons";
+import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
-import { businessNav, phoneNav, ROLE_LABEL, type MyBusiness, type NavItem } from "@/lib/business";
+import { businessNav, leads, phoneNav, ROLE_LABEL, type MyBusiness, type NavItem } from "@/lib/business";
+import { useChat, useChatList } from "@/lib/businessChats";
+import { closeDialog, openDialog } from "@/lib/businessDialogs";
 import { loadBusiness, retryBusiness, useBusiness } from "@/lib/businessStore";
 import { useIsPhone } from "@/lib/useIsPhone";
+import BusinessDialogs from "./BusinessDialogs";
+import { deleteState, SidebarChats } from "./chatPages";
 import Intro from "./Intro";
 import { Avatar, BOX, BusinessDialog, BusinessLogo, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
 const HOME = "/business";
 const SETUP = "/business/setup";
+const CHAT = "/business/chat";
+const PRODUCTS = "/business/products";
+
+/** The chat in the address, or null on every other page. */
+const chatIn = (pathname: string) => (pathname.startsWith(`${CHAT}/`) ? pathname.slice(CHAT.length + 1) : null);
+/** Pages with an input at the bottom scroll by themselves. */
+const ownScroll = (pathname: string) => pathname === HOME || pathname === CHAT || chatIn(pathname) !== null;
 
 /** Everything under /business: who may see it, and its own sidebar. */
 export default function BusinessFrame({ children }: { children: ReactNode }) {
@@ -57,16 +69,27 @@ export default function BusinessFrame({ children }: { children: ReactNode }) {
 function Shell({ business, pathname, children }: { business: MyBusiness; pathname: string; children: ReactNode }) {
   const phone = useIsPhone();
   const items = businessNav(business.me.role, business.shop.sections);
-  return phone ? (
-    <PhoneShell business={business} items={items} pathname={pathname}>
-      {children}
-    </PhoneShell>
-  ) : (
+  // a form belongs to the page it was opened on
+  useEffect(() => closeDialog, [pathname]);
+  return (
     <>
-      <Sidebar business={business} items={items} pathname={pathname} />
-      <main className="chat-scrollbar min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col gap-[18px] px-6 py-[30px]">{children}</div>
-      </main>
+      {phone ? (
+        <PhoneShell business={business} items={items} pathname={pathname}>
+          {children}
+        </PhoneShell>
+      ) : (
+        <>
+          <Sidebar business={business} items={items} pathname={pathname} />
+          {ownScroll(pathname) ? (
+            <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+          ) : (
+            <main className="chat-scrollbar min-w-0 flex-1 overflow-y-auto">
+              <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col gap-[18px] px-6 py-[30px]">{children}</div>
+            </main>
+          )}
+        </>
+      )}
+      <BusinessDialogs business={business} overInput={ownScroll(pathname)} />
     </>
   );
 }
@@ -74,6 +97,10 @@ function Shell({ business, pathname, children }: { business: MyBusiness; pathnam
 function Sidebar({ business, items, pathname }: { business: MyBusiness; items: NavItem[]; pathname: string }) {
   const router = useRouter();
   const { shop, me } = business;
+  const openId = chatIn(pathname);
+  const listed = useChatList()?.rows.some((chat) => chat.id === openId) ?? false;
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const newChatOn = pathname === CHAT || (openId !== null && !listed);
   const card = "mb-2 flex w-full shrink-0 items-center gap-2.5 rounded-[14px] border border-card-line bg-card px-2.5 py-2 text-left";
   const who = (
     <>
@@ -113,6 +140,10 @@ function Sidebar({ business, items, pathname }: { business: MyBusiness; items: N
         <div className={card}>{who}</div>
       )}
       <nav aria-label="Business" className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+        <Link href={CHAT} aria-current={newChatOn ? "page" : undefined} className={`ui-it ${newChatOn ? "is-on" : ""}`}>
+          <Icon name="compose" size={17} strokeWidth={1.5} />
+          New chat
+        </Link>
         {items.map((item) => {
           const on = pathname === item.href;
           return (
@@ -127,7 +158,12 @@ function Sidebar({ business, items, pathname }: { business: MyBusiness; items: N
             </Link>
           );
         })}
+        <SidebarChats
+          openId={openId}
+          onDelete={(chat) => setConfirm(deleteState(chat, () => chat.id === openId && router.replace(CHAT)))}
+        />
       </nav>
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
       <div className="shrink-0 border-t border-side-line pt-2">
         <Link href="/new" className="ui-it">
           <Icon name="chevronLeft" size={17} strokeWidth={1.5} />
@@ -149,12 +185,15 @@ function PhoneShell({
   pathname: string;
   children: ReactNode;
 }) {
+  const router = useRouter();
   // the page the sheet was opened on, so it is closed on the next page
   const [moreOn, setMoreOn] = useState<string | null>(null);
   const row = phoneNav(items);
   const rest = items.filter((item) => !row.includes(item));
   const more = moreOn === pathname;
-  const elsewhere = !row.some((item) => item.href === pathname);
+  const openId = chatIn(pathname);
+  const inChat = openId !== null || pathname === CHAT;
+  const elsewhere = !inChat && !row.some((item) => item.href === pathname);
   const pill = (on: boolean) => ({
     color: on ? "var(--m-nav-on-text)" : "var(--m-nav)",
     background: on ? "var(--m-nav-on)" : undefined,
@@ -165,19 +204,40 @@ function PhoneShell({
   return (
     <div className="m-panel m-page absolute inset-0 overflow-hidden text-[15px]">
       <MobileBar>
-        <RoundButton icon="menu" label="Menu" onClick={openMore} />
+        {inChat ? (
+          <RoundButton icon="back" label="Back" onClick={() => router.push(openId === null ? HOME : CHAT)} />
+        ) : (
+          <RoundButton icon="menu" label="Menu" onClick={openMore} />
+        )}
         <div className="ml-1 min-w-0 flex-1">
-          <p className="truncate font-semibold">{business.shop.name}</p>
-          <p className="mt-0.5 text-[12.5px] text-text-secondary">{ROLE_LABEL[business.me.role]}</p>
+          {pathname === PRODUCTS ? (
+            <p className="truncate font-semibold">Products & stock</p>
+          ) : (
+            <>
+              {inChat ? <ChatTitle id={openId} /> : <p className="truncate font-semibold">{business.shop.name}</p>}
+              <p className="mt-0.5 truncate text-[12.5px] text-text-secondary">
+                {inChat ? business.shop.name : ROLE_LABEL[business.me.role]}
+              </p>
+            </>
+          )}
         </div>
+        {pathname === PRODUCTS && leads(business) ? (
+          <RoundButton icon="plus" label="Add" onClick={() => openDialog({ kind: "add" })} />
+        ) : (
+          pathname !== CHAT && <RoundButton icon="compose" label="New chat" size={19} onClick={() => router.push(CHAT)} />
+        )}
       </MobileBar>
       <main className="m-sheet">
-        <div
-          className="chat-scrollbar flex h-full flex-col gap-3.5 overflow-y-auto overflow-x-hidden overscroll-contain px-[18px] pb-[100px] pt-[22px]"
-          style={{ maskImage: "linear-gradient(to top, transparent 70px, #000 84px)" }}
-        >
-          {children}
-        </div>
+        {ownScroll(pathname) ? (
+          children
+        ) : (
+          <div
+            className="chat-scrollbar flex h-full flex-col gap-3.5 overflow-y-auto overflow-x-hidden overscroll-contain px-[18px] pb-[100px] pt-[22px]"
+            style={{ maskImage: "linear-gradient(to top, transparent 70px, #000 84px)" }}
+          >
+            {children}
+          </div>
+        )}
       </main>
       <nav aria-label="Pages" className="absolute inset-x-7 bottom-6 z-[3] flex h-[46px]">
         {row.map((item) => {
@@ -227,6 +287,11 @@ function PhoneShell({
       </BusinessDialog>
     </div>
   );
+}
+
+function ChatTitle({ id }: { id: string | null }) {
+  const { title } = useChat(id ?? "");
+  return <p className="truncate font-semibold">{id === null ? "New chat" : title || "Chat"}</p>;
 }
 
 function Loading() {

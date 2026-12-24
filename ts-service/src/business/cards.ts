@@ -1,0 +1,60 @@
+import { createHash } from "node:crypto";
+import { money, qty, signed } from "./rules/money.js";
+import type { DraftKind, SavedResult } from "./store.js";
+
+/**
+ * What a card shows. The server writes every word and figure of it, from the
+ * same numbers that will be saved; the page and the model only show it.
+ */
+
+/** Old and new value of one field, or one plain value. */
+export type Cell = string | { from: string; to: string };
+export type Card = {
+  /** the question of the card, for example "Save this product?" */
+  title: string;
+  /** what it is about, for example the name of the product */
+  name: string | null;
+  lines: { label: string; value: Cell }[];
+  table: { columns: { label: string; number: boolean }[]; rows: Cell[][]; /** rows that are not drawn */ more: number } | null;
+  total: { label: string; value: string } | null;
+  warnings: string[];
+};
+
+export const emptyCard = (title: string, name: string | null = null): Card =>
+  ({ title, name, lines: [], table: null, total: null, warnings: [] });
+
+/** The same content always gives the same text, whatever the order of the keys. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value).filter(([, item]) => item !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/** Allow sends this back: it proves which figures the person had on the screen. */
+export const cardHash = (kind: DraftKind, payload: unknown, card: Card): string =>
+  createHash("sha256").update(canonical({ kind, payload, card })).digest("hex");
+
+export const change = (from: string, to: string): Cell => (from === to ? to : { from, to });
+export const orDash = (value: number | null | undefined, write: (value: number) => string): string =>
+  value === null || value === undefined ? "—" : write(value);
+
+const plural = (count: number, one: string, many: string) => `${qty(count)} ${count === 1 ? one : many}`;
+
+/** The line after Allow. Written here, never by the model. */
+export function savedLine(kind: DraftKind, result: SavedResult | null): string {
+  const name = result?.name ?? "";
+  const count = result?.count ?? 0;
+  switch (kind) {
+    case "product": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
+    case "prices": return count === 1 ? `Saved. The price of ${name} was changed.` : `Saved. The prices of ${count} products were changed.`;
+    case "adjust": return `Saved. ${name}: ${qty(result?.stock ?? 0)} ${result?.unit ?? ""} in stock now.`;
+    case "count": return count === 1 ? `Saved. The count of ${name} was recorded.` : `Saved. The count of ${count} products was recorded.`;
+    case "archive": return `Saved. ${name} is no longer in your products.`;
+    case "import": return `Saved. ${plural(count, "product was", "products were")} added.`;
+  }
+}
+
+export { money, qty, signed };

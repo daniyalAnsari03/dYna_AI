@@ -1,4 +1,6 @@
+import type { Card } from "./cards.js";
 import type { Kind, Role, Section, StaffRole } from "./rules/roles.js";
+import type { Unit } from "./rules/units.js";
 
 /**
  * The only file of dYna Business that talks to Supabase (plan, section 4).
@@ -37,11 +39,71 @@ export type InvitePreview = {
   state: "ready" | "already_member" | "has_business";
 };
 
+/** `cost` is missing for a role that may not see purchase prices. */
+export type Product = {
+  id: string;
+  name: string;
+  category: string | null;
+  base_unit: string;
+  units: Unit[];
+  nicknames: string[];
+  stock: number;
+  low_stock_at: number | null;
+  state: "ok" | "low" | "out";
+  retail: number | null;
+  wholesale: number | null;
+  rev: number;
+  cost?: number | null;
+};
+export type ProductFilter = "all" | "low" | "out";
+export type ProductQuery = {
+  filter: ProductFilter; query: string | null; category: string | null; limit: number; offset: number;
+};
+export type ProductPage = { total: number; rows: Product[]; categories: string[] };
+export type StockMove = {
+  at: string; change: number; stock_after: number; reason: string; note: string | null; by: string;
+};
+export type StockHistory = { product: Product; total: number; rows: StockMove[] };
+export type Overview = {
+  stock: null | {
+    products: number;
+    low: number;
+    out: number;
+    attention: Pick<Product, "id" | "name" | "stock" | "low_stock_at" | "base_unit">[];
+    value?: number;
+    value_unknown?: number;
+  };
+};
+
+export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import"] as const;
+export type DraftKind = (typeof DRAFT_KINDS)[number];
+export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
+export type SavedResult = { product_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string };
+export type Draft = {
+  id: string; kind: DraftKind; card: Card; hash: string; state: DraftState; result: SavedResult | null;
+};
+export type DraftDetails = Draft & { input: unknown; chat_id: string | null; message_id: string | null };
+export type NewDraft = {
+  id: string; chatId: string | null; answerId: string | null; kind: DraftKind;
+  input: unknown; payload: unknown; card: Card; hash: string; replaces: string | null;
+};
+
+export type ChatRow = { id: string; title: string; updated_at: string };
+export type ChatMessage = {
+  id: string; seq: number; role: "user" | "assistant"; text: string; parts: Record<string, unknown>;
+  status: "running" | "done" | "failed"; created_at: string; cards: Draft[];
+};
+export type Chat = { id: string; title: string; more: boolean; messages: ChatMessage[] };
+export type StoredFile = { id: string; name: string; mime: string; path: string };
+
 export type ShopInput = Pick<Shop, "name" | "kind" | "city" | "currency" | "sections">;
 export type Person = { userId: string; name: string; email: string | null };
 export type Scope = { shopId: string; userId: string; role: Role };
 
-const PROBLEMS = ["not_found", "not_allowed", "has_business", "already_member", "link_invalid", "owner_fixed"] as const;
+const PROBLEMS = [
+  "not_found", "not_allowed", "has_business", "already_member", "link_invalid", "owner_fixed",
+  "busy", "already_sent", "changed", "name_taken", "too_little", "unit_fixed", "card_differs",
+] as const;
 export type ProblemCode = (typeof PROBLEMS)[number];
 
 /** Refused by the database; nothing was changed. */
@@ -122,6 +184,51 @@ export class BusinessStore {
       removeMember: (member: string) => this.call<{ ok: true }>("biz_remove_member", { ...who, p_member: member }),
       changes: (limit: number, offset: number) =>
         this.call<{ total: number; rows: Change[] }>("biz_change_list", { ...who, p_limit: limit, p_offset: offset }),
+
+      overview: () => this.call<Overview>("biz_overview", who),
+      findProducts: (query: string, limit: number) =>
+        this.call<{ rows: (Product & { match: number })[] }>("biz_product_find", { ...who, p_query: query, p_limit: limit }),
+      products: (ids: readonly string[]) => this.call<Product[]>("biz_product_get", { ...who, p_ids: ids }),
+      takenNames: (names: readonly string[]) => this.call<string[]>("biz_product_taken", { ...who, p_names: names }),
+      listProducts: (page: ProductQuery) =>
+        this.call<ProductPage>("biz_product_list", {
+          ...who, p_filter: page.filter, p_query: page.query, p_category: page.category, p_limit: page.limit, p_offset: page.offset,
+        }),
+      stockHistory: (product: string, from: string, to: string, zone: string, limit: number) =>
+        this.call<StockHistory>("biz_stock_history", {
+          ...who, p_product: product, p_from: from, p_to: to, p_zone: zone, p_limit: limit,
+        }),
+
+      startChat: (chat: { id: string; messageId: string; title: string; text: string; files: readonly string[] }) =>
+        this.call<{ answer_id: string }>("biz_chat_start", {
+          ...who, p_chat: chat.id, p_message: chat.messageId, p_title: chat.title, p_text: chat.text, p_files: chat.files,
+        }),
+      finishChat: (answer: { id: string; text: string; parts: unknown; status: "done" | "failed"; usage: unknown }) =>
+        this.call<{ ok: true }>("biz_chat_finish", {
+          ...who, p_answer: answer.id, p_text: answer.text, p_parts: answer.parts, p_status: answer.status, p_usage: answer.usage,
+        }),
+      chats: (limit: number, offset: number) =>
+        this.call<{ total: number; rows: ChatRow[] }>("biz_chat_list", { ...who, p_limit: limit, p_offset: offset }),
+      chat: (id: string, limit: number, before: number | null) =>
+        this.call<Chat>("biz_chat_read", { ...who, p_chat: id, p_limit: limit, p_before: before }),
+      hideChat: (id: string) => this.call<{ ok: true }>("biz_chat_hide", { ...who, p_chat: id }),
+      addFile: (file: { id: string; name: string; mime: string; size: number; path: string }) =>
+        this.call<{ id: string; name: string }>("biz_file_add", {
+          ...who, p_file: file.id, p_name: file.name, p_mime: file.mime, p_size: file.size, p_path: file.path,
+        }),
+      file: (id: string) => this.call<StoredFile>("biz_file_get", { ...who, p_file: id }),
+
+      addDraft: (draft: NewDraft) =>
+        this.call<Draft>("biz_draft_add", {
+          ...who, p_draft: draft.id, p_chat: draft.chatId, p_answer: draft.answerId, p_kind: draft.kind, p_input: draft.input,
+          p_payload: draft.payload, p_card: draft.card, p_hash: draft.hash, p_replaces: draft.replaces,
+        }),
+      draft: (id: string) => this.call<DraftDetails>("biz_draft_get", { ...who, p_draft: id }),
+      denyDraft: (id: string) => this.call<Draft>("biz_draft_deny", { ...who, p_draft: id }),
+      saveDraft: (id: string, hash: string) => this.call<Draft>("biz_draft_save", { ...who, p_draft: id, p_hash: hash }),
     };
   }
 }
+
+/** Everything one person may do with the data of one shop. */
+export type ShopDoor = ReturnType<BusinessStore["forShop"]>;

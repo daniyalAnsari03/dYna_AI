@@ -1,0 +1,313 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import Icon from "@/components/ui/icons";
+import PopMenu from "@/components/ui/PopMenu";
+import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
+import { leads, type MyBusiness } from "@/lib/business";
+import { businessErrorMessage } from "@/lib/businessApi";
+import { useStockVersion } from "@/lib/businessChats";
+import { openDialog } from "@/lib/businessDialogs";
+import { amount, downloadProducts, listProducts, type Product, type ProductList } from "@/lib/businessWork";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { MarkPill } from "./DataView";
+import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row, TITLE } from "./parts";
+import { Leave, WithBusiness } from "./WithBusiness";
+
+export const ProductsPage = () => (
+  <WithBusiness>{(business) => (business.me.role === "accounts" ? <Leave /> : <Products business={business} />)}</WithBusiness>
+);
+
+/** The key of the list without any search or filter. */
+const WHOLE = JSON.stringify(["all", "", null]);
+
+type Wanted = { filter: "all" | "low"; query: string; category: string | null };
+
+/** The list for one search; "more" adds the next page below. */
+function useProducts(wanted: Wanted) {
+  const version = useStockVersion();
+  const [state, setState] = useState<{ key: string; list: ProductList } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const turn = useRef(0);
+  const pages = useRef(1);
+  const { filter, query, category } = wanted;
+  const key = JSON.stringify([filter, query, category]);
+
+  useEffect(() => {
+    const load = async () => {
+      turn.current += 1;
+      const mine = turn.current;
+      try {
+        const list = await listProducts({ filter, query, category, offset: 0 });
+        if (mine !== turn.current) return;
+        setState({ key, list });
+        setError(null);
+      } catch (reason) {
+        if (mine === turn.current) setError(businessErrorMessage(reason));
+      }
+    };
+    void load();
+    // a list that was opened further stays as long as it is
+    const again = () => {
+      if (pages.current === 1) void load();
+    };
+    pages.current = 1;
+    window.addEventListener("focus", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      turn.current += 1;
+    };
+  }, [filter, query, category, key, version]);
+
+  const more = async () => {
+    if (state === null) return;
+    const mine = turn.current;
+    try {
+      const next = await listProducts({ ...wanted, offset: state.list.rows.length });
+      if (mine !== turn.current) return;
+      pages.current += 1;
+      const have = new Set(state.list.rows.map((row) => row.id));
+      setState({ key, list: { ...next, rows: [...state.list.rows, ...next.rows.filter((row) => !have.has(row.id))] } });
+    } catch (reason) {
+      if (mine === turn.current) setError(businessErrorMessage(reason));
+    }
+  };
+  // while a new list loads, the one before stays on the screen
+  return { list: state?.list ?? null, whole: state?.key === WHOLE, error, more };
+}
+
+function Products({ business }: { business: MyBusiness }) {
+  const phone = useIsPhone();
+  const leader = leads(business);
+  const startLow = useSearchParams().get("filter") === "low";
+  const [low, setLow] = useState(startLow);
+  const [typed, setTyped] = useState("");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { list, whole, error, more } = useProducts({ filter: low ? "low" : "all", query, category });
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(typed.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [typed]);
+
+  const save = async () => {
+    setExporting(true);
+    setProblem(null);
+    try {
+      await downloadProducts();
+    } catch (reason) {
+      setProblem(businessErrorMessage(reason));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const empty = list !== null && list.total === 0;
+  const nothingYet = empty && whole;
+  const toggle = `${GHOST_BTN} max-lg:!h-[38px] max-lg:!rounded-[19px] max-lg:!px-4 max-lg:!text-[14.5px]`;
+
+  return (
+    <>
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5 max-lg:sr-only">
+        <h1 className={`${TITLE} mr-auto`}>Products & stock</h1>
+        {!phone && !nothingYet && (
+          <button type="button" disabled={exporting} onClick={() => void save()} className={`${GHOST_BTN} !px-4`}>
+            <Icon name="file" size={16} /> {exporting ? "Exporting…" : "Export Excel"}
+          </button>
+        )}
+        {!phone && leader && (
+          <>
+            <button type="button" onClick={() => openDialog({ kind: "import" })} className={`${GHOST_BTN} !px-4`}>
+              <Icon name="download" size={16} /> Import Excel
+            </button>
+            <button type="button" onClick={() => openDialog({ kind: "form", product: null })} className={`${MAIN_BTN} !px-4`}>
+              <Icon name="plus" size={16} strokeWidth={2} /> Add product
+            </button>
+          </>
+        )}
+      </div>
+
+      {!nothingYet && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          <label className="relative min-w-[200px] flex-1 max-lg:basis-full">
+            <span className="sr-only">Search products</span>
+            <Icon name="search" size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={typed}
+              maxLength={100}
+              autoComplete="off"
+              placeholder="Search products"
+              onChange={(event) => setTyped(event.target.value)}
+              className="ui-field h-[43px] !rounded-[11px] !py-0 !pl-[42px] !text-[14px] max-lg:!rounded-[22px] max-lg:!text-[16px] [&::-webkit-search-cancel-button]:hidden"
+            />
+          </label>
+          {(list?.categories.length ?? 0) > 0 && (
+            <PopMenu
+              label={`Category: ${category ?? "All categories"}`}
+              width={220}
+              maxHeight={340}
+              triggerClassName={`ui-focus ${toggle}`}
+              items={[
+                { label: "All categories", checked: category === null, onSelect: () => setCategory(null) },
+                ...list!.categories.map((name) => ({ label: name, checked: name === category, onSelect: () => setCategory(name) })),
+              ]}
+            >
+              <span className="max-w-[160px] truncate">{category ?? "All categories"}</span>
+              <Icon name="chevronDown" size={14} />
+            </PopMenu>
+          )}
+          <button type="button" aria-pressed={low} onClick={() => setLow((now) => !now)} className={`${toggle} ${low ? "!bg-sel" : ""}`}>
+            {low && <Icon name="check" size={15} strokeWidth={2} />}
+            Low stock
+          </button>
+        </div>
+      )}
+      <ErrorLine>{problem ?? error}</ErrorLine>
+
+      {list === null ? (
+        error === null && <Lines />
+      ) : empty ? (
+        <Empty first={nothingYet} leader={leader} low={low && query === "" && category === null} />
+      ) : (
+        <>
+          {phone ? <PhoneList rows={list.rows} /> : <DeskTable rows={list.rows} />}
+          {list.rows.length < list.total && (
+            <button type="button" onClick={() => void more()} className={`${GHOST_BTN} shrink-0 self-center`}>
+              Show more
+            </button>
+          )}
+          {phone && (
+            <button type="button" disabled={exporting} onClick={() => void save()} className={`${GHOST_BTN} shrink-0`}>
+              <Icon name="file" size={17} /> {exporting ? "Exporting…" : "Export Excel"}
+            </button>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+const open = (product: Product) => openDialog({ kind: "product", product });
+
+function DeskTable({ rows }: { rows: Product[] }) {
+  // a role that may not see buy prices gets none from the server
+  const costs = rows.some((row) => row.cost !== undefined);
+  const number = "px-2.5 py-2 text-right tabular-nums whitespace-nowrap";
+  return (
+    <div className={BOX}>
+      <div className="chat-scrollbar overflow-x-auto">
+        <table className="w-full border-collapse text-[14px]">
+          <thead>
+            <tr className="h-9 border-b border-card-line bg-card-strip text-left text-[12.5px] text-text-secondary [&>th]:font-medium">
+              <th scope="col" className="w-[25%] pl-[17px] pr-2.5">Product</th>
+              <th scope="col" className="w-[17%] px-2.5">Category</th>
+              <th scope="col" className="px-2.5 text-right">In stock</th>
+              {costs && <th scope="col" className="px-2.5 text-right">Buy</th>}
+              <th scope="col" className="px-2.5 text-right">Retail</th>
+              <th scope="col" className="px-2.5 text-right">Wholesale</th>
+              <th scope="col" className="w-[86px]"><span className="sr-only">State</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={row.id}
+                onClick={() => open(row)}
+                className="h-[43px] cursor-pointer border-t border-row-line transition-colors duration-150 first:border-t-0 focus-within:bg-card-strip hover:bg-card-strip"
+              >
+                <td className="py-2 pl-[17px] pr-2.5 font-medium [overflow-wrap:anywhere]">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      open(row);
+                    }}
+                    className="text-left outline-none"
+                  >
+                    {row.name}
+                  </button>
+                </td>
+                <td className="px-2.5 py-2 text-text-secondary [overflow-wrap:anywhere]">{row.category ?? "—"}</td>
+                <td className={number}>
+                  {amount(row.stock)}
+                  {row.base_unit !== "piece" && <span className="ml-1 text-text-secondary">{row.base_unit}</span>}
+                </td>
+                {costs && <td className={`${number} text-text-secondary`}>{amount(row.cost)}</td>}
+                <td className={number}>{amount(row.retail)}</td>
+                <td className={number}>{amount(row.wholesale)}</td>
+                <td className="py-2 pr-[17px] text-right">
+                  <MarkPill mark={row.state === "ok" ? null : row.state} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function PhoneList({ rows }: { rows: Product[] }) {
+  return (
+    <div className={`${BOX} shrink-0`}>
+      {rows.map((row) => (
+        <Row
+          key={row.id}
+          left={<IconBox name="box" />}
+          title={row.name}
+          sub={`${amount(row.stock)}${row.base_unit === "piece" ? "" : ` ${row.base_unit}`} left`}
+          right={
+            <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
+              {amount(row.retail ?? row.wholesale)}
+              <MarkPill mark={row.state === "ok" ? null : row.state} />
+            </span>
+          }
+          onClick={() => open(row)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Empty({ first, leader, low }: { first: boolean; leader: boolean; low: boolean }) {
+  return (
+    <div className="m-auto flex max-w-[380px] flex-col items-center gap-3.5 pb-16 text-center">
+      <IconBox name="box" />
+      <p className="leading-[1.5] text-text-secondary">
+        {first
+          ? leader
+            ? "No products yet. Add them one by one, or bring your whole list from Excel."
+            : "No products yet. The owner or a manager adds them."
+          : low
+            ? "Nothing is running low."
+            : "No product was found for this search."}
+      </p>
+      {first && leader && (
+        <div className="flex gap-2.5">
+          <button type="button" onClick={() => openDialog({ kind: "import" })} className={GHOST_BTN}>
+            Import Excel
+          </button>
+          <button type="button" onClick={() => openDialog({ kind: "form", product: null })} className={MAIN_BTN}>
+            Add product
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Lines() {
+  return (
+    <DelayedSkeleton>
+      <div className="flex flex-col gap-2.5">
+        <Skeleton className="h-9 w-full !rounded-[14px]" />
+        <Skeleton className="h-[220px] w-full !rounded-[14px]" />
+      </div>
+    </DelayedSkeleton>
+  );
+}

@@ -1,9 +1,9 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
-import Icon from "@/components/ui/icons";
+import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import {
@@ -11,7 +11,8 @@ import {
   changeText,
   dayText,
   firstName,
-  kindName,
+  leads,
+  namesText,
   ROLE_LABEL,
   ROLE_TEXT,
   whenText,
@@ -21,8 +22,15 @@ import {
   type ShopForm,
 } from "@/lib/business";
 import { businessErrorMessage, updateBusiness } from "@/lib/businessApi";
-import { loadBusiness, setBusiness, useBusiness } from "@/lib/businessStore";
+import { useStockVersion } from "@/lib/businessChats";
+import { openDialog } from "@/lib/businessDialogs";
+import { loadBusiness, setBusiness } from "@/lib/businessStore";
+import { getOverview } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
+import BusinessInput from "./BusinessInput";
+import { CHIP, useNewChat } from "./chatPages";
+import { Tiles } from "./DataView";
+import InputPage from "./InputPage";
 import { Avatar, BOX, BusinessDialog, Chevron, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row, TITLE } from "./parts";
 import { AboutFields, cleanForm, SectionSwitches } from "./SetupFields";
 import {
@@ -35,22 +43,9 @@ import {
   type RoleTarget,
   type ShownLink,
 } from "./teamDialogs";
+import { useLoaded } from "./useLoaded";
 import { useTeam } from "./useTeam";
-
-/** The frame draws a page only with a business; this hands it over. */
-function WithBusiness({ children }: { children: (business: MyBusiness) => ReactNode }) {
-  const state = useBusiness();
-  return state.status === "ready" ? children(state.business) : null;
-}
-
-/** A page the role may not open goes back to the overview. */
-function Leave() {
-  const router = useRouter();
-  useEffect(() => router.replace("/business"), [router]);
-  return null;
-}
-
-const leads = ({ me }: MyBusiness) => me.role === "owner" || me.role === "manager";
+import { Leave, WithBusiness } from "./WithBusiness";
 
 // ---------------------------------------------------------------- overview
 
@@ -58,49 +53,115 @@ export const OverviewPage = () => <WithBusiness>{(business) => <Overview busines
 
 function Overview({ business }: { business: MyBusiness }) {
   const { shop, me } = business;
-  const about = [kindName(shop.kind), shop.city, shop.currency].filter(Boolean).join(", ");
+  const phone = useIsPhone();
+  const router = useRouter();
+  const start = useNewChat();
+  const version = useStockVersion();
+  const { data, error } = useLoaded(`overview-${version}`, getOverview);
+  const leader = leads(business);
+  const stock = data !== null && data.products !== null;
+  const chips: { label: string; icon: IconName; run: () => void }[] = [
+    ...(leader
+      ? [
+          { label: "Add product", icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) },
+          { label: "Import Excel", icon: "file" as const, run: () => openDialog({ kind: "import" }) },
+        ]
+      : []),
+    ...(me.role === "accounts" ? [] : [{ label: "Low stock", icon: "chart" as const, run: () => router.push(LOW_STOCK) }]),
+  ];
   return (
-    <>
-      <div className="shrink-0">
+    <InputPage
+      width="max-w-[872px]"
+      footer={
+        <>
+          {!phone && chips.length > 0 && (
+            <div className="mb-2.5 flex flex-wrap gap-2">
+              {chips.map((chip) => (
+                <button key={chip.label} type="button" onClick={chip.run} className={CHIP}>
+                  <Icon name={chip.icon} size={15} strokeWidth={1.5} />
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <BusinessInput placeholder="Ask about your business" leader={leader} onSend={start} />
+        </>
+      }
+    >
+      <div>
         <h1 className={TITLE}>Welcome, {firstName(me.name)}</h1>
         <p className="mt-1 text-text-secondary">{dayText(new Date())}</p>
       </div>
-      <div className={`${BOX} shrink-0`}>
-        {leads(business) && <TeamRow owner={me.role === "owner"} />}
-        {me.role === "owner" ? (
-          <Row href="/business/settings" left={<IconBox name="shop" />} title={shop.name} sub={about} right={<Chevron />} />
-        ) : (
-          <Row left={<IconBox name="shop" />} title={shop.name} sub={about} />
-        )}
-        {me.role !== "owner" && (
-          <Row left={<IconBox name="shieldPlain" />} title={`Your role: ${ROLE_LABEL[me.role]}`} sub={ROLE_TEXT[me.role].short} />
-        )}
-      </div>
+      <ErrorLine>{error}</ErrorLine>
+      {data === null && error === null && me.role !== "accounts" && <TileLines />}
+      {stock && <Tiles tiles={data.tiles} />}
+      {data !== null && (
+      <section aria-label="Needs your attention" className="flex flex-col gap-2.5">
+        <h2 className="font-medium max-lg:sr-only">{me.role === "accounts" ? "Your work" : "Needs your attention"}</h2>
+        <div className={`${BOX} empty:hidden`}>
+          {stock && data.low > 0 && (
+            <Row
+              href={LOW_STOCK}
+              left={<IconBox name="box" />}
+              title={data.low === 1 ? "1 item is running low" : `${data.low} items are running low`}
+              sub={namesText(data.attention.slice(0, 2).map((row) => row.text), data.low)}
+              right={<span className="max-lg:hidden"><Pill tone="bad">Low stock</Pill></span>}
+            />
+          )}
+          {stock && data.products === 0 && leader && (
+            <Row
+              left={<IconBox name="box" />}
+              title="Add your products"
+              sub="Type them in, or bring your list from Excel"
+              right={<Chevron />}
+              onClick={() => openDialog({ kind: "add" })}
+            />
+          )}
+          {stock && data.products !== 0 && data.low === 0 && (
+            <Row left={<IconBox name="check" />} title="Your stock is fine" sub="Nothing is running low" />
+          )}
+          {me.role === "owner" && <InviteRow />}
+          {me.role !== "owner" && !leader && (
+            <Row
+              left={<IconBox name="shieldPlain" />}
+              title={`Your role in ${shop.name}: ${ROLE_LABEL[me.role]}`}
+              sub={ROLE_TEXT[me.role].short}
+            />
+          )}
+        </div>
+      </section>
+      )}
       <p className="px-0.5 leading-[1.5] text-text-secondary">
-        Sales, stock, udhaar and expenses are being built and open here one after another.
+        Sales, udhaar, purchases and expenses are being built and open here one after another.
       </p>
-    </>
+    </InputPage>
   );
 }
 
-function TeamRow({ owner }: { owner: boolean }) {
+const LOW_STOCK = "/business/products?filter=low";
+
+function TileLines() {
+  return (
+    <DelayedSkeleton>
+      <div className="grid grid-cols-3 gap-[13px] max-lg:grid-cols-2">
+        {[1, 2, 3].map((item) => (
+          <Skeleton key={item} className="h-[104px] w-full !rounded-[14px] max-lg:last:col-span-2" />
+        ))}
+      </div>
+    </DelayedSkeleton>
+  );
+}
+
+/** Only as long as the owner is alone in the business. */
+function InviteRow() {
   const { team } = useTeam();
-  const people = team?.members.length ?? 0;
-  const open = team?.invites.length ?? 0;
-  const alone = owner && team !== null && people === 1 && open === 0;
-  const count = (number: number, word: string) => `${number} ${word}${number === 1 ? "" : "s"}`;
+  if (team === null || team.members.length > 1 || team.invites.length > 0) return null;
   return (
     <Row
       href="/business/team"
       left={<IconBox name="users" />}
-      title={alone ? "Invite your team" : "Team"}
-      sub={
-        team === null
-          ? "People and roles"
-          : alone
-            ? "Each person sees only what their role allows"
-            : `${people === 1 ? "1 person" : `${people} people`}${open > 0 ? `, ${count(open, "open invite")}` : ""}`
-      }
+      title="Invite your team"
+      sub="Each person sees only what their role allows"
       right={<Chevron />}
     />
   );

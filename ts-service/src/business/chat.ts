@@ -1,0 +1,190 @@
+import { assistant, MaxTurnsExceededError, run as runAgent, system, user, type AgentInputItem, type Model } from "@openai/agents";
+import { buildAgents, type Facts } from "./agents.js";
+import { shownCard, Cards, type Files, type ShownCard } from "./drafts.js";
+import { KnownFigures } from "./figures.js";
+import { isProblem } from "./problems.js";
+import type { Run } from "./registry.js";
+import { dayIn } from "./rules/dates.js";
+import type { ChatMessage, Mine, ShopDoor } from "./store.js";
+import type { View } from "./views.js";
+
+/**
+ * One message of a business chat: history, agents, checks and saving (plan,
+ * sections 5, 8 and 12). The person sees each step, card and table as soon as
+ * it is there. The text comes last, after every figure in it was checked.
+ */
+
+export type ChatEvent =
+  | { type: "started"; answer_id: string }
+  | { type: "step"; label: string }
+  | { type: "view"; view: View }
+  | { type: "card"; card: ShownCard }
+  | { type: "text"; text: string }
+  | { type: "done"; status: "done" | "failed" };
+
+/** What is stored beside the text of a message. */
+export type Parts = {
+  views?: View[];
+  named?: [id: string, name: string][];
+  files?: { id: string; name: string }[];
+};
+
+export type ChatWork = {
+  mine: Mine;
+  shop: ShopDoor;
+  files: Files;
+  model: string | Model;
+  zone: string;
+  chatId: string;
+  answerId: string;
+  emit: (event: ChatEvent) => void;
+  log: (reason: string) => void;
+  now?: Date;
+  limitMs?: number;
+};
+
+const MAX_TURNS = 12;
+const LIMIT_MS = 120_000;
+const FULL = 20;
+const OLDER = 40;
+const MAX_ANSWER = 8000;
+
+const FAILED = "Something went wrong and this answer could not be finished. Nothing was saved. Please send it again.";
+const TOO_LONG = "This took too long and was stopped. Nothing was saved. Please send it again, if you can in smaller parts.";
+const NO_ANSWER = "I could not find an answer to this. Please say it in other words.";
+const NOT_SURE = "I could not confirm the figures for this answer, so I left them out. Please ask once more.";
+
+const partsOf = (message: ChatMessage): Parts => message.parts as Parts;
+const about = (card: ShownCard) => (card.card.name === null ? card.card.title : `${card.card.title} ${card.card.name}`);
+
+/** The screen of an earlier answer in words: cards and tables are not in its text. */
+function screenNote(message: ChatMessage): string {
+  const notes = [
+    ...(partsOf(message).views ?? []).map((view) => `${view.type} "${view.title}"`),
+    ...message.cards.map((draft) => `card "${about(shownCard(draft))}" (${draft.state === "open" ? "waiting for Allow, not saved" : draft.state})`),
+  ];
+  return notes.length === 0 ? "" : `[on the screen: ${notes.join("; ")}]`;
+}
+
+function toItem(message: ChatMessage): AgentInputItem {
+  if (message.role === "user") {
+    const files = (partsOf(message).files ?? []).map((file) => `[attached file: ${JSON.stringify(file.name)}, file_id ${file.id}]`);
+    return user([message.text, ...files].filter((text) => text !== "").join("\n"));
+  }
+  return assistant([message.text, screenNote(message)].filter((text) => text !== "").join("\n") || "[no answer]");
+}
+
+const shorten = (text: string) => {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length <= 120 ? line : `${line.slice(0, 119)}…`;
+};
+
+async function filesOf(messages: readonly ChatMessage[], cards: Cards): Promise<Facts["files"]> {
+  const ids = [...new Set(messages.flatMap((message) => partsOf(message).files ?? []).map((file) => file.id))].slice(-2);
+  const found: Facts["files"] = [];
+  for (const id of ids) {
+    const file = await cards.sheet(id);
+    if (isProblem(file)) continue;
+    const { name, sheet } = file;
+    found.push({
+      file_id: id, name, sheet: sheet.name, rows: sheet.rows.length, columns: sheet.columns,
+      first_rows: sheet.rows.slice(0, 3).map((row) => row.values),
+    });
+  }
+  return found;
+}
+
+/** Text of the model as the person may see it: no notes of the app, no ids, no second copy of a table. */
+export function cleanText(text: string, hasView: boolean): string {
+  return text.split("\n")
+    .filter((line) => !/^\s*\[on the screen:/i.test(line) && !(hasView && /^\s*\|/.test(line)))
+    .join("\n")
+    .replace(/\s*[([]?(?:\b\w+_id:?\s*)?`?\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b`?[)\]]?/gi, "")
+    .replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_ANSWER);
+}
+
+type Spent = { state: { usage: { requests: number; inputTokens: number; outputTokens: number } }; lastAgent?: { name: string } | undefined };
+
+export async function answerMessage(work: ChatWork): Promise<void> {
+  const { mine, shop, emit, chatId, answerId } = work;
+  const now = work.now ?? new Date();
+  const views: View[] = [];
+  const cardIds: string[] = [];
+  const known = new KnownFigures();
+  const named = new Map<string, string>();
+  const usage = { model: typeof work.model === "string" ? work.model : "test", requests: 0, input_tokens: 0, output_tokens: 0, agent: "front_desk" };
+  const finish = async (text: string, status: "done" | "failed") => {
+    const parts: Parts = { views, named: [...named].slice(-12) };
+    if (text !== "") emit({ type: "text", text });
+    await shop.finishChat({ id: answerId, text, parts, status, usage });
+    emit({ type: "done", status });
+  };
+
+  const signal = AbortSignal.timeout(work.limitMs ?? LIMIT_MS);
+  try {
+    const cards = new Cards(shop, mine, work.files);
+    const chat = await shop.chat(chatId, FULL + OLDER, null);
+    const messages = chat.messages.filter((message) => message.id !== answerId && (message.role === "user" || message.status !== "running"));
+    const recent = messages.slice(-FULL);
+    const older = messages.slice(0, -FULL);
+    for (const message of messages) for (const [id, name] of partsOf(message).named ?? []) {
+      named.delete(id);
+      named.set(id, name);
+    }
+    const openCards = messages.flatMap((message) => message.cards).filter((draft) => draft.state === "open")
+      .map((draft) => ({ id: draft.id, title: draft.card.title, about: draft.card.name }));
+    const run: Run = {
+      mine, shop, cards, zone: work.zone, today: dayIn(work.zone, now), now, chatId, answerId, known, named,
+      busy: (label) => emit({ type: "step", label }),
+      drawn: (view) => {
+        views.push(view);
+        emit({ type: "view", view });
+      },
+      carded: (card) => {
+        cardIds.push(card.id);
+        emit({ type: "card", card });
+      },
+    };
+    const facts: Facts = {
+      openCards, named, files: await filesOf(messages, cards),
+      earlier: older.length === 0 && !chat.more ? null
+        : `${chat.more ? "(the oldest are left out) " : ""}${older.filter((message) => message.role === "user").map((message) => JSON.stringify(shorten(message.text))).join(", ")}`,
+    };
+    known.add([run.today, now.getUTCFullYear()]);
+    known.add(facts.files.map((file) => [file.rows, file.columns, file.first_rows]));
+    for (const message of recent) known.add(message.text);
+
+    const count = (result: Spent) => {
+      const spent = result.state.usage;
+      usage.requests += spent.requests;
+      usage.input_tokens += spent.inputTokens;
+      usage.output_tokens += spent.outputTokens;
+      usage.agent = result.lastAgent?.name ?? usage.agent;
+    };
+    const result = await runAgent(buildAgents(run, facts, work.model), recent.map(toItem), { maxTurns: MAX_TURNS, signal });
+    count(result);
+    signal.throwIfAborted();
+    let text = cleanText(result.finalOutput ?? "", views.length > 0);
+
+    const strange = known.unknown(text);
+    if (strange.length > 0 && result.lastAgent !== undefined) {
+      // sent back once, without tools: a second card or table must not appear
+      const again = await runAgent(result.lastAgent.clone({ tools: [], handoffs: [] }), [...result.history, system(
+        `Check by the app: ${strange.join(", ")} ${strange.length === 1 ? "is" : "are"} in no tool answer of this run. Write your last answer again with figures from the tool answers only. If a figure is not there, leave it out or say that the app does not know it. Do not mention this check.`,
+      )], { maxTurns: 1, signal });
+      count(again);
+      signal.throwIfAborted();
+      text = known.onlyKnown(cleanText(again.finalOutput ?? "", views.length > 0));
+      if (text === "" && views.length === 0 && cardIds.length === 0) text = NOT_SURE;
+    }
+    if (text === "" && views.length === 0 && cardIds.length === 0) text = NO_ANSWER;
+    await finish(text, "done");
+  } catch (error) {
+    // the class only: a message can hold names and amounts
+    work.log(error instanceof Error ? error.name : "unknown");
+    const slow = signal.aborted || error instanceof MaxTurnsExceededError;
+    const shown = cardIds.length > 0 || views.length > 0;
+    const text = shown ? `${slow ? TOO_LONG : FAILED}`.replace("Nothing was saved.", "Only what you allow is saved.") : slow ? TOO_LONG : FAILED;
+    await finish(text, "failed").catch(() => emit({ type: "done", status: "failed" }));
+  }
+}

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { MyBusiness } from "./business";
 import { businessErrorCode, businessErrorMessage, getBusiness } from "./businessApi";
+import { chatsOf, forgetChats } from "./businessChats";
 
 /**
  * The business of the signed-in person, as the server answered. It is kept
@@ -20,6 +21,7 @@ let links = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 function set(next: BusinessState): void {
+  if (next.status === "ready") chatsOf(next.business.me.user_id);
   state = next;
   for (const listener of listeners) listener();
 }
@@ -61,6 +63,7 @@ export function setBusiness(business: MyBusiness): void {
 export function forgetBusiness(): void {
   turn += 1;
   links = new Map();
+  forgetChats();
   set(LOADING);
 }
 

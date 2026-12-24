@@ -1,0 +1,88 @@
+import type { Model } from "@openai/agents";
+import type { FastifyRequest } from "fastify";
+import { z } from "zod";
+import type { AuthenticatedUser } from "../auth.js";
+import type { Role } from "../business/rules/roles.js";
+import type { BusinessStore, Mine, ProblemCode, ShopDoor } from "../business/store.js";
+import type { FileStorage } from "../storage/fileStorage.js";
+
+/** The one way into a shop that all routes of dYna Business share. */
+
+export type BusinessDeps = {
+  store: () => BusinessStore;
+  files: () => Pick<FileStorage, "upload"> & Required<Pick<FileStorage, "download">>;
+  /** the configured model, or a scripted one in tests */
+  model: string | Model;
+  /** keeps a call alive on the host until the work is done, also without a reader */
+  keepAlive: (work: Promise<unknown>) => void;
+};
+
+/** Plain text of one line: control characters could fake another line. */
+export const line = (max: number) =>
+  z.string().transform((text) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim()).pipe(z.string().min(1).max(max));
+
+export const idSchema = z.object({ id: z.string().uuid() });
+export const pageSchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+
+export const STATUS: Record<ProblemCode, number> = {
+  not_found: 404,
+  not_allowed: 403,
+  has_business: 409,
+  already_member: 409,
+  link_invalid: 404,
+  owner_fixed: 409,
+  busy: 409,
+  already_sent: 409,
+  changed: 409,
+  name_taken: 409,
+  too_little: 409,
+  unit_fixed: 409,
+  card_differs: 409,
+};
+
+export class Refused extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(code);
+  }
+}
+
+export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new Refused(400, "invalid_request");
+  return result.data;
+}
+
+/** An id that is no id is the same as an id that does not exist. */
+export function parseId<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new Refused(404, "not_found");
+  return result.data;
+}
+
+export type Entry = { mine: Mine; shop: ShopDoor; userId: string };
+export type Door = {
+  deps: BusinessDeps;
+  user: (request: FastifyRequest) => AuthenticatedUser;
+  enter: (request: FastifyRequest, roles: readonly Role[]) => Promise<Entry>;
+};
+
+export function doorOf(deps: BusinessDeps): Door {
+  const user = (request: FastifyRequest): AuthenticatedUser => {
+    if (!request.user) throw new Refused(401, "unauthorized");
+    return request.user;
+  };
+  return {
+    deps, user,
+    /** The shop of the signed-in user, looked up again for every request. */
+    async enter(request, roles) {
+      const userId = user(request).id;
+      const mine = await deps.store().mine(userId);
+      if (mine === null) throw new Refused(404, "no_business");
+      if (!roles.includes(mine.me.role)) throw new Refused(403, "not_allowed");
+      return { mine, userId, shop: deps.store().forShop({ shopId: mine.shop_id, userId, role: mine.me.role }) };
+    },
+  };
+}
