@@ -1,164 +1,149 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { useAccount } from "@/components/auth/UserRow";
-import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
-import Icon, { type IconName } from "@/components/ui/icons";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { MobileBar } from "@/components/shell/MobilePage";
+import type { IconName } from "@/components/ui/icons";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { BOX, BusinessDialog, BusinessMark, Chevron, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
+import IntroScene from "./IntroScene";
+import { DESK, PHONE, type IntroLayout } from "./introWire";
+import { BOX, BusinessDialog, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
-const ABOUT =
-  "Run your shop by chatting. Write sales, stock, udhaar and expenses, or send a photo of a bill";
-const SAFE = "Nothing is saved until you press Allow.";
-const POINTS: readonly { icon: IconName; title: string; sub: string }[] = [
-  { icon: "camera", title: "Photo of a bill", sub: "Items and totals are read" },
-  { icon: "chart", title: "Ask anything", sub: "Profit, udhaar, low stock" },
-  { icon: "users", title: "Work as a team", sub: "Each person has a job" },
+const TITLE_LINES = ["Meet the team", "behind", "your shop."];
+const ABOUT = "One AI team for sales, stock, buying and accounts. You send a message, they do the work, and you approve every save.";
+const TEAM: readonly { icon: IconName; title: string; sub: string }[] = [
+  { icon: "chat", title: "Front desk", sub: "Reads your message and calls the right helper" },
+  { icon: "sale", title: "Sales", sub: "Writes sales, udhaar and orders" },
+  { icon: "box", title: "Stock", sub: "Knows what is left and what is finishing" },
+  { icon: "truck", title: "Buying", sub: "Reads supplier bills, even from a photo" },
+  { icon: "cash", title: "Accounts", sub: "Keeps cash, bank, expenses and salaries" },
+  { icon: "chart", title: "Reports", sub: "Shows profit, makes Excel and PDF files" },
 ];
 
-function Name({ size }: { size: number }) {
+/** The name of the product; it is also the way back to dYna. */
+function BackName({ className }: { className: string }) {
   return (
-    <h1 aria-label="dYna Business" className="font-serif leading-tight" style={{ fontSize: size }}>
+    <Link href="/new" aria-label="dYna Business, back to dYna" className={`ui-focus rounded font-serif text-[26px] leading-none text-text ${className}`}>
       d<span className="text-logo">Y</span>na Business
+    </Link>
+  );
+}
+
+/** Each word sits in its own window, so it can rise out of the line. */
+function Title({ lines, className }: { lines: readonly string[]; className: string }) {
+  return (
+    <h1 aria-label={lines.join(" ")} className={`font-serif tracking-[-.025em] ${className}`}>
+      {lines.map((line) => (
+        <span key={line} aria-hidden="true" className="block">
+          {line.split(" ").map((word, i) => (
+            <span key={word} className={`-mb-[.16em] inline-block overflow-hidden pb-[.16em] align-top ${i > 0 ? "ml-[.24em]" : ""}`}>
+              <span data-word className="inline-block">
+                {word}
+              </span>
+            </span>
+          ))}
+        </span>
+      ))}
     </h1>
   );
 }
 
-const Points = () => (
-  <div className={`${BOX} w-full shrink-0 text-left`}>
-    {POINTS.map((point) => (
-      <Row key={point.title} left={<IconBox name={point.icon} />} title={point.title} sub={point.sub} />
-    ))}
-  </div>
-);
+/** Keeps the picture as large as its place allows, standing on the bottom edge. */
+function Stage({ layout, className, children }: { layout: IntroLayout; className: string; children?: ReactNode }) {
+  const place = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = place.current;
+    if (!box) return;
+    const fit = () => {
+      const size = Math.min(box.clientWidth / layout.width, box.clientHeight / layout.keep);
+      if (stage.current) {
+        stage.current.style.transform = `translate(${(box.clientWidth - layout.width * size) / 2}px, ${box.clientHeight - layout.keep * size}px) scale(${size})`;
+      }
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [layout]);
+  return (
+    <div ref={place} className={className}>
+      <div ref={stage} className="absolute left-0 top-0 origin-top-left" style={{ width: layout.width, height: layout.height }}>
+        <IntroScene layout={layout} />
+        {children}
+      </div>
+    </div>
+  );
+}
 
 /** The first page of dYna Business, for a person without a business. */
 export default function Intro() {
-  const router = useRouter();
   const phone = useIsPhone();
-  const { email } = useAccount();
   const [more, setMore] = useState(false);
+  const how = (
+    <BusinessDialog open={more} title="How it works" onClose={() => setMore(false)}>
+      <p className="leading-[1.5] text-text-secondary">
+        Write what happened, or send a photo of a bill. The right helper gets it ready. Nothing is saved until you press Allow.
+      </p>
+      <div className={`${BOX} w-full shrink-0 text-left`}>
+        {TEAM.map((one) => (
+          <Row key={one.title} left={<IconBox name={one.icon} />} title={one.title} sub={one.sub} />
+        ))}
+      </div>
+      <p className="leading-[1.5] text-text-secondary">Only you and your team can see your shop.</p>
+    </BusinessDialog>
+  );
 
   if (phone) {
     return (
-      <div className="m-panel m-page absolute inset-0 overflow-hidden text-[15px]">
+      <div data-intro="" className="m-panel m-page absolute inset-0 overflow-hidden text-[15px]">
         <MobileBar>
-          <RoundButton icon="back" label="Back to dYna" onClick={() => router.push("/new")} />
+          <BackName className="px-1" />
         </MobileBar>
-        <main className="m-sheet flex flex-col">
-          <div className="chat-scrollbar flex min-h-0 flex-1 flex-col items-center gap-3.5 overflow-y-auto px-[18px] pb-6 pt-14 text-center">
-            <span className="grid size-[76px] shrink-0 place-items-center rounded-[22px] border border-card-line bg-card">
-              <BusinessMark size={50} />
-            </span>
-            <Name size={32} />
-            <p className="mb-2 text-[15.5px] leading-[1.6] text-text-secondary">
-              {ABOUT}. {SAFE}
+        <main className="m-sheet flex flex-col overflow-hidden">
+          <div className="shrink-0 px-[18px] pt-7">
+            <Title lines={["Meet the team", "behind your shop."]} className="text-[clamp(36px,11.2vw,46px)] leading-[1.04]" />
+            <p data-rise className="mt-3 text-[15px] leading-[1.5] text-text-secondary">
+              {ABOUT}
             </p>
-            <Points />
           </div>
-          <div className="flex shrink-0 flex-col gap-2.5 px-[18px] pb-[max(24px,env(safe-area-inset-bottom))] text-center">
-            {email !== "" && <p className="truncate text-[12.5px] text-text-secondary">Logged in as {email}</p>}
-            <Link href="/business/setup" className={`${MAIN_BTN} w-full`}>
+          <Stage layout={PHONE} className="relative mt-3 min-h-0 flex-1" />
+          <div data-rise className="relative flex shrink-0 gap-2 px-[18px] pb-[max(20px,env(safe-area-inset-bottom))] pt-3">
+            <Link href="/business/setup" className={`${MAIN_BTN} min-w-0 flex-1 !px-2 !text-[14.5px]`}>
               Set up your shop
             </Link>
+            <button type="button" onClick={() => setMore(true)} className={`${GHOST_BTN} min-w-0 flex-1 !bg-card !px-2 !text-[14.5px]`}>
+              See how it works
+            </button>
           </div>
         </main>
+        {how}
       </div>
     );
   }
 
   return (
-    <div className="chat-scrollbar flex h-full w-full flex-col overflow-y-auto">
-      <header className="shrink-0 px-7 py-[18px]">
-        <Link
-          href="/new"
-          className="ui-focus flex w-fit items-center gap-2.5 rounded text-text-secondary transition-colors hover:text-text"
-        >
-          <Icon name="chevronLeft" size={18} strokeWidth={1.5} /> Back to dYna
-        </Link>
-      </header>
-      <main className="mx-auto grid w-full max-w-[1080px] flex-1 grid-cols-2 items-center gap-14 px-8 pb-10">
-        <div>
-          <div className="mb-[22px] flex items-center gap-4">
-            <span className="grid size-[58px] shrink-0 place-items-center rounded-[14px] border border-card-line bg-card">
-              <BusinessMark size={38} />
-            </span>
-            <Name size={44} />
+    <div data-intro="" className="relative h-full w-full overflow-hidden">
+      <BackName className="absolute left-11 top-[30px] z-[1]" />
+      <main>
+        <Stage layout={DESK} className="absolute inset-0">
+          <div className="absolute left-[88px] top-[312px] w-[560px]">
+            <Title lines={TITLE_LINES} className="text-[88px] leading-none" />
+            <p data-rise className="mb-8 mt-[26px] max-w-[492px] text-[19px] leading-[1.55] text-text-secondary">
+              {ABOUT}
+            </p>
+            <div data-rise className="flex gap-2.5">
+              <Link href="/business/setup" className={`${MAIN_BTN} !h-[50px] !rounded-xl !px-7 !text-[16px]`}>
+                Set up your shop
+              </Link>
+              <button type="button" onClick={() => setMore(true)} className={`${GHOST_BTN} !h-[50px] !rounded-xl !px-7 !text-[16px]`}>
+                See how it works
+              </button>
+            </div>
           </div>
-          <p className="max-w-[470px] text-[17px] leading-[1.6] text-text-secondary">
-            {ABOUT}, and ask anything about them. {SAFE}
-          </p>
-          {email !== "" && <p className="mb-1 mt-7 text-[15px]">Logged in as {email}</p>}
-          <p className="mb-[22px] mt-1 text-text-secondary">Setting up takes about 2 minutes.</p>
-          <div className="flex gap-2.5">
-            <Link href="/business/setup" className={`${MAIN_BTN} !h-11 !px-[26px]`}>
-              Set up your shop
-            </Link>
-            <button type="button" onClick={() => setMore(true)} className={`${GHOST_BTN} !h-11`}>
-              Learn more
-            </button>
-          </div>
-        </div>
-        <Sample />
+        </Stage>
       </main>
-      <BusinessDialog open={more} title="What dYna Business does" onClose={() => setMore(false)}>
-        <Points />
-        <p className="leading-[1.5] text-text-secondary">
-          {SAFE} Only you and your team can see your shop.
-        </p>
-      </BusinessDialog>
-    </div>
-  );
-}
-
-/** A picture of the phone screen; its figures are an example. */
-function Sample() {
-  return (
-    <div
-      aria-hidden="true"
-      className="flex h-[560px] w-[330px] flex-col gap-3 justify-self-center overflow-hidden rounded-[44px] border border-input-line px-3.5 py-[18px] shadow-[var(--shadow-modal)]"
-      style={{ background: "var(--m-sheet)" }}
-    >
-      <div className="relative flex items-center justify-between">
-        <span className="grid size-10 place-items-center rounded-full bg-m-round">
-          <Icon name="menu" size={18} />
-        </span>
-        <BusinessMark size={36} />
-        <span className="w-10" />
-        <span className="absolute right-1">
-          <Pill>Example</Pill>
-        </span>
-      </div>
-      <p className="self-end rounded-2xl bg-bubble px-[18px] py-[11px]">Show me today</p>
-      <div className={`${BOX} px-4 py-3.5 leading-[1.7]`}>
-        <p className="text-[12.5px] text-text-secondary">Today</p>
-        <p>
-          Sales <b className="font-semibold">PKR 48,200</b>
-        </p>
-        <p>
-          Example customer has to pay <b className="font-semibold">PKR 12,500</b>
-        </p>
-        <p>Example product is almost finished.</p>
-      </div>
-      <div className={BOX}>
-        <Row
-          left={<IconBox name="chart" />}
-          title="December report"
-          sub="Ready to open"
-          right={<span className="rounded-full bg-ok-bg px-[9px] py-0.5 text-[11.5px] font-medium text-ok">Ready</span>}
-        />
-      </div>
-      <div className={BOX}>
-        <Row left={<IconBox name="camera" />} title="Example bill" sub="18 items read" right={<Chevron />} />
-      </div>
-      <div className="mt-auto flex h-[46px] items-center justify-between rounded-[26px] border border-input-line bg-input pl-[18px] pr-1.5 text-text-secondary">
-        Ask your business
-        <span className="grid size-8 place-items-center rounded-full bg-btn text-btn-text">
-          <Icon name="arrowUp" size={16} strokeWidth={2} />
-        </span>
-      </div>
+      {how}
     </div>
   );
 }
