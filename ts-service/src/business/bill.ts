@@ -18,6 +18,7 @@ export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sa
     ...(sale.person === null ? [] : [{ label: "Customer", value: tidy(sale.person.name) }]),
     ...(sale.person?.phone ? [{ label: "Phone", value: tidy(sale.person.phone) }] : []),
     ...(sale.person?.area ? [{ label: "Area", value: tidy(sale.person.area) }] : []),
+    ...(sale.tax_rate !== null && sale.tax_no !== null ? [{ label: "Our tax number", value: tidy(sale.tax_no) }] : []),
     ...(sale.due_on !== null && sale.open > 0 && !sale.cancelled ? [{ label: "To pay by", value: shortDay(sale.due_on) }] : []),
   ];
   const discounted = sale.items.some((item) => item.discount > 0);
@@ -26,6 +27,7 @@ export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sa
   // the last line is the big one: what the customer has to know
   const totals: Pair[] = [
     ...(sale.bill_discount > 0 ? [{ label: "Before discount", value: cash(sale.subtotal) }, { label: "Discount", value: `-${cash(sale.bill_discount)}` }] : []),
+    ...(sale.tax_rate === null ? [] : [{ label: `Includes GST ${qty(sale.tax_rate)}%`, value: cash(sale.tax) }]),
     total,
     ...(back || sale.cancelled ? [] : [
       ...(sale.returned > 0 ? [{ label: "Goods returned", value: `-${cash(sale.returned)}` }] : []),

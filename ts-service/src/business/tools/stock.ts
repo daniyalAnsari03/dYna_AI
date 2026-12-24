@@ -4,7 +4,8 @@ import { problem } from "../problems.js";
 import { defineTool } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { categoryTable, historyTable, productTable, REASONS as REASON_TEXT } from "../views.js";
-import { countByCategory, sorted } from "./reading.js";
+import { expiryTable, placeTable } from "../staffViews.js";
+import { countByCategory, PLACES, sees, SOON, sorted } from "./reading.js";
 import { HEADS, maybeMoney, note, page, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { forModel, remember } from "./shared.js";
 
@@ -15,15 +16,17 @@ export const listProducts = defineTool({
   name: "list_products",
   does: "read",
   agents: ["stock"],
-  short: "list products, or only those that are low or out of stock",
+  short: "list products, those that are low, out of stock or expire soon, or the goods of one godown",
   description:
-    "Lists the products of the shop with stock and prices, or counts them by category. " +
-    "Use it for 'what is running out', 'show everything in one category', 'show all products', and with order and a small limit for 'the cheapest product' or 'what do I have most of'. " +
+    "Lists the products of the shop with stock and prices, counts them by category, lists goods that expire soon, or lists what lies in one place. " +
+    "Use it for 'what is running out', 'show everything in one category', 'show all products', 'what expires this month', 'what is in the second godown', and with order and a small limit for 'the cheapest product' or 'what do I have most of'. " +
     "Do not use it to look up one product by name; find_product does that and forgives spelling mistakes. " +
     "Nothing has to be called first. " +
     "It returns rows, total_count and complete. When complete is false the list is cut: say how many there are in all and never present the part as everything.",
   input: {
-    filter: z.enum(["all", "low", "out"]).describe("low = at or below the low stock mark, out of stock included; out = nothing left; all = every product."),
+    filter: z.enum(["all", "low", "out", "expiring"]).describe("low = at or below the low stock mark, out of stock included; out = nothing left; expiring = goods whose supplier bill gave a date that is over or comes soon, nearest first; all = every product."),
+    within_days: z.number().int().min(0).max(1000).nullable().describe("Only with expiring: up to how many days from today, 0 for goods that are expired by today. null for the usual 30 days and for every other filter."),
+    place: z.string().max(60).nullable().describe("Only for 'what is in this godown': the name of one place exactly as the facts write it, together with the filter all. null for the whole business."),
     category: z.string().max(60).nullable().describe("The category as the shop writes it; null for all categories."),
     order: z.enum(["name", "price_low", "price_high", "stock_low", "stock_high"]).describe("The app sorts all products before it cuts the list. price_low = lowest retail price first; stock_high = most in stock first; name when no order was asked. For 'the cheapest' take price_low with limit 1."),
     by_category: z.boolean().describe("true only for 'how many products are in each category': the answer is then one row per category with its number of products. Otherwise false."),
@@ -33,9 +36,45 @@ export const listProducts = defineTool({
   roles: SELLERS,
   sections: ["stock"],
   step: 2,
-  example: { say: "what is running out?", input: { filter: "low", category: null, order: "name", by_category: false, limit: 50, offset: 0 } },
+  example: { say: "what is running out?", input: { filter: "low", within_days: null, place: null, category: null, order: "name", by_category: false, limit: 50, offset: 0 } },
   busy: "Reading the products",
-  async run({ filter, category, order, by_category, limit, offset }, run, show) {
+  async run({ filter, within_days, place, category, order, by_category, limit, offset }, run, show) {
+    const { sections } = run.mine.shop;
+    if (filter === "expiring") {
+      if (!sections.includes("expiry")) return problem("not_in_use", "This shop does not keep expiry dates.", "Say so. The owner can switch on Expiry & batch in the business settings.");
+      const days = within_days ?? SOON;
+      const list = await run.shop.expiring({ today: run.today, days, category, limit, offset });
+      const checked = `goods that expire within ${days} days${category === null ? "" : ` in ${category}`}`;
+      const only = "only goods whose supplier bill was entered with a date are in this list";
+      if (list.rows.length === 0) return { data: { rows: [], checked, remember_that: only } };
+      remember(run, [...new Map(list.rows.map((row) => [row.product_id, { id: row.product_id, name: row.name }])).values()].slice(0, 5).reverse());
+      return {
+        data: {
+          total_count: list.total, expired_already: list.expired, complete: offset + list.rows.length >= list.total, remember_that: only,
+          rows: list.rows.map(({ product_id, name, base_unit, qty: left, expiry, days_left, value, purchase_no, supplier }) => ({
+            product_id, name, quantity: left, base_unit, good_until: expiry, days_left,
+            ...(purchase_no === undefined ? {} : { buy_value: value ?? "not known", purchase_no, supplier }),
+          })),
+        },
+        ...(show === "table" ? { view: expiryTable(list.rows, list.total, `within ${days} days${category === null ? "" : `, ${category}`}`) } : {}),
+      };
+    }
+    if (place !== null) {
+      if (!sees(run.mine, ...PLACES)) return problem("not_in_use", "This shop does not keep its goods in several places.", "Say so. The owner can switch on Godown / branches in the business settings.");
+      const { rows: all } = await run.shop.places();
+      const wanted = all.find((row) => row.name.toLowerCase() === place.trim().toLowerCase());
+      if (wanted === undefined) return problem("not_found", "There is no place with this name.", `The places are: ${all.map((row) => row.name).join(", ")}. Ask which one is meant.`);
+      const goods = await run.shop.placeStock(wanted.id, null, limit, offset);
+      if (goods.rows.length === 0) return { data: { rows: [], checked: `the goods in ${goods.name}` } };
+      remember(run, goods.rows.slice(0, 5).map((row) => ({ id: row.product_id, name: row.name })).reverse());
+      return {
+        data: {
+          place: goods.name, total_count: goods.total, complete: offset + goods.rows.length >= goods.total,
+          rows: goods.rows.map(({ product_id, name, base_unit, qty: here, stock }) => ({ product_id, name, base_unit, in_this_place: here, stock_in_all_places: stock })),
+        },
+        ...(show === "table" ? { view: placeTable(goods) } : {}),
+      };
+    }
     const whole = by_category || order !== "name";
     const found = await run.shop.listProducts({ filter, category, query: null, limit: whole ? WHOLE_SHOP : limit, offset: whole ? 0 : offset });
     const { total, categories } = found;
@@ -311,4 +350,5 @@ export const prepareWarehouseTransfer = defineTool({
     },
   },
   busy: "Preparing the transfer",
+  card: "transfer",
 });

@@ -12,7 +12,7 @@ import {
  */
 
 export type Column = { label: string; number: boolean };
-export type Mark = "low" | "out" | null;
+export type Mark = "low" | "out" | "expired" | null;
 export type Tile = { label: string; value: string; note: string | null };
 /** One series. columns stand for days or months, line for many of them, bars for names. */
 export type Chart = { form: "columns" | "line" | "bars"; label: string; points: { label: string; value: number; text: string }[] };
@@ -58,7 +58,7 @@ export function categoryTable(rows: readonly { category: string | null; products
   };
 }
 
-const LOOKUPS = ["Products", "Customers", "Suppliers"];
+const LOOKUPS = ["Products", "Customers", "Suppliers", "Attendance"];
 const textOf = (cell: Cell | undefined) => (cell === undefined ? "" : typeof cell === "string" ? cell : cell.from);
 
 /**
@@ -143,7 +143,7 @@ export function saleView(sale: Sale, currency: string): View {
   const facts = [
     shortDay(sale.day), sale.person?.name ?? "Without a name", ...(back ? [`from sale ${sale.of_sale}`] : []),
     ...(sale.bill_discount > 0 ? [`discount ${money(sale.bill_discount, currency)}`] : []),
-    `total ${money(sale.total, currency)}`, ...(sale.returned > 0 ? [`returned ${money(sale.returned, currency)}`] : []),
+    `total ${money(sale.total, currency)}`, ...(sale.tax_rate === null ? [] : [`with ${money(sale.tax, currency)} GST (${qty(sale.tax_rate)}%)`]), ...(sale.returned > 0 ? [`returned ${money(sale.returned, currency)}`] : []),
     ...(back ? [] : [saleState(sale, currency).replace(/^[CP]/, (letter) => letter.toLowerCase())]),
   ];
   return {

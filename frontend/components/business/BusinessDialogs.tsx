@@ -11,6 +11,8 @@ import { stockChanged } from "@/lib/businessChats";
 import { closeDialog, openDialog, say, useBusinessDialog, useSaid, type BusinessDialogState } from "@/lib/businessDialogs";
 import { hasCash, hasExpenses } from "@/lib/businessMoney";
 import { PAPER, takesOrders } from "@/lib/businessOrders";
+import { hasPlaces } from "@/lib/businessPlaces";
+import { monthLabel } from "@/lib/businessStaff";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
 import { CustomerDetails, CustomerForm, LedgerView } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
@@ -19,11 +21,13 @@ import { BOX, BusinessDialog, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } fro
 import { CountMoneyForm, ExpenseCancelForm, ExpenseDetails, ExpenseForm, MoveForm, OwnerMoneyForm } from "./MoneyForms";
 import { AreaForm, OrderDetails, OrderForm, OrderStatusForm, RatesDetails, RatesForm, RatesRemoveForm } from "./OrderForms";
 import { tabsOf } from "./ordersPage";
+import { GoodsDetails, LiesIn, MoveGoodsForm, PlaceForm } from "./PlaceForms";
 import ProductForm from "./ProductForm";
 import PurchaseDetails, { BillPhoto } from "./PurchaseDetails";
 import { PurchaseCancelForm, PurchaseForm, PurchaseReturnForm } from "./PurchaseForms";
 import SaleDetails from "./SaleDetails";
 import { CancelForm, PaymentForm, ReturnForm, SaleForm } from "./SaleForms";
+import { AdvanceForm, PaySalaryForm, PersonDetails, PersonForm, SalaryCancelForm, SalaryDetails, TaxForm } from "./StaffForms";
 import { CountForm, StockForm } from "./StockForms";
 import { SupplierDetails, SupplierForm, SupplierLedgerView, SupplierPaymentForm } from "./SupplierDialogs";
 import { useLoaded } from "./useLoaded";
@@ -34,7 +38,28 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "add-buying":
     case "add-money":
     case "add-order":
+    case "add-place":
       return "Add";
+    case "place-form":
+      return dialog.place === null ? "New place" : "Edit place";
+    case "move-goods":
+      return "Move goods";
+    case "goods":
+      return dialog.product.name;
+    case "person":
+      return dialog.person.name;
+    case "person-form":
+      return dialog.person === null ? "New person" : "Edit person";
+    case "advance":
+      return `Advance for ${dialog.person.name}`;
+    case "pay-salary":
+      return `Salary of ${dialog.person.name}`;
+    case "salary":
+      return `${dialog.salary.name}, ${monthLabel(dialog.salary.month)}`;
+    case "salary-cancel":
+      return `Cancel the salary for ${monthLabel(dialog.salary.month)}`;
+    case "tax-form":
+      return "GST rate";
     case "new-order":
       return `New ${dialog.paper}`;
     case "order":
@@ -127,7 +152,7 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "history") content = <History product={dialog.product} />;
   else if (dialog?.kind === "product") {
     const { product } = dialog;
-    content = <ProductDetails product={product} leader={leads(business)} currency={currency} onArchive={() => setConfirm(archiveState(product))} />;
+    content = <ProductDetails product={product} leader={leads(business)} places={hasPlaces(business)} currency={currency} onArchive={() => setConfirm(archiveState(product))} />;
   }
   else if (dialog?.kind === "new-sale") {
     const { kind, sections } = business.shop;
@@ -169,6 +194,17 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "rates-form") content = <RatesForm list={dialog.list} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "rates-remove") content = <RatesRemoveForm list={dialog.list} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "area-form") content = <AreaForm area={dialog.area} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "add-place") content = <AddRows rows={ADD_PLACE} />;
+  else if (dialog?.kind === "place-form") content = <PlaceForm key={dialog.place?.id ?? "new"} place={dialog.place} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "goods") content = <GoodsDetails product={dialog.product} leader={leads(business)} />;
+  else if (dialog?.kind === "move-goods") content = <MoveGoodsForm product={dialog.product} from={dialog.from} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "person") content = <PersonDetails person={dialog.person} leader={leads(business)} currency={currency} />;
+  else if (dialog?.kind === "person-form") content = <PersonForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "advance") content = <AdvanceForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "pay-salary") content = <PaySalaryForm id={dialog.person.id} month={null} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "salary") content = <SalaryDetails salary={dialog.salary} leader={leads(business)} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "salary-cancel") content = <SalaryCancelForm salary={dialog.salary} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "tax-form") content = <TaxForm tax={dialog.tax} busy={busy} setBusy={setBusy} />;
   return (
     <>
       <BusinessDialog
@@ -195,6 +231,11 @@ const ADD: readonly AddRow[] = [
 const ADD_BUYING: readonly AddRow[] = [
   { title: "New supplier bill", sub: "Goods that came in, with their prices", icon: "file", dialog: { kind: "new-purchase", person: null } },
   { title: "New supplier", sub: "Name, phone and what you owe", icon: "truck", dialog: { kind: "supplier-form", person: null } },
+];
+
+const ADD_PLACE: readonly AddRow[] = [
+  { title: "Move goods", sub: "From one place to another", icon: "arrowRight", dialog: { kind: "move-goods", product: null, from: null } },
+  { title: "New place", sub: "A godown or a second shop", icon: "shop", dialog: { kind: "place-form", place: null } },
 ];
 
 const ORDER_ROWS = {
@@ -254,11 +295,14 @@ function archiveState(product: Product): ConfirmState {
 function ProductDetails({
   product,
   leader,
+  places,
   currency,
   onArchive,
 }: {
   product: Product;
   leader: boolean;
+  /** the shop keeps goods in several places */
+  places: boolean;
   currency: string;
   onArchive: () => void;
 }) {
@@ -284,6 +328,7 @@ function ProductDetails({
         ))}
       </dl>
       <p className="px-0.5 text-[12.5px] text-text-secondary">Prices in {currency}, for one {unit}</p>
+      {places && <LiesIn product={product} />}
       {leader && (
         <>
           <div className="flex shrink-0 gap-2.5">
@@ -296,6 +341,7 @@ function ProductDetails({
           </div>
           <div className={`${BOX} shrink-0`}>
             <Row left={<IconBox name="check" />} title="Count stock" sub="Write what is really on the shelf" onClick={() => openDialog({ kind: "count", product })} />
+            {places && <Row left={<IconBox name="arrowRight" />} title="Move goods" sub="To another place" onClick={() => openDialog({ kind: "move-goods", product, from: null })} />}
             <Row left={<IconBox name="clock" />} title="Stock history" sub="The last 90 days" onClick={() => openDialog({ kind: "history", product })} />
             <Row left={<IconBox name="trash" />} title={<span className="text-bad">Take off the list</span>} onClick={onArchive} />
           </div>

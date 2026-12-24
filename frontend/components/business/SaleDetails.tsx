@@ -57,6 +57,7 @@ export default function SaleDetails({ no, leader, currency }: { no: number; lead
     ...(back ? [["From sale", String(sale.of_sale)] as [string, string]] : []),
     ...(sale.bill_discount > 0 ? [["Before discount", amount(sale.subtotal)], ["Discount", amount(sale.bill_discount)]] as [string, string][] : []),
     ["Total", amount(sale.total)],
+    ...(typeof sale.tax_rate === "number" ? [[`GST ${amount(sale.tax_rate)}% in it`, amount(sale.tax)] as [string, string]] : []),
     ...(sale.returned > 0 ? [["Goods returned", amount(sale.returned)] as [string, string]] : []),
     ...(sale.open > 0 ? [["Still to pay", amount(sale.open)] as [string, string]] : []),
     ...(sale.due_on !== null && sale.open > 0 ? [["Pays on", dayLabel(sale.due_on)] as [string, string]] : []),

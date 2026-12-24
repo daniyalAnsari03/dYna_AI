@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
 import type { Expense } from "./businessMoney";
 import type { Area, Order, OrderKind, RateList } from "./businessOrders";
+import type { Place } from "./businessPlaces";
 import type { Purchase, Supplier } from "./businessPurchases";
 import type { Customer, Sale } from "./businessSales";
+import type { Person, Salary, TaxReport } from "./businessStaff";
 import type { Product } from "./businessWork";
 
 /** The one dialog of the business pages; every page and the phone's "+" open it here. */
@@ -47,7 +49,21 @@ export type BusinessDialogState =
   | { kind: "rates"; id: string; name: string }
   | { kind: "rates-form"; list: RateList | null }
   | { kind: "rates-remove"; list: RateList }
-  | { kind: "area-form"; area: Area | null };
+  | { kind: "area-form"; area: Area | null }
+  | { kind: "add-place" }
+  | { kind: "place-form"; place: Place | null }
+  /** one product in all places */
+  | { kind: "goods"; product: Goods }
+  | { kind: "move-goods"; product: Goods | null; from: string | null }
+  | { kind: "person"; person: Person }
+  | { kind: "person-form"; person: Person | null }
+  | { kind: "advance"; person: Person }
+  | { kind: "pay-salary"; person: Person }
+  | { kind: "salary"; salary: Salary }
+  | { kind: "salary-cancel"; salary: Salary }
+  | { kind: "tax-form"; tax: Pick<TaxReport, "rate" | "tax_no" | "rev"> };
+
+type Goods = Pick<Product, "id" | "name" | "base_unit"> & { units?: Product["units"] };
 
 let shown: BusinessDialogState | null = null;
 /** a short line after saving, "Saved. ..." */

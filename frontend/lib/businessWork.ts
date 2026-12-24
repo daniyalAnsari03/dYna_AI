@@ -18,7 +18,7 @@ export type Card = {
 };
 export type CardState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type ShownCard = { id: string; kind: string; card: Card; hash: string; state: CardState; saved: string | null };
-export type Mark = "low" | "out" | null;
+export type Mark = "low" | "out" | "expired" | null;
 export type Tile = { label: string; value: string; note: string | null };
 export type Attention = { text: string; value: string; mark: Mark };
 export type TableView = {

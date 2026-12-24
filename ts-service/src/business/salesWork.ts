@@ -3,6 +3,7 @@ import type { CustomerInput, CustomerPaymentInput, SaleCancelInput, SaleInput, S
 import { problem, type Problem } from "./problems.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundMoney, roundQty } from "./rules/money.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
+import { warnElsewhere } from "./placeWork.js";
 import { BusinessProblem, type Customer, type Product, type Sale } from "./store.js";
 import { isDay, shortDay } from "./rules/dates.js";
 import { balanceText } from "./views.js";
@@ -170,6 +171,7 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
     else if (low_stock_at !== null && stock - base <= low_stock_at) card.warnings.push(`${name} will be low in stock: ${qty(stock - base)} ${base_unit} left.`);
   }
 
+  await warnElsewhere(leaving, desk, card);
   const subtotal = roundMoney(lines.reduce((sum, line) => sum + line.total, 0));
   const billDiscount = roundMoney(input.bill_discount ?? 0);
   if (billDiscount > subtotal) return problem("wrong_discount", "The discount is more than the whole bill.", "Ask for the discount again.");

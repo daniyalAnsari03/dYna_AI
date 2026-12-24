@@ -112,7 +112,25 @@ export type RateListInput = {
 };
 /** from: the area as it is written now, null for a new one */
 export type AreaInput = { from: string | null; name: string; seller_id: string | null };
+/** remove: take an empty place away */
+export type WarehouseInput = { warehouse_id: string | null; name: string; remove: boolean };
+export type TransferInput = { product_id: string; qty: number; unit: string; from_id: string; to_id: string };
+export type EmployeeInput = {
+  employee_id: string | null; rev: number | null; name: string; phone: string | null; job: string | null;
+  /** for one month */
+  salary: number;
+  started_on: string; left_on: string | null;
+};
+export type AttendanceInput = { date: string; items: { employee_id: string; state: "present" | "absent" | "half" | "leave" }[] };
+export type StaffAdvanceInput = { employee_id: string; amount: number; method: Method; date: string; note: string | null };
+/** month: YYYY-MM */
+export type SalaryInput = { employee_id: string; month: string; bonus: number | null; method: Method; date: string };
+export type SalaryCancelInput = { employee_id: string; month: string; reason: string };
+/** rate: percent inside the prices, null for no GST */
+export type GstInput = { rate: number | null; tax_no: string | null; rev: number };
 export type Inputs = {
+  warehouse: WarehouseInput; transfer: TransferInput;
+  employee: EmployeeInput; attendance: AttendanceInput; staff_advance: StaffAdvanceInput; salary: SalaryInput; salary_cancel: SalaryCancelInput; gst: GstInput;
   order: OrderInput; order_status: OrderStatusInput; quotation: QuotationInput; rate_list: RateListInput; area: AreaInput;
   expense: ExpenseInput; expense_cancel: ExpenseCancelInput; money_move: MoneyMoveInput; owner_money: OwnerMoneyInput; day_closing: DayClosingInput;
   supplier: SupplierInput; purchase: PurchaseInput; purchase_return: PurchaseReturnInput; purchase_cancel: PurchaseCancelInput;

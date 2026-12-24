@@ -3,6 +3,7 @@ import { weOwe, type Customer, type Product } from "../store.js";
 import { defineTool, type Run } from "../registry.js";
 import { peopleTable, productTable, supplierTable } from "../views.js";
 import { ALL } from "./fields.js";
+import { liesIn } from "./reading.js";
 
 /** A product as the model reads it: names that explain themselves, no field that its role may not see. */
 export const forModel = (product: Product) => ({
@@ -55,7 +56,7 @@ export const findProduct = defineTool({
     "Use it for every product a person names: to answer a question about its stock or price, and always before a tool that needs a product_id. " +
     "Do not use it to show a whole list or a category; list_products does that. " +
     "Nothing has to be called first. Search with the bare name in Latin letters, without amounts, units or prices. A number can belong to the name: 'mug 5 ke 3 piece' is 3 pieces of the product 'mug 5'; if nothing is found, try once more with a shorter or differently spelled name. " +
-    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
+    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1, and lies_in with the quantity in each place when the shop has several places. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
   input: {
     query: z.string().min(1).max(100).describe("The name as the person said it, without amounts and units: from '5 dozen blue mugs' take 'blue mug', from '3 piece of mug 5' take 'mug 5'."),
     limit: z.number().int().min(1).max(10).describe("How many matches to get. Take 5; more only when the person wants to choose."),
@@ -76,8 +77,9 @@ export const findProduct = defineTool({
     const rows = [...exact, ...found.rows.filter((row) => row.id !== exact[0]?.id)].slice(0, limit);
     remember(run, rows.filter((row) => row.match >= 0.8).slice(0, 5).reverse());
     if (rows.length === 0) return { data: { rows: [], checked: `all products of the shop for "${query}"` } };
+    const places = await liesIn(run, rows);
     return {
-      data: { rows: rows.map((row) => ({ ...forModel(row), match: row.match })), total_count: rows.length, complete: rows.length < limit,
+      data: { rows: rows.map((row) => ({ ...forModel(row), ...places(row.id), match: row.match })), total_count: rows.length, complete: rows.length < limit,
         ...(exact[0] === undefined ? {} : { note: `The message says "${longer}" and a product has exactly this name, so it is the first row. Only when the number can just as well be the amount, ask which one is meant.` }) },
       ...(show === "table" ? { view: productTable("Products", rows, rows.length, run.mine.shop.currency, null) } : {}),
     };

@@ -56,6 +56,9 @@ export type Sale = {
   cancelled: boolean;
   cancel_reason: string | null;
   by: string;
+  /** percent of GST inside the total; null when no rate was set that day */
+  tax_rate: number | null;
+  tax: number;
   items: SaleItem[];
 };
 export type LedgerKind = "opening" | "sale" | "payment" | "return" | "refund" | "cancel";

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { monthName } from "./rules/dates.js";
 import { money, qty, signed } from "./rules/money.js";
 import type { Method } from "./inputs.js";
 import type { DraftKind, SavedResult } from "./store.js";
@@ -78,6 +79,14 @@ export function savedLine(kind: DraftKind, result: SavedResult | null): string {
     case "order_status": return result?.sale_no === undefined ? `Saved. Order ${result?.order_no ?? ""} is cancelled.` : `Saved. Order ${result.order_no ?? ""} is delivered. This is sale ${result.sale_no}.`;
     case "rate_list": return result?.gone === true ? `Saved. The price list ${name} was taken away.` : `Saved. The special prices of ${name} count from now on.`;
     case "area": return `Saved. The area ${name} was recorded.`;
+    case "warehouse": return result?.new === true ? `Saved. ${name} was added.` : result?.gone === true ? `Saved. ${name} was taken away.` : `Saved. The place is called ${name} now.`;
+    case "transfer": return `Saved. ${qty(count)} ${result?.unit ?? ""} of ${name} are in ${result?.to ?? "the other place"} now.`;
+    case "employee": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
+    case "attendance": return count === 1 ? `Saved. The attendance of ${name} was recorded.` : `Saved. The attendance of ${count} people was recorded.`;
+    case "staff_advance": return `Saved. The advance of ${name} was recorded. This is expense ${result?.expense_no ?? ""}.`;
+    case "salary": return `Saved. The salary of ${name}${result?.month === undefined ? "" : ` for ${monthName(result.month)}`} is paid.`;
+    case "salary_cancel": return `Saved. The salary of ${name}${result?.month === undefined ? "" : ` for ${monthName(result.month)}`} is cancelled.`;
+    case "gst": return typeof result?.rate === "number" ? `Saved. From now on every bill names ${qty(result.rate)}% GST.` : "Saved. New bills have no GST.";
     case "day_closing": return name === "cash" ? "Saved. The counted cash was recorded." : `Saved. The balance of ${METHOD_NAMES[name as Method] ?? name} was recorded.`;
   }
 }

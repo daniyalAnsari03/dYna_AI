@@ -6,6 +6,8 @@ import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { dayClosing, expense, expenseCancel, moneyMove, ownerMoney } from "./moneyWork.js";
 import { purchase, purchaseCancel, purchaseReturn, supplier, supplierPayment } from "./purchaseWork.js";
 import { area, order, orderStatus, quotation, rateList } from "./orderWork.js";
+import { placesText, transfer, warehouse, warnElsewhere } from "./placeWork.js";
+import { attendance, employee, gst, salary, salaryCancel, staffAdvance } from "./staffWork.js";
 import { customer, customerPayment, sale, saleCancel, saleReturn } from "./salesWork.js";
 import type { DraftKind, Product, ShopDoor } from "./store.js";
 import { readRows, type Sheet } from "./workbook.js";
@@ -25,8 +27,11 @@ export type WorkedOut = {
 };
 export type Desk = {
   shop: Pick<ShopDoor, "products" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale" | "purchase" | "purchaseTwice"
-    | "balances" | "expenses" | "expense" | "cashBook" | "order" | "promised" | "rateLists" | "rateList" | "areas">;
+    | "balances" | "expenses" | "expense" | "cashBook" | "order" | "promised" | "rateLists" | "rateList" | "areas"
+    | "places" | "productPlaces" | "staff" | "salarySheet" | "tax">;
   currency: string;
+  /** the shop keeps goods in several places */
+  places: boolean;
   sheet: (fileId: string) => Promise<{ name: string; sheet: Sheet } | Problem>;
 };
 export type Extra = {
@@ -229,6 +234,7 @@ async function adjust(input: AdjustInput, desk: Desk): Promise<WorkedOut | Probl
   }
   if (note !== null) card.lines.push({ label: "Note", value: note });
   if (!comes && old.low_stock_at !== null && after <= old.low_stock_at) card.warnings.push(`${old.name} will be low in stock.`);
+  if (!comes) await warnElsewhere([{ product: old, base }], desk, card);
   return {
     payload: { id: old.id, stock: old.stock, change: comes ? base : -base, reason: input.reason, cost, note },
     card,
@@ -250,6 +256,7 @@ async function count(input: CountInput, desk: Desk): Promise<WorkedOut | Problem
   const card = emptyCard("Save this count?");
   const rows: string[][] = [];
   let differences = 0;
+  const lies = desk.places ? await desk.shop.productPlaces([...counted.keys()]) : {};
   for (const [id, number] of counted) {
     const old = found.get(id)!;
     const difference = roundQty(number - old.stock);
@@ -259,6 +266,8 @@ async function count(input: CountInput, desk: Desk): Promise<WorkedOut | Problem
     if (old.stock > 0 && Math.abs(difference) > old.stock / 2 && Math.abs(difference) > 5) {
       card.warnings.push(`${old.name}: the count is far from the record. Please check it once more.`);
     }
+    const others = (lies[id] ?? []).filter((place) => !place.main);
+    if (others.length > 0) card.warnings.push(`${old.name}: ${placesText(others, old.base_unit)}. The count has to hold the goods of all places.`);
   }
   if (rows.length === 1) {
     const [name, before, after, difference] = rows[0] as [string, string, string, string];
@@ -346,7 +355,8 @@ const HOW: { [K in DraftKind]: (input: Inputs[K], desk: Desk, extra: Extra) => P
   { product, prices, adjust, count, archive, import: importFile, customer, sale, sale_return: saleReturn, sale_cancel: saleCancel, customer_payment: customerPayment,
     supplier, purchase, purchase_return: purchaseReturn, purchase_cancel: purchaseCancel, supplier_payment: supplierPayment,
     expense, expense_cancel: expenseCancel, money_move: moneyMove, owner_money: ownerMoney, day_closing: dayClosing,
-    order, order_status: orderStatus, quotation, rate_list: rateList, area };
+    order, order_status: orderStatus, quotation, rate_list: rateList, area,
+    warehouse, transfer, employee, attendance, staff_advance: staffAdvance, salary, salary_cancel: salaryCancel, gst };
 
 export function workOut<K extends DraftKind>(kind: K, input: Inputs[K], desk: Desk, extra: Extra = {}): Promise<WorkedOut | Problem> {
   return HOW[kind](input, desk, extra);

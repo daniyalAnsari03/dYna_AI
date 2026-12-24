@@ -1,6 +1,6 @@
 import { METHOD_NAMES } from "./cards.js";
 import type { Method } from "./inputs.js";
-import { shortDay } from "./rules/dates.js";
+import { monthName, shortDay } from "./rules/dates.js";
 import { money, qty } from "./rules/money.js";
 import type { Change } from "./store.js";
 
@@ -72,6 +72,18 @@ const WORDS: Record<string, [string, (details: Details, cash: Cash) => string[]]
   "money.moved": ["Moved money", (d, cash) => [`${place(d.from)} to ${place(d.to)}`, cash(d.total)]],
   "owner.money_in": ["Entered money the owner put in", (d, cash) => [cash(d.total), place(d.name)]],
   "owner.money_out": ["Entered money the owner took out", (d, cash) => [cash(d.total), place(d.name)]],
+  "warehouse.created": named("Added a place for goods"),
+  "warehouse.renamed": ["Renamed a place for goods", (d) => [`${text(d.from)} to ${text(d.name)}`]],
+  "warehouse.removed": named("Took a place for goods away"),
+  "stock.transferred": ["Moved goods", (d) => [`${count(d.qty)} ${text(d.unit)} ${text(d.name)}`, `${text(d.from)} to ${text(d.to)}`]],
+  "employee.created": named("Added a person to the staff"),
+  "employee.updated": ["Changed a person of the staff", (d, cash) => [text(d.name), typeof d.to === "number" ? `salary ${cash(d.from)} to ${cash(d.to)}` : ""]],
+  "employee.left": named("Entered the last day of a person"),
+  "attendance.saved": ["Entered attendance", (d) => [text(d.day) === "" ? "" : shortDay(text(d.day)), d.count === 1 ? text(d.name) : `${count(d.count)} people`, typeof d.corrected === "number" && d.corrected > 0 ? `${count(d.corrected)} corrected` : ""]],
+  "advance.given": ["Gave an advance", (d, cash) => [text(d.name), cash(d.total)]],
+  "salary.paid": ["Paid a salary", (d, cash) => [text(d.name), text(d.month) === "" ? "" : monthName(text(d.month)), cash(d.total)]],
+  "salary.cancelled": ["Cancelled a salary", (d, cash) => [text(d.name), text(d.month) === "" ? "" : monthName(text(d.month)), cash(d.total), text(d.reason)]],
+  "gst.saved": ["Changed the GST rate", (d) => [`${typeof d.from === "number" ? `${count(d.from)}%` : "none"} to ${typeof d.to === "number" ? `${count(d.to)}%` : "none"}`]],
   "money.counted": ["Counted money", (d, cash) => [place(d.name), text(d.day) === "" ? "" : shortDay(text(d.day)), cash(d.total), counted(d, cash)]],
 };
 

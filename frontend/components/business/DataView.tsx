@@ -23,7 +23,7 @@ export function CellText({ value }: { value: Cell }) {
 
 export function MarkPill({ mark, long = false }: { mark: Mark; long?: boolean }) {
   if (mark === null) return null;
-  return <Pill tone="bad">{mark === "out" ? "Out" : long ? "Low stock" : "Low"}</Pill>;
+  return <Pill tone="bad">{mark === "expired" ? "Expired" : mark === "out" ? "Out" : long ? "Low stock" : "Low"}</Pill>;
 }
 
 /** The rows slide sideways where the screen is too narrow for all columns. */

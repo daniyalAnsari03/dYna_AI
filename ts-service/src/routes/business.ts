@@ -14,6 +14,7 @@ import { moneyRoutes } from "./businessMoney.js";
 import { orderRoutes } from "./businessOrders.js";
 import { purchaseRoutes } from "./businessPurchases.js";
 import { salesRoutes } from "./businessSales.js";
+import { staffRoutes } from "./businessStaff.js";
 import { stockRoutes } from "./businessStock.js";
 
 /**
@@ -162,4 +163,5 @@ export const businessRoutes: FastifyPluginAsync<{ deps: BusinessDeps }> = async 
   purchaseRoutes(app, door);
   moneyRoutes(app, door);
   orderRoutes(app, door);
+  staffRoutes(app, door);
 };

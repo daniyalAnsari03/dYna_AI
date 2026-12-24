@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { IconName } from "@/components/ui/icons";
 import { leads, type MyBusiness } from "@/lib/business";
 import { useStockVersion } from "@/lib/businessChats";
 import { openDialog, type BusinessDialogState } from "@/lib/businessDialogs";
@@ -9,7 +8,7 @@ import { goodsText, hasAreas, listAreas, listOrders, listRates, quotes, takesOrd
 import { dayLabel } from "@/lib/businessSales";
 import { amount } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { Empty, Filter, Head, Lines, More, PressTable, TOGGLE, usePages } from "./listParts";
+import { Bar, Empty, Filter, Head, Lines, More, PressTable, Short, TOGGLE, usePages } from "./listParts";
 import { OrderPill } from "./OrderForms";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
 import { useLoaded } from "./useLoaded";
@@ -59,8 +58,6 @@ function Orders({ business }: { business: MyBusiness }) {
     </>
   );
 }
-
-const Bar = ({ children }: { children: ReactNode }) => <div className="flex shrink-0 flex-wrap items-center gap-2.5 empty:hidden">{children}</div>;
 
 const STATES: readonly { key: OrderState | "all"; label: string }[] = [
   { key: "open", label: "Open" },
@@ -145,29 +142,6 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
         </>
       )}
     </>
-  );
-}
-
-/** A short list without pages: rows on a phone, a table on a computer. */
-function Short<T>({ rows, icon, columns, cells, title, sub, right, idOf, open }: {
-  rows: readonly T[];
-  icon: IconName;
-  columns: { label: string; number?: boolean }[];
-  cells: (row: T) => ReactNode[];
-  title: (row: T) => string;
-  sub: (row: T) => string;
-  right: (row: T) => string;
-  idOf: (row: T) => string;
-  open: (row: T) => void;
-}) {
-  const phone = useIsPhone();
-  if (!phone) return <PressTable columns={columns} rows={rows.map((row) => ({ key: idOf(row), open: () => open(row), cells: cells(row) }))} />;
-  return (
-    <div className={`${BOX} shrink-0`}>
-      {rows.map((row) => (
-        <Row key={idOf(row)} left={<IconBox name={icon} />} title={title(row)} sub={sub(row)} right={<span className="shrink-0 text-right text-[13.5px] tabular-nums">{right(row)}</span>} onClick={() => open(row)} />
-      ))}
-    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 import type { Card } from "./cards.js";
-import type { Method } from "./inputs.js";
+import type { AttendanceInput, Method } from "./inputs.js";
 import type { Report } from "./reports.js";
 import type { Kind, Role, Section, StaffRole } from "./rules/roles.js";
 import type { Unit } from "./rules/units.js";
@@ -102,6 +102,8 @@ export type Sale = {
   no: number; kind: "sale" | "return"; day: string; price_kind: "retail" | "wholesale" | null; of_sale: number | null; returns: number[];
   person: Customer | null; subtotal: number; bill_discount: number; total: number; paid_now: number; returned: number; open: number;
   due_on: string | null; note: string | null; cancelled: boolean; cancel_reason: string | null; by: string;
+  /** percent of GST inside the total; null when the shop had no rate that day */
+  tax_rate: number | null; tax: number; tax_no: string | null;
   items: SaleItem[]; payments: { day: string; amount: number; method: string }[];
 };
 
@@ -159,6 +161,8 @@ export type CashBook = {
 export type Expense = {
   no: number; category: string; amount: number; day: string; note: string | null; cancelled: boolean; cancel_reason: string | null;
   account_id: string; method: Method; by: string;
+  /** this money was a salary or an advance on one */
+  staff: { is: "salary" | "advance"; employee_id: string; name: string; month: string | null } | null;
 };
 export type ExpenseList = {
   total: number; sum: number; kinds: { category: string; sum: number; count: number }[];
@@ -224,15 +228,61 @@ export type Areas = {
   members: { user_id: string; name: string; role: Role }[];
 };
 
+/** A place of goods; main is the shop itself, where goods are bought, sold and counted. */
+export type Place = { id: string; name: string; main: boolean; products: number };
+/** main can be below zero: goods were sold that still lie in another place */
+export type PlaceQty = Pick<Place, "id" | "name" | "main"> & { qty: number };
+export type PlaceStock = Pick<Place, "id" | "name" | "main"> & {
+  total: number; rows: { product_id: string; name: string; base_unit: string; qty: number; stock: number }[];
+};
+export type PlaceMove = { at: string; name: string; qty: number; unit: string; from: string; to: string; by: string };
+/** value, purchase_no and supplier are missing for a salesman */
+export type ExpiryRow = {
+  product_id: string; name: string; base_unit: string; qty: number; expiry: string; days_left: number;
+  value?: number | null; purchase_no?: number; supplier?: string;
+};
+export type ExpiryList = { total: number; expired: number; rows: ExpiryRow[] };
+
+export type AttendanceState = AttendanceInput["items"][number]["state"];
+export type Employee = {
+  id: string; name: string; phone: string | null; job: string | null; salary: number; started_on: string; left_on: string | null; rev: number;
+  /** advances that no salary has taken off yet */
+  advance_open: number;
+  /** of the days that were asked for */
+  days: Record<string, AttendanceState>;
+  present: number; absent: number; half: number; leave: number;
+  /** days up to today that have no entry */
+  missing: string[];
+  salaries: { month: string; paid: number }[];
+};
+export type SalarySheet = {
+  employee_id: string; name: string; job: string | null; month: string; salary: number; days: number; days_not_here: number; days_absent: number;
+  off_not_here: number; off_absent: number; earned: number; advance_open: number; entries: number; missing: string[];
+  paid: null | {
+    id: string; salary: number; days_not_here: number; days_absent: number; off_not_here: number; off_absent: number; bonus: number; advance: number; paid: number;
+    day: string; method: Method | null; expense_no: number | null; by: string;
+  };
+};
+export type TaxSettings = { rate: number | null; tax_no: string | null; rev: number };
+type TaxBill = { no: number; day: string; person: string; bill_no: string | null; total: number };
+export type GstReport = TaxSettings & {
+  collected: number; sales: number; bills: number; paid: number; purchases: number;
+  rates: { rate: number; sales: number; tax: number }[];
+  sales_without: { count: number; total: number };
+  purchases_with: (TaxBill & { kind: "purchase" | "return"; tax: number })[];
+  purchases_without: { count: number; rows: TaxBill[] };
+};
+
 export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import", "customer", "sale", "sale_return", "sale_cancel", "customer_payment",
   "supplier", "purchase", "purchase_return", "purchase_cancel", "supplier_payment",
   "expense", "expense_cancel", "money_move", "owner_money", "day_closing",
-  "order", "order_status", "quotation", "rate_list", "area"] as const;
+  "order", "order_status", "quotation", "rate_list", "area",
+  "warehouse", "transfer", "employee", "attendance", "staff_advance", "salary", "salary_cancel", "gst"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type SavedResult = { product_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
   sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string;
-  purchase_no?: number; of_purchase?: number; expense_no?: number; order_no?: number; gone?: boolean };
+  purchase_no?: number; of_purchase?: number; expense_no?: number; order_no?: number; gone?: boolean; to?: string; day?: string; month?: string; rate?: number | null };
 export type Draft = {
   id: string; kind: DraftKind; card: Card; hash: string; state: DraftState; result: SavedResult | null;
 };
@@ -392,6 +442,28 @@ export class BusinessStore {
       rateLists: () => this.call<{ rows: RateListRow[] }>("biz_rate_list_all", who),
       rateList: (id: string) => this.call<RateList>("biz_rate_list_get", { ...who, p_list: id }),
       areas: () => this.call<Areas>("biz_area_list", who),
+
+      places: () => this.call<{ rows: Place[] }>("biz_place_list", who),
+      placeStock: (place: string, query: string | null, limit: number, offset: number) =>
+        this.call<PlaceStock>("biz_place_stock", { ...who, p_place: place, p_query: query, p_limit: limit, p_offset: offset }),
+      /** where these products lie, by product id; the shop itself is always in the list */
+      productPlaces: (ids: readonly string[]) => this.call<Record<string, PlaceQty[]>>("biz_product_places", { ...who, p_ids: ids }),
+      placeMoves: (limit: number, offset: number) =>
+        this.call<{ total: number; rows: PlaceMove[] }>("biz_place_moves", { ...who, p_limit: limit, p_offset: offset }),
+      expiring: (list: { today: string; days: number; category: string | null; limit: number; offset: number }) =>
+        this.call<ExpiryList>("biz_expiry_list", {
+          ...who, p_today: list.today, p_days: list.days, p_category: list.category, p_limit: list.limit, p_offset: list.offset,
+        }),
+
+      staff: (list: { employee: string | null; from: string; to: string; today: string }) =>
+        this.call<{ rows: Employee[] }>("biz_staff_list", { ...who, p_employee: list.employee, p_from: list.from, p_to: list.to, p_today: list.today }),
+      /** month: the first day of it */
+      salarySheet: (employee: string, month: string, today: string) =>
+        this.call<SalarySheet>("biz_salary_sheet", { ...who, p_employee: employee, p_month: month, p_today: today }),
+      salaries: (month: string, today: string) =>
+        this.call<{ month: string; rows: SalarySheet[] }>("biz_salary_list", { ...who, p_month: month, p_today: today }),
+      tax: () => this.call<TaxSettings>("biz_tax_get", who),
+      gstReport: (from: string, to: string) => this.call<GstReport>("biz_gst_report", { ...who, p_from: from, p_to: to }),
 
       balances: () => this.call<Balances>("biz_balances", who),
       cashBook: (account: string | null, from: string, to: string, limit: number) =>

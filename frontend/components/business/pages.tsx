@@ -1,13 +1,12 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import {
-  businessNav,
   buys,
   changeText,
   dayText,
@@ -140,9 +139,6 @@ function Overview({ business }: { business: MyBusiness }) {
         </div>
       </section>
       )}
-      <p className="px-0.5 leading-[1.5] text-text-secondary">
-        Godown, attendance, salary and tax are being built and open here one after another.
-      </p>
     </InputPage>
   );
 }
@@ -178,27 +174,8 @@ function InviteRow() {
 
 // ---------------------------------------------------------------- one section
 
-/** A part that is built in a later step. It says so and shows no made-up figures. */
-export function SectionPage() {
-  const { section } = useParams<{ section: string }>();
-  return (
-    <WithBusiness>
-      {({ shop, me }) => {
-        const item = businessNav(me.role, shop.sections).find(({ href }) => href === `/business/${section}`);
-        if (item === undefined) return <Leave />;
-        return (
-          <>
-            <h1 className={`${TITLE} shrink-0`}>{item.label}</h1>
-            <div className="m-auto flex max-w-[360px] flex-col items-center gap-3.5 pb-16 text-center">
-              <IconBox name={item.icon} />
-              <p className="leading-[1.5] text-text-secondary">This part is being built. It will open here.</p>
-            </div>
-          </>
-        );
-      }}
-    </WithBusiness>
-  );
-}
+/** An address without a page: back to the overview. */
+export const SectionPage = () => <WithBusiness>{() => <Leave />}</WithBusiness>;
 
 // ---------------------------------------------------------------- settings
 

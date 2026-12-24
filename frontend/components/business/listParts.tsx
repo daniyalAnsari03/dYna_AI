@@ -8,7 +8,7 @@ import { businessErrorMessage } from "@/lib/businessApi";
 import { useStockVersion } from "@/lib/businessChats";
 import type { Page } from "@/lib/businessSales";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { BOX, GHOST_BTN, IconBox, MAIN_BTN, TITLE } from "./parts";
+import { BOX, GHOST_BTN, IconBox, MAIN_BTN, Row, TITLE } from "./parts";
 
 /** What every list page has: pages of rows, a title with one button, filters, a table whose rows open. */
 
@@ -121,6 +121,8 @@ export const Lines = () => (
   </DelayedSkeleton>
 );
 
+export const Bar = ({ children }: { children: ReactNode }) => <div className="flex shrink-0 flex-wrap items-center gap-2.5 empty:hidden">{children}</div>;
+
 type Col = { label: string; number?: boolean };
 /** Rows that open a dialog; the first cell is the button for the keyboard. */
 export function PressTable({ columns, rows }: { columns: readonly Col[]; rows: { key: string | number; open: () => void; cells: ReactNode[] }[] }) {
@@ -184,3 +186,26 @@ export const PERIODS = [
   { key: "29", label: "Last 30 days" },
   { key: "364", label: "Last 12 months" },
 ] as const;
+
+/** A short list without pages: rows on a phone, a table on a computer. */
+export function Short<T>({ rows, icon, columns, cells, title, sub, right, idOf, open }: {
+  rows: readonly T[];
+  icon: IconName;
+  columns: { label: string; number?: boolean }[];
+  cells: (row: T) => ReactNode[];
+  title: (row: T) => string;
+  sub: (row: T) => string;
+  right: (row: T) => string;
+  idOf: (row: T) => string;
+  open: (row: T) => void;
+}) {
+  const phone = useIsPhone();
+  if (!phone) return <PressTable columns={columns} rows={rows.map((row) => ({ key: idOf(row), open: () => open(row), cells: cells(row) }))} />;
+  return (
+    <div className={`${BOX} shrink-0`}>
+      {rows.map((row) => (
+        <Row key={idOf(row)} left={<IconBox name={icon} />} title={title(row)} sub={sub(row)} right={<span className="shrink-0 text-right text-[13.5px] tabular-nums">{right(row)}</span>} onClick={() => open(row)} />
+      ))}
+    </div>
+  );
+}

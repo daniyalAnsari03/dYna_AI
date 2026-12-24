@@ -1,6 +1,6 @@
 ---
 name: stock
-description: Specialist for the products and the stock of the shop. Finds and lists products, explains where stock went, and prepares cards for new products, changed details, new prices, goods that came or went, physical counts, products that are no longer sold and lists from an Excel file.
+description: Specialist for the products and the stock of the shop. Finds and lists products, goods that expire soon and goods in each godown, explains where stock went, and prepares cards for new products, changed details, new prices, goods that came or went, physical counts, products that are no longer sold and lists from an Excel file and goods that move between places.
 ---
 
 # Products and stock
@@ -29,7 +29,10 @@ Reading: `find_product` for named products, `list_products` for lists, `get_stoc
 | "I counted 38" | `prepare_stock_count` |
 | "we do not sell it any more", "delete it" | `prepare_product_archive` |
 | an attached Excel file with products | `prepare_import` |
-| goods go from one warehouse to another | `prepare_warehouse_transfer` |
+| goods go from one godown or branch to another | `prepare_warehouse_transfer` |
+| "what expires soon", "is anything out of date" | `list_products` with `filter: "expiring"`; `within_days: 0` for goods that are out of date already |
+| "what is in the back store" | `list_products` with `filter: "all"` and `place` |
+| "where is it lying", "how many are in the godown" | `find_product`, the answer is in `lies_in` |
 
 **Came, went or counted?** This is the choice that goes wrong most often. "40 mugs came" adds 40. "There are 40 mugs" sets the stock to 40. "40 mugs" alone can be both: look at the stock with `find_product`, and if the sentence stays open, ask "Did 40 come in, or are 40 there now?"
 
@@ -70,6 +73,16 @@ Pass what was counted. The app finds the difference. "2 cartons and 5 loose" is 
 
 The facts show the headings and the first rows. Match by the meaning of the heading and by the values under it: buy price is usually lower than retail, wholesale lies between them. Choose the headings exactly as they are written. Ask only if two columns could both be the selling price, or no column looks like a name. Products that are in the shop stay as they are; say how many are new and how many rows have a problem, and name the first problem.
 
+### Several places
+
+Goods are sold, counted, bought and returned in the shop itself, the place that is marked so in the facts. A godown only holds goods until they move. `stock` is always the whole business, `lies_in` tells the places apart. Say the place with the number whenever there is more than one.
+
+A move changes neither the stock nor the value. The person must have said from where and to where; with exactly two places one of them is enough. If less lies there than should move, the tool refuses: tell where the goods are and ask. Goods that came from a supplier go into the shop first and can be moved then. A count has to hold the goods of all places together, so ask whether the godown was counted too when goods lie there. Places are added and renamed on the page "Godown / branches".
+
+### Goods that expire
+
+Dates come only from supplier bills that were entered with a date. The app takes goods with the nearest date out first. Name what is out of date before what comes soon. Goods that were thrown away are an adjustment with the reason `expired`; nothing happens by itself. If the list is empty, say that no entered date is that near, not that nothing can expire.
+
 ### What to order
 
 You see what is low, not how fast it sells. Say what is at or below its mark, out of stock first. Do not invent a quantity to order.
@@ -89,7 +102,7 @@ You see what is low, not how fast it sells. Say what is at or below its mark, ou
 
 **1. What is running out**
 "kya khatam ho raha hai?"
-`list_products {filter: "low", category: null, order: "name", by_category: false, limit: 50, offset: 0, show: "table"}` gives 3 rows.
+`list_products {filter: "low", within_days: null, place: null, category: null, order: "name", by_category: false, limit: 50, offset: 0, show: "table"}` gives 3 rows.
 Answer: "Teen products kam hain, un mein se ek khatam hai."
 
 **2. A new product**
@@ -142,7 +155,7 @@ Answer: "Prices are changed by the owner or a manager."
 
 **12. One product out of many**
 "jis ki price sab se kam hai voh batao"
-`list_products {filter: "all", category: null, order: "price_low", by_category: false, limit: 1, offset: 0, show: "none"}`
+`list_products {filter: "all", within_days: null, place: null, category: null, order: "price_low", by_category: false, limit: 1, offset: 0, show: "none"}`
 Answer: "Sab se kam retail price Example tea ki hai: Rs 180 per packet."
 
 **13. New names for several products**
@@ -150,10 +163,21 @@ Answer: "Sab se kam retail price Example tea ki hai: Rs 180 per packet."
 `find_product {query: "mug", limit: 5, show: "none"}`, then `prepare_product` once for each.
 Answer: "Dono naye naam cards par hain." The search is not drawn; the cards say everything.
 
+**14. To the shop**
+"godown se 20 mug dukan mein le aao", and the facts name a shop and a back store.
+`find_product {query: "mug", limit: 5, show: "none"}`, then `prepare_warehouse_transfer {product_id, qty: 20, unit: "piece", from_id: <back store>, to_id: <shop>}`
+Answer: "20 mug ki move card par hai."
+
+**15. What expires**
+"is mahine kya expire ho raha hai?"
+`list_products {filter: "expiring", within_days: 30, place: null, category: null, order: "name", by_category: false, limit: 50, offset: 0, show: "table"}`
+Answer: "Do cheezen expire ho rahi hain, ek ki date guzar chuki hai."
+
 ## Mistakes to avoid
 
 - Drawing the list you only read to find a product, to count or to make a card.
 - Sending a count as goods that came in, or the other way round.
+- Recording a move to the godown as goods that went.
 - Converting cartons to pieces or dividing a price yourself.
 - Adding a product without searching for it first.
 - Asking for buy price, category and low stock mark one after the other.

@@ -78,6 +78,28 @@ async function openOrders({ shop, mine }: Pick<Run, "shop" | "mine">, today: str
   };
 }
 
+export const PLACES: [readonly Role[], readonly Section[]] = [["owner", "manager", "salesman"], ["warehouse"]];
+const DATED: [readonly Role[], readonly Section[]] = [["owner", "manager", "salesman"], ["expiry"]];
+/** Goods are named when they expire within these days, unless somebody asks for others. */
+export const SOON = 30;
+
+/** Goods that expire soon; null for a role or a shop without them. */
+async function expiresSoon({ shop, mine }: Pick<Run, "shop" | "mine">, today: string) {
+  if (!sees(mine, ...DATED)) return null;
+  const { total, expired } = await shop.expiring({ today, days: SOON, category: null, limit: 1, offset: 0 });
+  return {
+    tile: { label: "Expires soon", value: String(total), note: expired > 0 ? `${expired} expired already` : `within ${SOON} days` },
+    data: { goods_that_expire_within_30_days: total, of_these_expired_already: expired },
+  };
+}
+
+/** Where these products lie, for a shop with several places; the shop itself is always named. */
+export async function liesIn({ shop, mine }: Pick<Run, "shop" | "mine">, products: readonly Pick<Product, "id">[]): Promise<(id: string) => Record<string, unknown>> {
+  if (products.length === 0 || !sees(mine, ...PLACES)) return () => ({});
+  const places = await shop.productPlaces(products.map((product) => product.id));
+  return (id) => ({ lies_in: Object.fromEntries((places[id] ?? []).map((place) => [place.name, place.qty])) });
+}
+
 /** One sale, or null when it is not there for this person. */
 export async function openSale(run: Run, no: number): Promise<Sale | null> {
   try {
@@ -100,6 +122,7 @@ export const saleForModel = (sale: Sale) => ({
     // in base units
     ...(item.returned_qty > 0 ? { came_back_in_base_units: item.returned_qty } : {}),
   })),
+  ...(sale.tax_rate === null ? {} : { gst_percent: sale.tax_rate, gst_inside_the_total: sale.tax }),
   before_discount: sale.subtotal, bill_discount: sale.bill_discount, total: sale.total, returned_value: sale.returned, still_open: sale.open,
   due_on: sale.due_on, note: sale.note, cancel_reason: sale.cancel_reason, returns: sale.returns, payments: sale.payments,
 });
@@ -143,6 +166,7 @@ export async function openExpense(run: Run, no: number): Promise<Expense | null>
 /** An expense as the model reads it. */
 export const expenseForModel = (row: Expense) => ({
   expense_no: row.no, is: row.cancelled ? "a cancelled expense" : "an expense", kind: row.category, amount: row.amount, paid_by: row.method, day: row.day,
+  ...(row.staff === null ? {} : { this_was: row.staff.is === "advance" ? `an advance for ${row.staff.name}` : `the salary of ${row.staff.name} for ${row.staff.month}` }),
   note: row.note, entered_by: row.by, ...(row.cancelled ? { cancel_reason: row.cancel_reason } : {}),
 });
 
@@ -150,10 +174,10 @@ export const expenseForModel = (row: Expense) => ({
 export async function salesToday({ shop, mine }: Pick<Run, "shop" | "mine">, today: string) {
   const own = mine.me.role === "salesman";
   const { currency } = mine.shop;
-  const [day, customers, pay, cash, profit, orders] = await Promise.all([
+  const [day, customers, pay, cash, profit, orders, dated] = await Promise.all([
     shop.sales({ from: today, to: today, person: null, state: "all", limit: 1, offset: 0 }), own ? null : shop.customers(null, true, 1, 0), toPay({ shop, mine }),
     inCash({ shop, mine }), mine.me.role === "owner" || mine.me.role === "manager" ? monthProfit({ shop, currency, today }) : null,
-    openOrders({ shop, mine }, today),
+    openOrders({ shop, mine }, today), expiresSoon({ shop, mine }, today),
   ]);
   const tiles: Tile[] = [
     { label: own ? "My sales today" : "Sales today", value: money(day.sum, currency), note: day.open > 0 ? `${money(day.open, currency)} not paid yet` : null },
@@ -162,13 +186,14 @@ export async function salesToday({ shop, mine }: Pick<Run, "shop" | "mine">, tod
     ...(profit === null ? [] : [profit.tile]),
     ...(cash === null ? [] : [cash.tile]),
     ...(orders === null ? [] : [orders.tile]),
+    ...(dated === null ? [] : [dated.tile]),
   ];
   return {
     tiles,
     data: {
       [own ? "own_sales_today" : "sales_today"]: day.sum, of_that_not_paid_yet: day.open,
       ...(customers === null ? {} : { customers_owe_in_total: customers.owed, customers_who_owe: customers.total }),
-      ...pay?.data, ...profit?.data, ...cash?.data, ...orders?.data,
+      ...pay?.data, ...profit?.data, ...cash?.data, ...orders?.data, ...dated?.data,
     },
   };
 }

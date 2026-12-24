@@ -156,7 +156,11 @@ const NAV: readonly NavRule[] = [
   { page: "products", label: "Products & stock", icon: "box", roles: [...LEADERS, "salesman"] },
   { page: "customers", label: "Customers", icon: "users", roles: ALL, any: ["customers"] },
   { page: "suppliers", label: "Suppliers & purchases", icon: "truck", roles: [...LEADERS, "accounts"], any: ["suppliers", "purchases"] },
+  { page: "places", label: "Godown / branches", icon: "shop", roles: [...LEADERS, "salesman"], any: ["warehouse"] },
+  { page: "expiry", label: "Expiry & batch", icon: "clock", roles: [...LEADERS, "salesman"], any: ["expiry"] },
   { page: "cash", label: "Cash & expenses", icon: "cash", roles: [...LEADERS, "accounts"], any: ["cash", "expenses"] },
+  { page: "staff", label: "Staff & salary", icon: "wallet", roles: [...LEADERS, "accounts"], any: ["salary"] },
+  { page: "tax", label: "Tax (GST)", icon: "file", roles: [...LEADERS, "accounts"], any: ["tax"] },
   { page: "orders", label: "Orders & quotations", icon: "file", roles: [...LEADERS, "salesman"], any: ["orders", "quotations"] },
   { page: "orders", label: "Areas", icon: "users", roles: LEADERS, any: ["salesmen"], none: ["orders", "quotations"] },
   { page: "reports", label: "Reports", icon: "chart", roles: [...LEADERS, "accounts"] },
@@ -232,6 +236,11 @@ const STOCK_REASON: Record<string, string> = {
 const figure = (value: unknown) => (typeof value === "number" ? value.toLocaleString("en-US", { maximumFractionDigits: 3 }) : "none");
 const PLACES: Record<string, string> = { easypaisa: "Easypaisa", jazzcash: "JazzCash", cheque: "cheques" };
 const place = (value: unknown) => PLACES[String(value)] ?? word(value);
+const dated = (value: unknown, text: string, options: Intl.DateTimeFormatOptions) =>
+  typeof value === "string" ? new Date(`${text}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", ...options }) : "";
+const day = (value: unknown) => dated(value, String(value), { day: "numeric", month: "short", year: "numeric" });
+const month = (value: unknown) => dated(value, `${String(value).slice(0, 7)}-01`, { month: "long", year: "numeric" });
+const percent = (value: unknown) => (typeof value === "number" ? `${figure(value)}%` : "none");
 const items = (details: Record<string, unknown>) =>
   (Array.isArray(details.items) ? details.items : []) as { name?: unknown; from?: unknown; to?: unknown }[];
 
@@ -335,6 +344,33 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: `${actor} entered expense ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
     case "expense.cancelled":
       return { title: `${actor} cancelled expense ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
+    case "warehouse.created":
+      return { title: `${actor} added a place for goods`, sub: name };
+    case "warehouse.renamed":
+      return { title: `${actor} renamed a place for goods`, sub: `${word(details.from)} to ${name}` };
+    case "warehouse.removed":
+      return { title: `${actor} took a place for goods away`, sub: name };
+    case "stock.transferred":
+      return { title: `${actor} moved ${name}`, sub: `${figure(details.qty)} ${word(details.unit)}, ${word(details.from)} to ${word(details.to)}` };
+    case "employee.created":
+      return { title: `${actor} added ${name} to the staff`, sub: "" };
+    case "employee.updated":
+      return { title: `${actor} changed ${name}`, sub: typeof details.to === "number" ? `salary ${figure(details.from)} to ${figure(details.to)}` : "" };
+    case "employee.left":
+      return { title: `${actor} entered the last day of ${name}`, sub: "" };
+    case "attendance.saved":
+      return {
+        title: `${actor} entered attendance`,
+        sub: [day(details.day), details.count === 1 ? name : `${figure(details.count)} people`, typeof details.corrected === "number" && details.corrected > 0 ? `${figure(details.corrected)} corrected` : ""].filter(Boolean).join(", "),
+      };
+    case "advance.given":
+      return { title: `${actor} gave ${name} an advance`, sub: figure(details.total) };
+    case "salary.paid":
+      return { title: `${actor} paid the salary of ${name}`, sub: [month(details.month), figure(details.total)].filter(Boolean).join(", ") };
+    case "salary.cancelled":
+      return { title: `${actor} cancelled the salary of ${name}`, sub: [month(details.month), figure(details.total)].filter(Boolean).join(", ") };
+    case "gst.saved":
+      return { title: `${actor} changed the GST rate`, sub: `${percent(details.from)} to ${percent(details.to)}` };
     case "money.moved":
       return { title: `${actor} moved money`, sub: `${place(details.from)} to ${place(details.to)}, ${figure(details.total)}` };
     case "owner.money_in":

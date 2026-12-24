@@ -1,0 +1,262 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { closeDialog, openDialog } from "@/lib/businessDialogs";
+import { PLACE } from "@/lib/businessMoney";
+import { dayLabel, today, type Method } from "@/lib/businessSales";
+import {
+  checkAdvance,
+  checkSalary,
+  checkSalaryCancel,
+  lastMonths,
+  monthLabel,
+  savePerson,
+  saveTax,
+  toPay,
+  type Person,
+  type Salary,
+  type TaxReport,
+} from "@/lib/businessStaff";
+import { amount, typedNumber } from "@/lib/businessWork";
+import { CheckedForm, useChecked } from "./CheckedCard";
+import { Facts } from "./CustomerDialogs";
+import { ChoiceField, EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
+import { DayField, MethodField } from "./SaleForms";
+
+/** Forms and details of the staff, their salaries and the GST rate. */
+
+type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
+type Money = Busy & { currency: string };
+
+export function PersonForm({ person, currency, busy, setBusy }: Money & { person: Person | null }) {
+  const [name, setName] = useState(person?.name ?? "");
+  const [job, setJob] = useState(person?.job ?? "");
+  const [phone, setPhone] = useState(person?.phone ?? "");
+  const [salary, setSalary] = useState(person?.salary.toString() ?? "");
+  const [start, setStart] = useState(person?.started_on ?? today());
+  const [left, setLeft] = useState(person?.left_on ?? "");
+  const { save, error, setError } = useSaver(setBusy);
+  const submit = () => {
+    const pay = typedNumber(salary);
+    if (name.trim() === "") return setError("Write the name.");
+    if (pay === null || !(pay > 0)) return setError("Write the salary for one month, as a number.");
+    if (start === "") return setError("Choose the first day of work.");
+    if (left !== "" && left < start) return setError("The last day is before the first day.");
+    const form = { name: name.trim(), job: job.trim() || null, phone: phone.trim() || null, salary: pay, started_on: start, left_on: left || null };
+    void save(form, (id) => savePerson(id, person, form));
+  };
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) submit();
+      }}
+    >
+      <TextField label="Name" value={name} maxLength={80} placeholder={EXAMPLE} autoFocus={person === null} onChange={setName} />
+      <div className="flex gap-3">
+        <TextField label="Work" value={job} maxLength={60} placeholder={EXAMPLE} onChange={setJob} />
+        <TextField label="Phone" value={phone} maxLength={30} placeholder={EXAMPLE} onChange={setPhone} />
+      </div>
+      <NumberField label="Salary for one month" value={salary} after={currency} onChange={setSalary} />
+      <div className="flex gap-3">
+        <DayField label="First day of work" value={start} onChange={setStart} />
+        {person !== null && <DayField label="Last day of work" value={left} onChange={setLeft} />}
+      </div>
+      <p className="text-[12.5px] leading-[1.45] text-text-secondary">
+        {person === null ? "This list is only for work and salary. To let somebody use dYna, invite them on the page Team." : "Leave the last day empty as long as the person works here. A new salary counts for every month that is not paid yet."}
+      </p>
+      <ErrorLine>{error}</ErrorLine>
+      <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
+        {busy ? "Saving…" : "Save"}
+      </button>
+    </form>
+  );
+}
+
+/** One person: this month, the money, and what can be done. */
+export function PersonDetails({ person, leader, currency }: { person: Person; leader: boolean; currency: string }) {
+  const rows: [string, string][] = [
+    ["Salary for one month", amount(person.salary)],
+    ["Open advances", amount(person.advance_open)],
+    ...(person.job === null ? [] : [["Work", person.job] as [string, string]]),
+    ...(person.phone === null ? [] : [["Phone", person.phone] as [string, string]]),
+    ["First day", dayLabel(person.started_on)],
+    ...(person.left_on === null ? [] : [["Last day", dayLabel(person.left_on)] as [string, string]]),
+    ["This month", [`${person.present} present`, person.absent > 0 ? `${person.absent} absent` : "", person.half > 0 ? `${person.half} half` : "", person.leave > 0 ? `${person.leave} leave` : "", person.missing.length > 0 ? `${person.missing.length} without an entry` : ""].filter(Boolean).join(", ")],
+  ];
+  return (
+    <>
+      <Facts rows={rows} />
+      <p className="px-0.5 text-[12.5px] text-text-secondary">Amounts in {currency}</p>
+      <div className="flex shrink-0 gap-2.5">
+        <button type="button" onClick={() => openDialog({ kind: "advance", person })} className={`${GHOST_BTN} flex-1`}>
+          Advance
+        </button>
+        <button type="button" onClick={() => openDialog({ kind: "pay-salary", person })} className={`${MAIN_BTN} flex-1`}>
+          Pay salary
+        </button>
+      </div>
+      {leader && (
+        <div className={`${BOX} shrink-0`}>
+          <Row left={<IconBox name="pencil" />} title="Edit" sub="Name, salary, first and last day" onClick={() => openDialog({ kind: "person-form", person })} />
+        </div>
+      )}
+    </>
+  );
+}
+
+export function AdvanceForm({ person, currency, busy, setBusy }: Money & { person: Person }) {
+  const [sum, setSum] = useState("");
+  const [method, setMethod] = useState<Method>("cash");
+  const [date, setDate] = useState(today);
+  const [note, setNote] = useState("");
+  const checked = useChecked(setBusy, closeDialog);
+  return (
+    <CheckedForm
+      checked={checked}
+      busy={busy}
+      onCheck={() => {
+        const value = typedNumber(sum);
+        if (value === null || !(value > 0)) checked.setError("Write the amount, as a number.");
+        else if (date === "") checked.setError("Choose the day.");
+        else void checked.check((id) => checkAdvance(id, person.id, { amount: value, method, date, note: note.trim() || null }));
+      }}
+    >
+      <p className="leading-[1.5] text-text-secondary">Money before the salary. The next salary takes it off by itself.</p>
+      <NumberField label="Amount" value={sum} after={currency} autoFocus onChange={setSum} />
+      <div className="flex gap-3">
+        <MethodField value={method} onPick={setMethod} />
+        <DayField label="Day" value={date} max={today()} onChange={setDate} />
+      </div>
+      <TextField label="Note" value={note} maxLength={200} placeholder={EXAMPLE} onChange={setNote} />
+    </CheckedForm>
+  );
+}
+
+/** month: chosen here unless the list of a month opened it. children: what stands above the fields until the card is shown */
+export function PaySalaryForm({ id, month: fixed, currency, busy, setBusy, children }: Money & { id: string; month: string | null; children?: ReactNode }) {
+  const months = lastMonths(13);
+  // until the last week the salary that is due is the one of the month before
+  const [month, setMonth] = useState(fixed ?? months[Number(today().slice(8)) < 24 ? 1 : 0]!.key);
+  const [bonus, setBonus] = useState("");
+  const [method, setMethod] = useState<Method>("cash");
+  const [date, setDate] = useState(today);
+  const checked = useChecked(setBusy, closeDialog);
+  return (
+    <CheckedForm
+      checked={checked}
+      busy={busy}
+      onCheck={() => {
+        const extra = typedNumber(bonus);
+        if (Number.isNaN(extra)) checked.setError("Bonus: write only a number.");
+        else if (date === "") checked.setError("Choose the day.");
+        else void checked.check((request) => checkSalary(request, id, { month, bonus: extra, method, date }));
+      }}
+    >
+      {children}
+      {fixed === null && <ChoiceField label="Month" value={monthLabel(month)} choices={months.map((item) => ({ label: item.label, on: item.key === month, pick: () => setMonth(item.key) }))} />}
+      <NumberField label="Bonus, if any" value={bonus} after={currency} onChange={setBonus} />
+      <div className="flex gap-3">
+        <MethodField value={method} onPick={setMethod} />
+        <DayField label="Day" value={date} max={today()} onChange={setDate} />
+      </div>
+      <p className="text-[12.5px] leading-[1.45] text-text-secondary">dYna takes off absent days and open advances. You see all of it before you save.</p>
+    </CheckedForm>
+  );
+}
+
+const minus = (value: number) => (value === 0 ? "0" : `-${amount(value)}`);
+
+/** The salary of one person in one month: how it comes about, and the next step. */
+export function SalaryDetails({ salary, leader, ...form }: Money & { salary: Salary; leader: boolean }) {
+  const { paid } = salary;
+  const off = paid ?? salary;
+  const advance = paid?.advance ?? Math.min(salary.advance_open, salary.earned);
+  const days = (count: number) => `${amount(count)} ${count === 1 ? "day" : "days"}`;
+  const rows: [string, string][] = [
+    ["Salary", amount(off.salary)],
+    ...(off.off_not_here > 0 ? [[`Not here, ${days(salary.days_not_here)}`, minus(off.off_not_here)] as [string, string]] : []),
+    ...(off.off_absent > 0 ? [[`Absent, ${days(salary.days_absent)}`, minus(off.off_absent)] as [string, string]] : []),
+    ...(paid !== null && paid.bonus > 0 ? [["Bonus", `+${amount(paid.bonus)}`] as [string, string]] : []),
+    ...(advance > 0 ? [["Advance taken off", minus(advance)] as [string, string]] : []),
+    [paid === null ? "To pay" : "Paid", amount(toPay(salary))],
+    ...(paid === null ? [] : [["Day", dayLabel(paid.day)], ...(paid.method === null ? [] : [["Paid by", PLACE[paid.method]]]), ["By", paid.by]] as [string, string][]),
+  ];
+  const sheet = (
+    <>
+      <div className="flex shrink-0">{paid === null ? <Pill tone="bad">Not paid</Pill> : <Pill>Paid</Pill>}</div>
+      <Facts rows={rows} />
+      <p className="px-0.5 text-[12.5px] leading-[1.45] text-text-secondary">
+        Amounts in {form.currency}
+        {paid === null && salary.missing.length > 0 && `. ${days(salary.missing.length)} without attendance count as worked`}
+      </p>
+    </>
+  );
+  if (paid === null) {
+    return (
+      <PaySalaryForm id={salary.employee_id} month={salary.month} {...form}>
+        {sheet}
+      </PaySalaryForm>
+    );
+  }
+  return (
+    <>
+      {sheet}
+      {leader && (
+        <div className={`${BOX} shrink-0`}>
+          <Row left={<IconBox name="trash" />} title={<span className="text-bad">Cancel this salary</span>} sub="Then it can be paid again" onClick={() => openDialog({ kind: "salary-cancel", salary })} />
+        </div>
+      )}
+    </>
+  );
+}
+
+export function SalaryCancelForm({ salary, busy, setBusy }: Busy & { salary: Salary }) {
+  const [reason, setReason] = useState("");
+  const checked = useChecked(setBusy, closeDialog);
+  return (
+    <CheckedForm
+      checked={checked}
+      busy={busy}
+      saveLabel="Cancel the salary"
+      onCheck={() => {
+        if (reason.trim() === "") checked.setError("Write why it is cancelled.");
+        else void checked.check((id) => checkSalaryCancel(id, salary.employee_id, { month: salary.month, reason: reason.trim() }));
+      }}
+    >
+      <p className="leading-[1.5] text-text-secondary">The money goes back into the record, and advances that were taken off are open again.</p>
+      <TextField label="Reason" value={reason} maxLength={200} placeholder={EXAMPLE} autoFocus onChange={setReason} />
+    </CheckedForm>
+  );
+}
+
+export function TaxForm({ tax, busy, setBusy }: Busy & { tax: Pick<TaxReport, "rate" | "tax_no" | "rev"> }) {
+  const [rate, setRate] = useState(tax.rate?.toString() ?? "");
+  const [taxNo, setTaxNo] = useState(tax.tax_no ?? "");
+  const { save, error, setError } = useSaver(setBusy);
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy) return;
+        const value = typedNumber(rate);
+        if (value !== null && !(value > 0 && value <= 100)) return setError("Write the rate in percent, for example 18, or leave it empty.");
+        const body = { rate: value, tax_no: taxNo.trim() || null, rev: tax.rev };
+        void save(body, (id) => saveTax(id, body));
+      }}
+    >
+      <NumberField label="GST in percent" value={rate} after="%" autoFocus onChange={setRate} />
+      <TextField label="Tax number" value={taxNo} maxLength={40} placeholder={EXAMPLE} onChange={setTaxNo} />
+      <p className="text-[12.5px] leading-[1.45] text-text-secondary">
+        Your prices stay as they are and hold the GST already. From now on every sale keeps its share, and the bill names it. Older sales do not change. Leave the rate empty for no GST.
+      </p>
+      <ErrorLine>{error}</ErrorLine>
+      <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
+        {busy ? "Saving…" : "Save"}
+      </button>
+    </form>
+  );
+}

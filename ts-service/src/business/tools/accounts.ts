@@ -4,11 +4,16 @@ import { METHOD_NAMES } from "../cards.js";
 import { balanceTable, cashTable, expenseTable, whatText } from "../moneyViews.js";
 import { defineTool } from "../registry.js";
 import { cashEnds } from "../reports.js";
-import { isDay } from "../rules/dates.js";
+import { problem } from "../problems.js";
+import { isDay, isMonth, monthDays, monthName } from "../rules/dates.js";
+import { attendanceTable, gstTable } from "../staffViews.js";
 import { daysOf, expenseForModel, WRONG_DAYS } from "./reading.js";
+import { remember } from "./shared.js";
 import { BOOKS, HEADS, maybeMoney, method, money, note, page, range } from "./fields.js";
 
 /** Cash, bank, expenses, day closing, salary and tax: steps 5 and 7. */
+
+const fold = (text: string) => text.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
 
 const A = "00000000-0000-4000-8000-000000000008";
 const B = "00000000-0000-4000-8000-000000000009";
@@ -113,7 +118,7 @@ export const prepareExpense = defineTool({
   description:
     `Prepares a card for an expense of the shop. ${NOTHING_SAVED}` +
     "Use it for rent, electricity, tea, transport, repairs and the like. " +
-    "Do not use it for goods to sell (a supplier bill), for salary (prepare_salary) or for money the owner takes home (prepare_owner_money). " +
+    "Do not use it for goods to sell (a supplier bill), for salary (prepare_salary), for an advance to a worker (prepare_staff_advance) or for money the owner takes home (prepare_owner_money). " +
     "Nothing has to be called first. " +
     "It returns the balance of the account after it.",
   input: {
@@ -124,6 +129,10 @@ export const prepareExpense = defineTool({
   example: { say: "paid 12000 for electricity", input: { category: "electricity", amount: 12000, method: "cash", date: "2026-01-15", note: null } },
   busy: "Preparing the expense",
   card: "expense",
+  // written as a plain expense, the salary or the advance would be missing at the person
+  toInput: (input, run) => (run.mine.shop.sections.includes("salary") && /^(monthly |staff |employee )?(salary|salaries|wages?|salary advance|staff advance|advance)$/i.test(input.category.trim())
+    ? problem("wrong_tool", "Salaries and advances are kept with the person of the staff.", "Call list_attendance for the person, then prepare_salary for a salary or prepare_staff_advance for money before the salary.")
+    : input),
 });
 
 export const prepareExpenseCancel = defineTool({
@@ -198,11 +207,36 @@ export const listAttendance = defineTool({
     "Use it before a salary is made and for questions about one person. " +
     "Do not use it for logins or invites. " +
     "Nothing has to be called first. " +
-    "It returns one row per person and names the days without an entry; a missing day is not an absence.",
+    "It returns one row per person with employee_id, the monthly salary, open advances, the counts and the months that are paid, and names the days without an entry; a missing day is not an absence.",
   input: { ...range, member: z.string().max(80).nullable().describe("Name of one person; null for everybody.") },
   show: ["none", "table"], roles: BOOKS, sections: ["salary"], step: 7,
   example: { say: "attendance of this month", input: { from: "2026-01-01", to: "2026-01-31", member: null } },
   busy: "Reading the attendance",
+  async run({ from, to, member }, run, show) {
+    if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
+    const { rows: all } = await run.shop.staff({ employee: null, from, to, today: run.today });
+    if (all.length === 0) return { data: { rows: [], checked: "the staff list", next: "Nobody is in the staff list yet. The owner or a manager adds people on the page Staff & salary." } };
+    const wanted = member === null ? "" : fold(member);
+    // people who left before these days are only shown when they are asked for by name
+    const rows = wanted === "" ? all.filter((row) => (row.left_on === null || row.left_on >= from) && row.started_on <= to) : all.filter((row) => fold(row.name).includes(wanted) || wanted.includes(fold(row.name)));
+    if (rows.length === 0) return { data: { rows: [], checked: member === null ? "people who worked here in these days" : `the staff list for "${member}"`, people_in_the_staff_list: all.map((row) => ({ employee_id: row.id, name: row.name })).slice(0, 100) } };
+    remember(run, rows.slice(0, 5).map((row) => ({ id: row.id, name: `${row.name} (staff)` })).reverse());
+    return {
+      data: {
+        total_count: rows.length, complete: true,
+        rows: rows.map((row) => ({
+          employee_id: row.id, name: row.name, work: row.job, monthly_salary: row.salary, open_advances: row.advance_open,
+          ...(row.left_on === null ? {} : { last_day_of_work: row.left_on }), ...(row.started_on > from ? { first_day_of_work: row.started_on } : {}),
+          ...(from === to ? { on_this_day: row.days[from] ?? "no entry" }
+            : { days_present: row.present, days_absent: row.absent, half_days: row.half, days_of_leave: row.leave }),
+          ...(rows.length <= 3 && from !== to ? { not_present_on: Object.entries(row.days).filter(([, state]) => state !== "present").map(([day, state]) => `${day} ${state}`).slice(0, 40) } : {}),
+          days_without_an_entry: row.missing.length, ...(row.missing.length > 0 && row.missing.length <= 10 ? { these_days: row.missing } : {}),
+          salaries_paid: row.salaries,
+        })),
+      },
+      ...(show === "table" ? { view: attendanceTable(rows, from, to, daysOf(from, to)) } : {}),
+    };
+  },
 });
 
 export const prepareAttendance = defineTool({
@@ -223,6 +257,26 @@ export const prepareAttendance = defineTool({
   roles: BOOKS, sections: ["salary"], step: 7,
   example: { say: "the helper did not come today", input: { date: "2026-01-15", items: [{ employee_id: A, state: "absent" }] } },
   busy: "Preparing the attendance",
+  card: "attendance",
+  toInput: (input, run) => (input.date > run.today ? problem("wrong_dates", "This day has not come yet.", "Ask which day is meant.") : input),
+});
+
+export const prepareStaffAdvance = defineTool({
+  name: "prepare_staff_advance", does: "prepare", agents: ["accounts"], short: "record an advance that a worker took on the salary",
+  description:
+    `Prepares a card for money that a person of the staff gets before the salary. The app takes it off the next salary by itself. ${NOTHING_SAVED}` +
+    "Use it for 'the helper took 2000 in advance' or 'gave him 5000 from his salary'. " +
+    "Do not use it for the salary of a month (prepare_salary), for other costs of the shop (prepare_expense) or for an advance to a supplier. " +
+    "Call list_attendance first to get the employee_id. " +
+    "It returns the open advances of this person after it.",
+  input: {
+    employee_id: Id.describe("The person from list_attendance."), amount,
+    method: method.describe("Where the money came from; cash when nothing was said."), date: day, note,
+  },
+  roles: BOOKS, sections: ["salary"], step: 7,
+  example: { say: "the helper took 2000 in advance", input: { employee_id: A, amount: 2000, method: "cash", date: "2026-01-15", note: null } },
+  busy: "Preparing the advance",
+  card: "staff_advance",
 });
 
 export const prepareSalary = defineTool({
@@ -241,6 +295,8 @@ export const prepareSalary = defineTool({
   roles: BOOKS, sections: ["salary"], step: 7,
   example: { say: "pay the helper's salary for January", input: { employee_id: A, month: "2026-01", bonus: null, method: "cash" } },
   busy: "Preparing the salary",
+  card: "salary",
+  toInput: (input, run) => ({ ...input, date: run.today }),
 });
 
 export const getGstSummary = defineTool({
@@ -255,4 +311,23 @@ export const getGstSummary = defineTool({
   show: ["none", "table"], roles: BOOKS, sections: ["tax"], step: 7,
   example: { say: "GST of January", input: { month: "2026-01" } },
   busy: "Reading the GST",
+  async run({ month: wanted }, run, show) {
+    if (!isMonth(wanted)) return problem("wrong_dates", "This month does not exist.", "Work the month out again from today's date in the facts.");
+    const { from, to } = monthDays(wanted);
+    const report = await run.shop.gstReport(from, to);
+    const difference = Math.round((report.collected - report.paid) * 100) / 100;
+    return {
+      data: {
+        month: monthName(wanted), gst_rate_now: report.rate ?? "none is set, so new sales hold no GST; the owner or a manager sets it on the page Tax (GST)", tax_number: report.tax_no ?? "none is entered",
+        collected_on_sales: report.collected, sales_with_gst: report.sales, number_of_bills_with_gst: report.bills,
+        ...(report.rates.length > 1 ? { by_rate: report.rates } : {}),
+        paid_on_purchases: report.paid, purchases_with_gst: report.purchases,
+        difference_collected_less_paid: difference,
+        sales_without_gst: report.sales_without,
+        purchases_without_tax_details: { count: report.purchases_without.count, bills: report.purchases_without.rows.slice(0, 20).map((row) => ({ purchase_no: row.no, day: row.day, supplier: row.person, bill_no: row.bill_no, total: row.total })) },
+        what_this_is: "what the record of the shop holds, no tax advice",
+      },
+      ...(show === "table" ? { view: gstTable(report, wanted, run.mine.shop.currency) } : {}),
+    };
+  },
 });

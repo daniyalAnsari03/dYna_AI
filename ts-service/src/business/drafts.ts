@@ -55,7 +55,7 @@ export class Cards {
   private readonly sheets = new Map<string, Promise<{ name: string; sheet: Sheet } | Problem>>();
 
   constructor(private readonly shop: ShopDoor, mine: Pick<Mine, "shop">, private readonly files: Files) {
-    this.desk = { shop, currency: mine.shop.currency, sheet: (id) => this.sheet(id) };
+    this.desk = { shop, currency: mine.shop.currency, places: mine.shop.sections.includes("warehouse"), sheet: (id) => this.sheet(id) };
   }
 
   /** An Excel file of this person; read once per request. */

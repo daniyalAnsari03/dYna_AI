@@ -15,6 +15,12 @@ People write these words in many spellings. Understand them; answer in the perso
 | bori, thaila | sack, bag |
 | pao | a quarter of a kilogram |
 | godam, godown | warehouse |
+| hazri | attendance |
+| tankhwah, tankha, pagaar | salary |
+| peshgi, advance | money before the salary; for a customer or supplier it is a payment |
+| chutti | leave or a day off; ask whether it was agreed when it matters |
+| mulazim, larka, helper | a person of the staff |
+| expire, date guzar gayi | past the date it is good until |
 | parchoon | retail, single pieces for walk-in customers |
 | thok, wholesale rate | wholesale, for shops |
 | rate, qeemat, daam, bhao | price; without another word the retail price |

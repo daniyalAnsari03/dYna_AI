@@ -1,7 +1,7 @@
 import { emptyCard, METHOD_NAMES, upper, type Card } from "./cards.js";
 import type { DayClosingInput, ExpenseCancelInput, ExpenseInput, MoneyMoveInput, OwnerMoneyInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
-import { isDay, shortDay } from "./rules/dates.js";
+import { isDay, monthName, shortDay } from "./rules/dates.js";
 import { money, roundMoney } from "./rules/money.js";
 import { clean, NO_DAY, orNull, squash } from "./salesWork.js";
 import type { MoneyAccount } from "./store.js";
@@ -12,7 +12,7 @@ import type { Desk, WorkedOut } from "./workOut.js";
 const TOO_SMALL = problem("wrong_amount", "This amount is too small.", "Ask for the amount.");
 const NO_ACCOUNT = problem("not_found", "This account is not in the shop.", "Call get_balances and use an account_id from its answer.");
 
-const accountOf = async (desk: Desk, method: string): Promise<MoneyAccount> =>
+export const accountOf = async (desk: Desk, method: string): Promise<MoneyAccount> =>
   (await desk.shop.balances()).accounts.find((account) => account.method === method)!;
 
 /** What is in the account after money came or went on this day. A later count already holds it. */
@@ -23,7 +23,7 @@ function afterwards(account: MoneyAccount, day: string, change: number): { befor
 }
 
 /** The line with the balance and what has to be said about it. */
-function showBalance(card: Card, account: MoneyAccount, day: string, change: number, currency: string): Record<string, unknown> {
+export function showBalance(card: Card, account: MoneyAccount, day: string, change: number, currency: string): Record<string, unknown> {
   const { before, after, counted } = afterwards(account, day, change);
   const place = METHOD_NAMES[account.method];
   if (counted) {
@@ -70,11 +70,20 @@ export async function expenseCancel(input: ExpenseCancelInput, desk: Desk): Prom
   const reason = clean(input.reason, 200);
   if (reason === null) return problem("missing_reason", "A cancellation needs a reason.", "Ask why.");
   const account = await accountOf(desk, old.method);
+  const { staff } = old;
+  const who = staff === null ? null : (await desk.shop.staff({ employee: staff.employee_id, from: old.day, to: old.day, today: old.day })).rows[0];
+  if (staff?.is === "advance" && who !== undefined && who !== null && who.advance_open < old.amount) {
+    return problem("advance_used", `This advance of ${staff.name} was taken off a salary already.`, "Say so. The salary has to be cancelled first, on the page Staff & salary.");
+  }
   const card = emptyCard("Cancel this expense?", old.category);
   card.lines.push(
     { label: "Expense", value: String(old.no) }, { label: "Day", value: shortDay(old.day) },
     ...(old.note === null ? [] : [{ label: "Note", value: old.note }]), { label: "Reason", value: reason },
   );
+  if (staff !== null) {
+    card.warnings.push(staff.is === "advance" ? `The advance of ${staff.name} is cancelled with it.`
+      : `The salary of ${staff.name} for ${monthName(staff.month!)} is cancelled with it. Advances it took off are open again.`);
+  }
   // counted later on the same day: that count holds it as well
   const day = old.in_balance ? old.day : "0000-01-01";
   const facts = showBalance(card, account, day, old.amount, currency);

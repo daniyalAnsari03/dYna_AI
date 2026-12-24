@@ -14,6 +14,8 @@ import { buys, leads, whenText, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { hasCash } from "@/lib/businessMoney";
 import { takesOrders } from "@/lib/businessOrders";
+import { hasExpiry } from "@/lib/businessPlaces";
+import { hasStaff } from "@/lib/businessStaff";
 import {
   loadChats,
   loadOlder,
@@ -66,9 +68,11 @@ export const NewChatPage = () => <WithBusiness>{(business) => <NewChat business=
 export function firstQuestions(business: MyBusiness): string[] {
   const buying = buys(business) ? ["Whom do we have to pay?"] : [];
   const cash = hasCash(business) ? ["How much cash is there?"] : [];
-  if (business.me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?", ...buying, ...cash];
-  const both = ["Which products are low in stock?", "Show me the sales of today", "Make a new sale", ...(takesOrders(business) ? ["Which orders have to go out?"] : [])];
-  return leads(business) ? [...both, "What was my profit this month?", ...buying, ...cash] : both;
+  const staff = hasStaff(business) ? ["Show me the attendance of this month"] : [];
+  const dated = hasExpiry(business) ? ["What expires soon?"] : [];
+  if (business.me.role === "accounts") return ["Show me the sales of today", "Which sales are not paid yet?", ...buying, ...cash, ...staff];
+  const both = ["Which products are low in stock?", "Show me the sales of today", "Make a new sale", ...(takesOrders(business) ? ["Which orders have to go out?"] : []), ...dated];
+  return leads(business) ? [...both, "What was my profit this month?", ...buying, ...cash, ...staff] : both;
 }
 
 function NewChat({ business }: { business: MyBusiness }) {
