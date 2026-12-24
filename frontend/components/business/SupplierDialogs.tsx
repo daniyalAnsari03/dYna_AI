@@ -15,7 +15,7 @@ import { amount, typedNumber, zone } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
-import { EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { DayField, MethodField } from "./SaleForms";
 import { useLoaded } from "./useLoaded";
@@ -45,9 +45,9 @@ export function SupplierForm({ person, currency, busy, setBusy }: Busy & { perso
         if (!busy) submit();
       }}
     >
-      <TextField label="Name" value={name} maxLength={80} placeholder={EXAMPLE} autoFocus={person === null} onChange={setName} />
+      <TextField label="Name" value={name} maxLength={80} autoFocus={person === null} onChange={setName} />
       <div className="flex gap-3">
-        <TextField label="Phone" value={phone} maxLength={30} placeholder={EXAMPLE} onChange={setPhone} />
+        <TextField label="Phone" value={phone} maxLength={30} onChange={setPhone} />
         {person === null && <NumberField label="Old money you have to pay" value={opening} after={currency} onChange={setOpening} />}
       </div>
       <ErrorLine>{error}</ErrorLine>
@@ -144,7 +144,7 @@ export function SupplierPaymentForm({ person, currency, busy, setBusy }: Busy & 
         <MethodField value={method} onPick={setMethod} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }

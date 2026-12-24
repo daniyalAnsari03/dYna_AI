@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { amount, changeStock, countStock, REASONS, typedNumber, type Product, type Reason } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { ChoiceField, EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { ErrorLine, MAIN_BTN } from "./parts";
 
 type Props = { product: Product; currency: string; busy: boolean; setBusy: (busy: boolean) => void };
@@ -83,7 +83,7 @@ export function StockForm({ product, currency, busy, setBusy }: Props) {
         {product.units.length > 0 && <UnitField product={product} unit={unit} onPick={setUnit} />}
       </div>
       {reason === "received" && <NumberField label={`Buy price per ${unit}`} value={cost} after={currency} onChange={setCost} />}
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
       <Outlook product={product} after={good ? product.stock + count * factor(product, unit) * (about.comes ? 1 : -1) : null} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>

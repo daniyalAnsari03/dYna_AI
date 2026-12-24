@@ -6,7 +6,7 @@ import { checkTransfer, listPlaces, productPlaces, savePlace, type Place } from 
 import { amount, listProducts, typedNumber, unitsOf, type Product } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
-import { ChoiceField, EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { Finder } from "./SaleForms";
 import { useLoaded } from "./useLoaded";
@@ -32,7 +32,7 @@ export function PlaceForm({ place, busy, setBusy }: Busy & { place: Place | null
         if (!busy) send(false);
       }}
     >
-      <TextField label="Name" value={name} maxLength={60} placeholder={EXAMPLE} autoFocus={place === null} onChange={setName} />
+      <TextField label="Name" value={name} maxLength={60} autoFocus={place === null} onChange={setName} />
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
         {place === null
           ? "A godown or another shop. It is empty at first. Send goods to it with Move goods."

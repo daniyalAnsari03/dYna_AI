@@ -69,7 +69,6 @@ function InviteForm({
           value={name}
           maxLength={60}
           autoComplete="off"
-          placeholder="Example"
           onChange={(event) => setName(event.target.value)}
         />
       </label>

@@ -6,7 +6,7 @@ import { openDialog } from "@/lib/businessDialogs";
 import { addCustomer, dayLabel, editCustomer, getLedger, type Customer, type LedgerKind } from "@/lib/businessSales";
 import { amount, typedNumber, zone } from "@/lib/businessWork";
 import { DataTable } from "./DataView";
-import { EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { balanceLabel } from "./SaleForms";
 import { useLoaded } from "./useLoaded";
@@ -38,10 +38,10 @@ export function CustomerForm({ person, leader, currency, busy, setBusy }: Form) 
         if (!busy) submit();
       }}
     >
-      <TextField label="Name" value={name} maxLength={80} placeholder={EXAMPLE} autoFocus={person === null} onChange={setName} />
+      <TextField label="Name" value={name} maxLength={80} autoFocus={person === null} onChange={setName} />
       <div className="flex gap-3">
-        <TextField label="Phone" value={phone} maxLength={30} placeholder={EXAMPLE} onChange={setPhone} />
-        <TextField label="Area" value={area} maxLength={60} placeholder={EXAMPLE} onChange={setArea} />
+        <TextField label="Phone" value={phone} maxLength={30} onChange={setPhone} />
+        <TextField label="Area" value={area} maxLength={60} onChange={setArea} />
       </div>
       {leader && (
         <div className="flex gap-3">

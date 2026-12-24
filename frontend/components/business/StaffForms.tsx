@@ -20,7 +20,7 @@ import {
 import { amount, typedNumber } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
-import { ChoiceField, EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
 import { DayField, MethodField } from "./SaleForms";
 
@@ -54,10 +54,10 @@ export function PersonForm({ person, currency, busy, setBusy }: Money & { person
         if (!busy) submit();
       }}
     >
-      <TextField label="Name" value={name} maxLength={80} placeholder={EXAMPLE} autoFocus={person === null} onChange={setName} />
+      <TextField label="Name" value={name} maxLength={80} autoFocus={person === null} onChange={setName} />
       <div className="flex gap-3">
-        <TextField label="Work" value={job} maxLength={60} placeholder={EXAMPLE} onChange={setJob} />
-        <TextField label="Phone" value={phone} maxLength={30} placeholder={EXAMPLE} onChange={setPhone} />
+        <TextField label="Work" value={job} maxLength={60} onChange={setJob} />
+        <TextField label="Phone" value={phone} maxLength={30} onChange={setPhone} />
       </div>
       <NumberField label="Salary for one month" value={salary} after={currency} onChange={setSalary} />
       <div className="flex gap-3">
@@ -130,7 +130,7 @@ export function AdvanceForm({ person, currency, busy, setBusy }: Money & { perso
         <MethodField value={method} onPick={setMethod} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
-      <TextField label="Note" value={note} maxLength={200} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={200} onChange={setNote} />
     </CheckedForm>
   );
 }
@@ -227,7 +227,7 @@ export function SalaryCancelForm({ salary, busy, setBusy }: Busy & { salary: Sal
       }}
     >
       <p className="leading-[1.5] text-text-secondary">The money comes back, and the advance is not cut any more.</p>
-      <TextField label="Reason" value={reason} maxLength={200} placeholder={EXAMPLE} autoFocus onChange={setReason} />
+      <TextField label="Reason" value={reason} maxLength={200} autoFocus onChange={setReason} />
     </CheckedForm>
   );
 }
@@ -249,7 +249,7 @@ export function TaxForm({ tax, busy, setBusy }: Busy & { tax: Pick<TaxReport, "r
       }}
     >
       <NumberField label="GST in percent" value={rate} after="%" autoFocus onChange={setRate} />
-      <TextField label="Tax number" value={taxNo} maxLength={40} placeholder={EXAMPLE} onChange={setTaxNo} />
+      <TextField label="Tax number" value={taxNo} maxLength={40} onChange={setTaxNo} />
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
         Your prices do not change. GST is already inside the price. New bills will show the GST. Old sales do not change. Leave empty for no GST.
       </p>

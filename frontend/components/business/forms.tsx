@@ -12,8 +12,6 @@ import { FIELD, LABEL } from "./SetupFields";
 
 /** Fields and saving of the business forms. */
 
-export const EXAMPLE = "Example";
-
 export function TextField({
   label,
   value,

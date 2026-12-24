@@ -22,7 +22,7 @@ import {
 } from "@/lib/businessSales";
 import { amount, listProducts, typedNumber, unitsOf, type Product } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
-import { ChoiceField, EXAMPLE, NumberField, TextField } from "./forms";
+import { ChoiceField, NumberField, TextField } from "./forms";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
 import { FIELD, LABEL } from "./SetupFields";
 
@@ -407,7 +407,7 @@ export function SaleForm({ person, shopKind, customers, currency, busy, setBusy 
           <DayField label="Pays the rest on" value={due} onChange={setDue} />
         </div>
       )}
-      <TextField label="Note on the bill" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note on the bill" value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }
@@ -454,7 +454,7 @@ export function ReturnForm({ sale, busy, setBusy }: Busy & { sale: Sale }) {
         width={300}
         choices={choices.map((item) => ({ label: item.label, hint: item.hint, on: item.refund === refund, pick: () => setRefund(item.refund) }))}
       />
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }
@@ -473,7 +473,7 @@ export function CancelForm({ sale, busy, setBusy }: Busy & { sale: Sale }) {
       }}
     >
       <p className="leading-[1.5] text-text-secondary">The goods come back into stock. The sale stays in the list as cancelled.</p>
-      <TextField label="Why" value={reason} maxLength={200} placeholder={EXAMPLE} onChange={setReason} />
+      <TextField label="Why" value={reason} maxLength={200} onChange={setReason} />
     </CheckedForm>
   );
 }
@@ -503,7 +503,7 @@ export function PaymentForm({ person, currency, busy, setBusy }: Busy & { person
         <MethodField value={method} onPick={setMethod} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }

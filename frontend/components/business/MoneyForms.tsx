@@ -18,7 +18,7 @@ import { dayLabel, daysAgo, METHODS, today, type Method } from "@/lib/businessSa
 import { amount, typedNumber } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
-import { ChoiceField, EXAMPLE, NumberField, TextField } from "./forms";
+import { ChoiceField, NumberField, TextField } from "./forms";
 import { BOX, ErrorLine, IconBox, Pill, Row } from "./parts";
 import { DayField, MethodField } from "./SaleForms";
 import { useLoaded } from "./useLoaded";
@@ -54,13 +54,13 @@ export function ExpenseForm({ currency, busy, setBusy }: Props) {
         else void checked.check((id) => checkExpense(id, { category: kind.trim(), amount: value!, method, date, note: note.trim() || null }));
       }}
     >
-      <TextField label="What for" value={kind} maxLength={40} placeholder="Rent, electricity, tea" autoFocus suggestions={data?.used} onChange={setKind} />
+      <TextField label="What for" value={kind} maxLength={40} autoFocus suggestions={data?.used} onChange={setKind} />
       <NumberField label="Amount" value={sum} after={currency} onChange={setSum} />
       <div className="flex gap-3">
         <MethodField value={method} onPick={setMethod} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }
@@ -107,7 +107,7 @@ export function ExpenseCancelForm({ expense, busy, setBusy }: Busy & { expense: 
       }}
     >
       <p className="leading-[1.5] text-text-secondary">Wrong amount? Cancel this one and write the right one.</p>
-      <TextField label="Reason" value={reason} maxLength={200} placeholder={EXAMPLE} autoFocus onChange={setReason} />
+      <TextField label="Reason" value={reason} maxLength={200} autoFocus onChange={setReason} />
     </CheckedForm>
   );
 }
@@ -193,7 +193,7 @@ export function OwnerMoneyForm({ currency, busy, setBusy }: Props) {
         <MethodField label={kind === "out" ? "Taken from" : "Put into"} value={method} onPick={setMethod} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }
@@ -232,7 +232,7 @@ export function CountMoneyForm({ closing, currency, busy, setBusy }: Props & { c
         <NumberField label={closing ? "Counted cash" : "Balance"} value={sum} after={currency} autoFocus onChange={setSum} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }

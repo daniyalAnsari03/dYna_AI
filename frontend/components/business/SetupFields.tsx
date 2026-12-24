@@ -40,7 +40,6 @@ export function AboutFields({
           value={form.name}
           maxLength={80}
           autoComplete="organization"
-          placeholder="Example"
           onChange={(event) => onChange({ name: event.target.value })}
         />
       </label>
@@ -90,7 +89,6 @@ export function AboutFields({
             value={form.city ?? ""}
             maxLength={80}
             autoComplete="address-level2"
-            placeholder="Example"
             onChange={(event) => onChange({ city: event.target.value })}
           />
         </label>

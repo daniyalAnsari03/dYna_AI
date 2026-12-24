@@ -4,7 +4,7 @@ import { useState } from "react";
 import Icon from "@/components/ui/icons";
 import { addProduct, amount, editProduct, listProducts, typedNumber, type Opening, type Product, type ProductForm as Form } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { NumberField, TextField, useSaver } from "./forms";
 import { ErrorLine, MAIN_BTN } from "./parts";
 import { LABEL } from "./SetupFields";
 import { useLoaded } from "./useLoaded";
@@ -116,9 +116,9 @@ export default function ProductForm({
         if (!busy) submit();
       }}
     >
-      <TextField label="Name" value={draft.name} maxLength={120} placeholder={EXAMPLE} autoFocus={!phone} onChange={(name) => set({ name })} />
+      <TextField label="Name" value={draft.name} maxLength={120} autoFocus={!phone} onChange={(name) => set({ name })} />
       <div className="flex gap-3">
-        <TextField label="Category" value={draft.category} maxLength={60} placeholder={EXAMPLE} suggestions={data?.categories ?? []} onChange={(category) => set({ category })} />
+        <TextField label="Category" value={draft.category} maxLength={60} suggestions={data?.categories ?? []} onChange={(category) => set({ category })} />
         <TextField label="Unit" value={draft.unit} maxLength={30} suggestions={UNITS} onChange={(next) => set({ unit: next })} />
       </div>
       <div className="flex gap-3">
@@ -139,7 +139,7 @@ export default function ProductForm({
             <legend className={LABEL}>Boxes and packs</legend>
             {draft.units.map((row, index) => (
               <div key={index} className="flex items-end gap-2">
-                <TextField label="Name" value={row.name} maxLength={30} placeholder="carton" onChange={(name) => setUnit(index, { name })} />
+                <TextField label="Name" value={row.name} maxLength={30} onChange={(name) => setUnit(index, { name })} />
                 <NumberField label="Has" value={row.contains} after={unit} onChange={(contains) => setUnit(index, { contains })} />
                 <button
                   type="button"
@@ -161,7 +161,7 @@ export default function ProductForm({
               </button>
             )}
           </fieldset>
-          <TextField label="Other names, with commas" value={draft.nicknames} maxLength={400} placeholder={EXAMPLE} onChange={(nicknames) => set({ nicknames })} />
+          <TextField label="Other names, with commas" value={draft.nicknames} maxLength={400} onChange={(nicknames) => set({ nicknames })} />
         </>
       ) : (
         <button

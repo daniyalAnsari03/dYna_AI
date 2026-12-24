@@ -27,7 +27,7 @@ import { amount, listProducts, typedNumber, type Product } from "@/lib/businessW
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
-import { ChoiceField, EXAMPLE, NumberField, TextField, useSaver } from "./forms";
+import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
 import { PdfButton } from "./SaleDetails";
 import { balanceLabel, CustomerField, DayField, Finder, LinesField, MethodField, personLine, readLines, saleNumber, useSpecials, type Line, type PriceKind } from "./SaleForms";
@@ -188,7 +188,7 @@ function OrderFields({
         )}
         <DayField label={paper === "order" ? "Wanted on" : "Valid until"} value={forDay} onChange={setForDay} />
       </div>
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
       {paper === "order" && <p className="text-[12.5px] leading-[1.45] text-text-secondary">Stock and money change only when you give the goods.</p>}
     </CheckedForm>
   );
@@ -297,7 +297,7 @@ export function RatesForm({ list, currency, busy, setBusy }: Busy & { list: Rate
   };
   return (
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
-      <TextField label="Name" value={name} maxLength={60} placeholder={EXAMPLE} autoFocus={list === null} onChange={setName} />
+      <TextField label="Name" value={name} maxLength={60} autoFocus={list === null} onChange={setName} />
       {people.length > 0 && (
         <div className={`${BOX} shrink-0`}>
           {people.map((person) => (
@@ -389,7 +389,7 @@ export function AreaForm({ area, busy, setBusy }: Busy & { area: Area | null }) 
         else void save(body, (id) => saveArea(id, body));
       }}
     >
-      <TextField label="Name" value={name} maxLength={60} placeholder={EXAMPLE} autoFocus={area === null} onChange={setName} />
+      <TextField label="Name" value={name} maxLength={60} autoFocus={area === null} onChange={setName} />
       <ChoiceField
         label="Who takes care of it"
         value={members.find((member) => member.user_id === seller)?.name ?? (seller === null ? "Nobody yet" : area?.seller)}

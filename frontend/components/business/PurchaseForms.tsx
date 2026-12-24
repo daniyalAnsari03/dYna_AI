@@ -17,7 +17,7 @@ import {
 import { returnable, today, type Method } from "@/lib/businessSales";
 import { amount, PHOTO_TYPES, typedNumber, unitsOf, uploadPhoto, type Product, type SentFile } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
-import { ChoiceField, EXAMPLE, NumberField, TextField } from "./forms";
+import { ChoiceField, NumberField, TextField } from "./forms";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
 import { UNITS } from "./ProductForm";
 import { DayField, Finder, MethodField } from "./SaleForms";
@@ -128,7 +128,7 @@ export function PurchaseForm({ person, expiry, currency, busy, setBusy }: Busy &
         </div>
       )}
       <div className="flex gap-3">
-        <TextField label="Bill number" value={billNo} maxLength={40} placeholder={EXAMPLE} onChange={setBillNo} />
+        <TextField label="Bill number" value={billNo} maxLength={40} onChange={setBillNo} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
 
@@ -307,7 +307,7 @@ export function PurchaseReturnForm({ bill, busy, setBusy }: Busy & { bill: Purch
         />
       ))}
       <p className="leading-[1.5] text-text-secondary">You have to pay the supplier less for these goods.</p>
-      <TextField label="Note" value={note} maxLength={300} placeholder={EXAMPLE} onChange={setNote} />
+      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }
@@ -326,7 +326,7 @@ export function PurchaseCancelForm({ bill, busy, setBusy }: Busy & { bill: Purch
       }}
     >
       <p className="leading-[1.5] text-text-secondary">The goods are removed from stock. The bill stays in the list as cancelled.</p>
-      <TextField label="Why" value={reason} maxLength={200} placeholder={EXAMPLE} onChange={setReason} />
+      <TextField label="Why" value={reason} maxLength={200} onChange={setReason} />
     </CheckedForm>
   );
 }
