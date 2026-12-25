@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { downloadOrder } from "@/lib/businessOrders";
 import type { Attention, BillView, Cell, ChartView, Column, Mark, Tile, View } from "@/lib/businessWork";
+import { PART } from "@/lib/businessSales";
 import { BOX, GHOST_BTN, IconBox, Pill, Row } from "./parts";
 import ReportChart, { ChatReportButton } from "./ReportChart";
 import { BillButton, PdfButton } from "./SaleDetails";
@@ -50,7 +51,7 @@ export function DataTable({ columns, rows, marks, label }: { columns: Column[]; 
         </thead>
         <tbody>
           {rows.map((row, at) => (
-            <tr key={at} className="h-[42px] border-t border-row-line first:border-t-0">
+            <tr key={at} className={typeof row[0] === "string" && row[0].startsWith(PART) ? "h-[30px] text-[12.5px] text-text-secondary [&>td]:!py-0.5 [&>td:first-child]:!pl-8 [&>td:first-child]:!font-normal" : "h-[42px] border-t border-row-line first:border-t-0"}>
               {row.map((value, index) => (
                 <td key={index} className={`py-2 ${cell(index)} ${index === 0 ? "min-w-[110px] font-medium [overflow-wrap:anywhere]" : ""}`}>
                   <CellText value={value} />

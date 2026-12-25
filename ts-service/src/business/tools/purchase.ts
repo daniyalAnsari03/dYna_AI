@@ -5,6 +5,7 @@ import { isDay } from "../rules/dates.js";
 import { checkBill as checked } from "../billCheck.js";
 import { purchaseTable, SUPPLIER_WORDS, supplierLedgerTable } from "../views.js";
 import { BOOKS, HEADS, maybeMoney, method, money, note, page, personId, productId, qty, range, unit } from "./fields.js";
+import { colourWord, sizeWord } from "./goods.js";
 import { daysOf, WRONG_DAYS } from "./reading.js";
 import { remember, supplierForModel } from "./shared.js";
 
@@ -122,6 +123,22 @@ export const getSupplierLedger = defineTool({
   },
 });
 
+const purchaseLine = {
+  product_id: Id.nullable().describe("The product from find_product; null when it is a new product."),
+  qty, unit,
+  cost: money("Buy price for one of the unit above, before the discount of the line."),
+  discount: maybeMoney("Discount of this line as an amount of money; null when there is none."),
+  expiry: Day.nullable().describe("Expiry date of these goods; null when none is written."),
+};
+const newProduct = {
+  name: z.string().min(1).max(120).describe("Name of the new product."),
+  category: z.string().max(60).nullable().describe("Category; null when none was said."),
+  retail: maybeMoney("Retail price per base unit; null when none was said."),
+  wholesale: maybeMoney("Wholesale price per base unit; null when none was said."),
+};
+const purchaseItems = <S extends z.ZodRawShape>(fresh: z.ZodObject<S>, when: string) =>
+  z.array(z.object({ ...purchaseLine, new_product: fresh.nullable().describe(when) })).min(1).max(200).describe("One entry per line of the bill.");
+
 export const preparePurchase = defineTool({
   name: "prepare_purchase", does: "prepare", agents: ["purchase"], short: "enter a supplier bill, also from a photo",
   description:
@@ -134,19 +151,7 @@ export const preparePurchase = defineTool({
     person_id: personId,
     bill_no: z.string().max(40).nullable().describe("The number on the supplier's bill; null when there is none."),
     date: Day.describe("The day on the bill; today when there is none."),
-    items: z.array(z.object({
-      product_id: Id.nullable().describe("The product from find_product; null when it is a new product."),
-      new_product: z.object({
-        name: z.string().min(1).max(120).describe("Name of the new product."),
-        category: z.string().max(60).nullable().describe("Category; null when none was said."),
-        retail: maybeMoney("Retail price per base unit; null when none was said."),
-        wholesale: maybeMoney("Wholesale price per base unit; null when none was said."),
-      }).nullable().describe("Only when product_id is null. Exactly one of the two is set."),
-      qty, unit,
-      cost: money("Buy price for one of the unit above, before the discount of the line."),
-      discount: maybeMoney("Discount of this line as an amount of money; null when there is none."),
-      expiry: Day.nullable().describe("Expiry date of these goods; null when none is written."),
-    })).min(1).max(200).describe("One entry per line of the bill."),
+    items: purchaseItems(z.object(newProduct), "Only when product_id is null. Exactly one of the two is set."),
     extra_cost: maybeMoney("Delivery or loading that the supplier charged; null when there is none."),
     tax: maybeMoney("Tax on the bill; null when there is none."),
     paid: maybeMoney("Money paid now. null when the whole bill was paid, so that the app takes the total; 0 when all of it is on credit."),
@@ -164,6 +169,26 @@ export const preparePurchase = defineTool({
   },
   busy: "Making the card",
   card: "purchase",
+  sizes: {
+    text: "Every size and colour is a line of its own. When it is in the shop, send its product_id from sizes_and_colours. When this size or colour is new, or the whole product is, send new_product with the name of the whole product and the size and colour: " +
+      "it joins the product with this name, or starts it. A line that says only '12 pieces, S to XXL' does not say how many of each size: ask, never split it yourself.",
+    input: {
+      items: purchaseItems(z.object({
+        ...newProduct,
+        name: z.string().min(1).max(120).describe("Name of the new product. With a size or colour: the name of the whole product without them, also when that product is in the shop already."),
+        size: sizeWord.nullable().describe("The size of this line exactly as it is written, such as XL or 38; null when the goods have no sizes. XL is not XXL."),
+        colour: colourWord.nullable().describe("The colour of this line; null when the goods have no colours."),
+      }), "Only when product_id is null: a new product, or a size or colour that a product does not have yet. Exactly one of the two is set."),
+    },
+    example: {
+      say: "6 example suits in green, size L, came from Example Wholesale at 1200, on credit",
+      input: {
+        person_id: S, bill_no: null, date: "2026-01-15",
+        items: [{ product_id: null, new_product: { name: "Example suit", category: null, retail: null, wholesale: null, size: "L", colour: "Green" }, qty: 6, unit: "piece", cost: 1200, discount: null, expiry: null }],
+        extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
+      },
+    },
+  },
 });
 
 export const preparePurchaseReturn = defineTool({

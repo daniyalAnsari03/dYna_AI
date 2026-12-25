@@ -1,9 +1,11 @@
+import { billRows } from "./rules/billRows.js";
 import type { Card, Cell } from "./cards.js";
-import { money, qty, signed } from "./rules/money.js";
+import { money, priceRange, qty, roundQty, signed } from "./rules/money.js";
+import { partsText, partText } from "./rules/variants.js";
 import { moment, shortDay } from "./rules/dates.js";
 import {
   weOwe, type Customer, type Ledger, type LedgerRow, type Order, type OrderKind, type OrderRow, type Overview, type Product, type Purchase, type PurchaseRow, type Sale, type SaleRow,
-  type StockHistory, type SupplierLedger, type SupplierLedgerRow, type RateList, type RateListRow,
+  type StockHistory, type Style, type SupplierLedger, type SupplierLedgerRow, type RateList, type RateListRow,
 } from "./store.js";
 
 /**
@@ -46,6 +48,28 @@ export function productTable(title: string, rows: readonly Product[], total: num
     ],
     rows: rows.map((row) => [row.name, stock(row), ...(costs ? [price(row.cost, currency)] : []), price(row.retail, currency), price(row.wholesale, currency)]),
     marks: rows.map((row) => mark(row.state)),
+  };
+}
+
+/** One row for each product; one in sizes and colours stands there once, with all it has. */
+export function goodsTable(title: string, rows: readonly (Product | Style)[], total: number, currency: string, note: string | null): View {
+  if (!rows.some((row) => "rows" in row)) return productTable(title, rows as Product[], total, currency, note);
+  const all = rows.map((row) => ("rows" in row ? row.rows : [row]));
+  const costs = all.some((parts) => parts.some((part) => part.cost !== undefined));
+  const range = (parts: readonly Product[], which: "retail" | "wholesale" | "cost") => priceRange(parts.map((part) => part[which]), currency);
+  return {
+    type: "table", title, note, total,
+    columns: [
+      { label: "Product", number: false }, { label: "In stock", number: true },
+      ...(costs ? [{ label: "Buy", number: true }] : []), { label: "Retail", number: true }, { label: "Wholesale", number: true },
+    ],
+    rows: rows.map((row, at) => {
+      const parts = all[at]!;
+      return ["rows" in row ? `${row.name}${title === "Products" ? "" : `: ${parts.map((part) => partText({ colour: part.colour ?? null, size: part.size ?? null }).replace(", ", " ")).join(", ")}`}` : row.name,
+        `${qty(roundQty(parts.reduce((sum, part) => sum + part.stock, 0)))} ${parts[0]?.base_unit ?? ""}`.trim(),
+        ...(costs ? [range(parts, "cost")] : []), range(parts, "retail"), range(parts, "wholesale")];
+    }),
+    marks: all.map((parts) => (parts.length === 0 ? null : parts.every((part) => part.state === "out") ? "out" : parts.some((part) => part.state !== "ok") ? "low" : null)),
   };
 }
 
@@ -98,6 +122,22 @@ export function historyTable(history: StockHistory, zone: string, note: string):
   };
 }
 
+/** The movements of a product in sizes and colours, each with its size and colour. */
+export function styleHistoryTable(history: { name: string; total: number; rows: readonly (StockHistory["rows"][number] & { part: string })[] }, zone: string): View {
+  return {
+    type: "table", title: `${history.name}: stock history`, note: "", total: history.total,
+    columns: [
+      { label: "When", number: false }, { label: "Which", number: false }, { label: "What", number: false }, { label: "Change", number: true },
+      { label: "Stock after", number: true }, { label: "By", number: false },
+    ],
+    rows: history.rows.map((row) => [
+      moment(zone, new Date(row.at)), row.part, `${REASONS[row.reason] ?? row.reason}${row.note === null ? "" : `: ${row.note}`}`,
+      signed(row.change), qty(row.stock_after), row.by,
+    ]),
+    marks: history.rows.map(() => null),
+  };
+}
+
 export function overviewTiles(overview: NonNullable<Overview["stock"]>, currency: string): Tile[] {
   const tiles: Tile[] = [
     { label: "Products", value: qty(overview.products), note: null },
@@ -113,9 +153,14 @@ export function overviewTiles(overview: NonNullable<Overview["stock"]>, currency
   return tiles;
 }
 
-export const attention = (overview: NonNullable<Overview["stock"]>) => overview.attention.map((row) => ({
-  text: row.name, value: row.stock <= 0 ? "out of stock" : `${stock(row)} left`, mark: (row.stock <= 0 ? "out" : "low") as Mark,
-}));
+export type Attention = { text: string; value: string; mark: Mark; say?: string };
+/** Of a product in sizes and colours it names the finished ones; the low ones only when nothing is finished. */
+export const attention = (overview: NonNullable<Overview["stock"]>): Attention[] => overview.attention.map((row) => {
+  if (row.parts === undefined) return { text: row.name, value: row.stock <= 0 ? "out of stock" : `${stock(row)} left`, mark: row.stock <= 0 ? "out" : "low" };
+  const out = row.parts.filter((part) => part.stock <= 0);
+  const text = `${row.name}: ${partsText(out.length > 0 ? out : row.parts)}`;
+  return out.length > 0 ? { text, value: "finished", mark: "out", say: `${text} finished` } : { text, value: "almost finished", mark: "low" };
+});
 
 /** What somebody owes, or what the shop owes back. */
 export const balanceText = (value: number, currency: string): string =>
@@ -143,16 +188,18 @@ export function saleView(sale: Sale, currency: string): View {
   const facts = [
     shortDay(sale.day), sale.person?.name ?? "Without a name", ...(back ? [`from sale ${sale.of_sale}`] : []),
     ...(sale.bill_discount > 0 ? [`discount ${money(sale.bill_discount, currency)}`] : []),
+    ...(sale.exchange_of === undefined ? [] : [`exchange for goods of sale ${sale.exchange_of}`]),
     `total ${money(sale.total, currency)}`, ...(sale.tax_rate === null ? [] : [`with ${money(sale.tax, currency)} GST (${qty(sale.tax_rate)}%)`]), ...(sale.returned > 0 ? [`returned ${money(sale.returned, currency)}`] : []),
     ...(back ? [] : [saleState(sale, currency).replace(/^[CP]/, (letter) => letter.toLowerCase())]),
   ];
   return {
     type: "table", title: `${back ? "Return" : "Sale"} ${sale.no}`, note: facts.join(", "), total: sale.items.length,
     columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true }, { label: "Amount", number: true }],
-    rows: sale.items.map((item) => [
-      item.name, `${qty(item.qty)} ${item.unit}`, money(item.price, currency), money(back ? item.net : item.qty * item.price - item.discount, currency),
-    ]),
-    marks: sale.items.map(() => null),
+    rows: billRows(sale.items,
+      (item) => [item.name, `${qty(item.qty)} ${item.unit}`, money(item.price, currency), money(back ? item.net : item.qty * item.price - item.discount, currency)],
+      (set) => [set.name, `${qty(set.qty)} set`, money(set.price, currency), money(set.qty * set.price, currency)],
+      (item, name) => [name, `${qty(item.qty)} ${item.unit}`, "", ""]),
+    marks: billRows(sale.items, () => [null], () => [null], () => [null]).map(() => null),
   };
 }
 
@@ -275,8 +322,11 @@ export function orderView(order: Order, currency: string): View {
   return {
     type: "table", title: `${ORDER_NAMES[order.kind]} ${order.no}`, note: facts.join(", "), total: order.items.length,
     columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true }, { label: "Amount", number: true }],
-    rows: order.items.map((item) => [item.name, `${qty(item.qty)} ${item.unit}`, money(item.price, currency), money(item.net, currency)]),
-    marks: order.items.map(() => null),
+    rows: billRows(order.items,
+      (item) => [item.name, `${qty(item.qty)} ${item.unit}`, money(item.price, currency), money(item.net, currency)],
+      (set) => [set.name, `${qty(set.qty)} set`, money(set.price, currency), money(set.qty * set.price, currency)],
+      (item, name) => [name, `${qty(item.qty)} ${item.unit}`, "", ""]),
+    marks: billRows(order.items, () => [null], () => [null], () => [null]).map(() => null),
   };
 }
 

@@ -7,7 +7,7 @@ import { dayIn, isDay, zoneOf } from "../business/rules/dates.js";
 import type { Role } from "../business/rules/roles.js";
 import type { DraftKind } from "../business/store.js";
 import { idSchema, line, parse, parseId, type Door, type Entry } from "./businessDoor.js";
-import { refuse } from "./businessStock.js";
+import { refuse, shownStyle } from "./businessStock.js";
 
 /** Supplier bills and suppliers on the screens. No model: the checks, the cards and the SQL of the chat. */
 
@@ -24,7 +24,9 @@ const purchasesSchema = z.strictObject({
 }).refine(({ from, to }) => from <= to);
 const findSchema = z.strictObject({ query: z.string().trim().min(1).max(100) });
 const noSchema = z.object({ no: z.coerce.number().int().positive().max(2_000_000_000) });
-const newProduct = z.strictObject({ name: line(120), category: line(60).nullable(), retail: Money.nullable(), wholesale: Money.nullable() });
+const newProduct = z.strictObject({ name: line(120), category: line(60).nullable(), retail: Money.nullable(), wholesale: Money.nullable(),
+  size: line(12).nullable().optional(), colour: line(24).nullable().optional(),
+});
 const purchaseSchema = z.strictObject({
   request_id: requestId, person_id: z.string().uuid(), bill_no: line(40).nullable(), date: day,
   items: z.array(z.strictObject({
@@ -60,9 +62,14 @@ export function purchaseRoutes(app: FastifyInstance, door: Door): void {
 
   /** Accounts have no page of products, but they pick products for a bill. */
   app.get("/business/purchases/products", async (request) => {
-    const { shop } = await enter(request, BOOKS);
+    const { shop, mine } = await enter(request, BOOKS);
     const { query } = parse(findSchema, request.query);
-    return { rows: (await shop.findProducts(query.trim(), 6)).rows };
+    const { rows } = await shop.findProducts(query.trim(), 6);
+    if (!mine.shop.sections.includes("variants")) return { rows };
+    // one row for all sizes and colours of a product
+    const ids = rows.flatMap((row) => row.style_id ?? []);
+    const styles = new Map((ids.length === 0 ? [] : await shop.styles(ids)).map((style) => [style.id, shownStyle(style)]));
+    return { rows: rows.map((row) => (row.style_id === undefined ? row : (styles.get(row.style_id) ?? row))) };
   });
 
   app.get("/business/purchases/:no", async (request) => {

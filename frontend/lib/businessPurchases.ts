@@ -1,6 +1,7 @@
 import { tsRequest } from "./api";
 import { today, type Customer, type Method, type Page, type SaleState } from "./businessSales";
-import { readPicture, type Product, type ShownCard } from "./businessWork";
+import type { Goods } from "./businessStyles";
+import { readPicture, type ShownCard } from "./businessWork";
 
 /** Supplier bills and suppliers of dYna Business: the shapes and the calls. Every figure comes finished from the server. */
 
@@ -66,7 +67,7 @@ export type PurchaseForm = {
   date: string;
   items: {
     product_id: string | null;
-    new_product: { name: string; category: string | null; retail: number | null; wholesale: number | null } | null;
+    new_product: { name: string; category: string | null; retail: number | null; wholesale: number | null; size?: string | null; colour?: string | null } | null;
     qty: number;
     unit: string;
     cost: number;
@@ -91,7 +92,7 @@ export function listPurchases(query: { from: string; to: string; state: SaleStat
 }
 /** The products that fit best; also for accounts, who have no page of products. */
 export const findProducts = async (query: string) =>
-  (await tsRequest<{ rows: Product[] }>(`/business/purchases/products?${new URLSearchParams({ query })}`)).rows;
+  (await tsRequest<{ rows: Goods[] }>(`/business/purchases/products?${new URLSearchParams({ query })}`)).rows;
 export const getPurchase = (no: number) => tsRequest<Purchase>(`/business/purchases/${no}`);
 export const getBillPhoto = (no: number) => readPicture(`/business/purchases/${no}/photo`);
 

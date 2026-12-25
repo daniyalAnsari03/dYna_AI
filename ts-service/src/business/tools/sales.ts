@@ -5,6 +5,7 @@ import { defineTool } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { LEDGER_WORDS, ledgerTable, ORDER_NAMES, orderTable, orderState, rateListTable, rateTable, saleTable, saleView } from "../views.js";
 import { ALL, BOOKS, HEADS, maybeMoney, method, money, note, page, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
+import { eachSize, itemsBesideSets, SELL_SIZES, ALL_SIZES, soldSets, withSets } from "./goods.js";
 import { daysOf, OFFERS, openOrder, openSale, ORDERS, saleForModel, sees, WRONG_DAYS } from "./reading.js";
 import { personForModel, remember } from "./shared.js";
 
@@ -145,6 +146,17 @@ export const prepareSale = defineTool({
   },
   busy: "Making the card",
   card: "sale",
+  toInput: withSets,
+  sizes: {
+    text: SELL_SIZES, input: { items: itemsBesideSets("is sold"), sets: soldSets },
+    example: {
+      say: "1 set of the black example suit sold",
+      input: {
+        person_id: null, price_kind: "retail", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 1, price: null }],
+        bill_discount: null, paid: null, method: "cash", due_on: null, date: "2026-01-15", note: null,
+      },
+    },
+  },
 });
 
 export const prepareSaleReturn = defineTool({
@@ -165,6 +177,35 @@ export const prepareSaleReturn = defineTool({
   busy: "Making the card",
   card: "sale_return",
   toInput: (input, run) => ({ ...input, date: run.today }),
+});
+
+export const prepareExchange = defineTool({
+  name: "prepare_exchange", does: "prepare", agents: ["sales"], short: "exchange goods: some come back, others go out",
+  description:
+    `Prepares ONE card for an exchange: goods of an old bill come back and other goods go out. ${NOTHING_SAVED}` +
+    "Use it whenever a customer brings something back and takes something else instead, such as another size or colour. " +
+    "Do not use it when nothing goes out (prepare_sale_return), and never write an exchange as a return and a sale on two cards. " +
+    "Call get_sale for the goods that come back and find_product for those that go out. " +
+    "The app works out the difference. It returns the value of both sides and who pays how much.",
+  input: {
+    sale_no: saleNo, back: returned,
+    out: itemsBesideSets("goes out"), sets: soldSets,
+    settle: z.enum(["money", "credit"]).describe("How the difference is settled: money = paid or given back now; credit = it goes on the balance of the customer, only for a bill with a name. Take money when nothing was said and the bill has no name; ask when it has one. Nothing to ask when both sides are worth the same."),
+    method: method.describe("How the difference is paid; cash when nothing was said."),
+    note,
+  },
+  roles: HEADS, sections: ["variants"], step: 3,
+  example: {
+    say: "the blue M of bill 1042 came back, give a black XL",
+    input: {
+      sale_no: 1042, back: [{ product_id: P, qty: 1, unit: "piece" }],
+      out: [{ product_id: "00000000-0000-4000-8000-000000000002", qty: 1, unit: "piece", price: null, discount: null }], sets: null,
+      settle: "money", method: "cash", note: null,
+    },
+  },
+  busy: "Making the card",
+  card: "exchange",
+  toInput: (input, run) => ({ ...withSets(input), date: run.today }),
 });
 
 export const prepareSaleCancel = defineTool({
@@ -321,7 +362,14 @@ export const prepareOrder = defineTool({
   },
   busy: "Making the card",
   card: "order",
-  toInput: (input, run) => ({ ...input, date: run.today }),
+  toInput: (input, run) => ({ ...withSets(input), date: run.today }),
+  sizes: {
+    text: SELL_SIZES, input: { items: itemsBesideSets("is ordered"), sets: soldSets },
+    example: {
+      say: "Example Store wants 2 sets of the black example suit on Friday",
+      input: { person_id: C, price_kind: "wholesale", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 2, price: null }], deliver_on: "2026-01-16", note: null },
+    },
+  },
 });
 
 export const prepareOrderStatus = defineTool({
@@ -366,7 +414,14 @@ export const prepareQuotation = defineTool({
   },
   busy: "Making the card",
   card: "quotation",
-  toInput: (input, run) => ({ ...input, date: run.today }),
+  toInput: (input, run) => ({ ...withSets(input), date: run.today }),
+  sizes: {
+    text: SELL_SIZES, input: { items: itemsBesideSets("is offered"), sets: soldSets },
+    example: {
+      say: "make an offer for 100 blue mugs",
+      input: { person_id: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, discount: null }], sets: null, valid_until: null, note: null },
+    },
+  },
 });
 
 export const getRateList = defineTool({
@@ -437,5 +492,9 @@ export const prepareRateList = defineTool({
   example: { say: "Example Store always gets the blue mug for 390", input: { name: "Example Store", person_ids: [C], items: [{ product_id: P, price: 390 }] } },
   busy: "Making the card",
   card: "rate_list",
-  toInput: (input) => ({ ...input, list_id: null, full: false, rev: null, remove: false }),
+  toInput: async (input, run) => {
+    const items = await eachSize(run, input.items);
+    return "problem" in items ? items : { ...input, items, list_id: null, full: false, rev: null, remove: false };
+  },
+  sizes: { text: ALL_SIZES },
 });

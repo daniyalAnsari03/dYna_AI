@@ -4,7 +4,7 @@ import { useState } from "react";
 import Icon from "@/components/ui/icons";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { openDialog } from "@/lib/businessDialogs";
-import { dayLabel, downloadBill, getSale, returnable, type Sale } from "@/lib/businessSales";
+import { billRows, dayLabel, downloadBill, getSale, returnable, type Sale } from "@/lib/businessSales";
 import { amount } from "@/lib/businessWork";
 import { Facts } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
@@ -47,7 +47,7 @@ export function PdfButton({ label, run, className = MAIN_BTN }: { label: string;
 }
 
 /** One sale or return: lines, amounts, the bill, and what can still be done with it. */
-export default function SaleDetails({ no, leader, currency }: { no: number; leader: boolean; currency: string }) {
+export default function SaleDetails({ no, leader, variants = false, currency }: { no: number; leader: boolean; variants?: boolean; currency: string }) {
   const { data: sale, error } = useLoaded(String(no), () => getSale(no));
   if (sale === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
   const back = sale.kind === "return";
@@ -55,6 +55,7 @@ export default function SaleDetails({ no, leader, currency }: { no: number; lead
     ["Day", dayLabel(sale.day)],
     ["Customer", sale.person?.name ?? "Without a name"],
     ...(back ? [["From sale", String(sale.of_sale)] as [string, string]] : []),
+    ...(sale.exchange_of === undefined ? [] : [["Exchange for sale", String(sale.exchange_of)] as [string, string]]),
     ...(sale.bill_discount > 0 ? [["Before discount", amount(sale.subtotal)], ["Discount", amount(sale.bill_discount)]] as [string, string][] : []),
     ["Total", amount(sale.total)],
     ...(typeof sale.tax_rate === "number" ? [[`GST ${amount(sale.tax_rate)}% in it`, amount(sale.tax)] as [string, string]] : []),
@@ -76,12 +77,17 @@ export default function SaleDetails({ no, leader, currency }: { no: number; lead
         <DataTable
           label="Products"
           columns={[{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true }, { label: "Amount", number: true }]}
-          rows={sale.items.map((item) => [
-            item.name,
-            `${amount(item.qty)} ${item.unit}`,
-            amount(item.price),
-            amount(back ? item.net : Math.round((item.qty * item.price - item.discount) * 100) / 100),
-          ])}
+          rows={billRows(
+            sale.items,
+            (item) => [
+              item.name,
+              `${amount(item.qty)} ${item.unit}`,
+              amount(item.price),
+              amount(back ? item.net : Math.round((item.qty * item.price - item.discount) * 100) / 100),
+            ],
+            (set) => [set.name, `${amount(set.qty)} set`, amount(set.price), amount(Math.round(set.qty * set.price * 100) / 100)],
+            (item, name) => [name, `${amount(item.qty)} ${item.unit}`, "", ""],
+          )}
         />
       </div>
       <Facts rows={lines} />
@@ -91,6 +97,9 @@ export default function SaleDetails({ no, leader, currency }: { no: number; lead
         <div className={`${BOX} shrink-0`}>
           {returnable(sale).length > 0 && (
             <Row left={<IconBox name="back" />} title="Goods came back" sub="The customer gave goods back" onClick={() => openDialog({ kind: "return", sale })} />
+          )}
+          {variants && returnable(sale).length > 0 && (
+            <Row left={<IconBox name="box" />} title="Exchange" sub="Goods came back, other goods go out" onClick={() => openDialog({ kind: "exchange", sale })} />
           )}
           {sale.returns.length === 0 && (
             <Row left={<IconBox name="close" />} title={<span className="text-bad">Cancel the sale</span>} sub="It was a mistake" onClick={() => openDialog({ kind: "cancel", sale })} />

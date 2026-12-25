@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Cards } from "../business/drafts.js";
 import { METHODS, Money, type Inputs } from "../business/inputs.js";
 import { isProblem } from "../business/problems.js";
+import { usesSizes } from "../business/registry.js";
 import { cellsOf, cashReport, changesReport, duesReport, profitReport, reportTitle, salesReport, stockReport, type Made, type Report, type ReportDesk } from "../business/reports.js";
 import { REPORT_FORMATS, reportFile, type ReportFormat } from "../business/reportFile.js";
 import { whatText } from "../business/moneyViews.js";
@@ -40,8 +41,8 @@ const countSchema = z.strictObject({ request_id: requestId, method, date: day, c
 
 const days = { from: day, to: day };
 const REPORTS = {
-  profit: { roles: HEADS, schema: z.object({ ...days, group: z.enum(["none", "day", "month", "product", "category", "customer"]).default("none") }) },
-  sales: { roles: BOOKS, schema: z.object({ ...days, group: z.enum(["day", "month", "product", "category", "customer", "salesman"]).default("day") }) },
+  profit: { roles: HEADS, schema: z.object({ ...days, group: z.enum(["none", "day", "month", "product", "category", "customer", "size", "colour", "part"]).default("none") }) },
+  sales: { roles: BOOKS, schema: z.object({ ...days, group: z.enum(["day", "month", "product", "category", "customer", "salesman", "size", "colour", "part", "set"]).default("day") }) },
   dues: { roles: BOOKS, schema: z.object({ kind: z.enum(["collect", "pay"]).default("collect"), days: z.coerce.number().int().min(0).max(3650).default(0) }) },
   stock: { roles: HEADS, schema: z.object({ kind: z.enum(["value", "not_selling", "running_out"]).default("value"), days: z.coerce.number().int().min(1).max(365).default(60) }) },
   money: { roles: BOOKS, schema: z.object(days) },
@@ -145,6 +146,8 @@ export function moneyRoutes(app: FastifyInstance, door: Door): void {
     const { timezone, format, ...query } = (request.query ?? {}) as Record<string, unknown>;
     const { currency } = mine.shop;
     const own = zoneOf(parse(zone, timezone), currency);
+    // a shop without sizes and colours has nothing to split by them
+    if (!usesSizes(mine) && ["size", "colour", "part", "set"].includes(String(query.group))) throw new Refused(400, "invalid_request");
     const { report, data } = await made(name, query, { shop, currency, today: dayIn(own, new Date()), zone: own });
     if (format !== undefined) return sendFile(reply, mine.shop, report, reportTitle(report), parse(z.enum(REPORT_FORMATS), format));
     const { title, note: about, tiles, total, chart, remarks } = report;

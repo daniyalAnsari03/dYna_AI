@@ -112,7 +112,7 @@ function Overview({ business }: { business: MyBusiness }) {
               href={LOW_STOCK}
               left={<IconBox name="box" />}
               title={data.low === 1 ? "1 product is almost finished" : `${data.low} products are almost finished`}
-              sub={namesText(data.attention.slice(0, 2).map((row) => row.text), data.low)}
+              sub={namesText(data.attention.slice(0, 2).map((row) => row.say ?? row.text), data.low)}
               right={<span className="max-lg:hidden"><Pill tone="bad">Low stock</Pill></span>}
             />
           )}

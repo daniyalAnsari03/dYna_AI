@@ -38,12 +38,20 @@ export type SaleItem = {
   discount: number;
   net: number;
   returned_qty: number;
+  /** the line is part of a set, with its share of the price */
+  set?: InSet;
+  /** the product this size or colour belongs to */
+  style_id?: string;
 };
+export type InSet = { id: string; no: number; name: string; qty: number; price: number };
 export type Sale = {
   no: number;
   kind: "sale" | "return";
   day: string;
   of_sale: number | null;
+  price_kind: "retail" | "wholesale" | null;
+  /** the sale whose goods came back when this one was made */
+  exchange_of?: number;
   returns: number[];
   person: Customer | null;
   subtotal: number;
@@ -83,6 +91,7 @@ export type SaleForm = {
   person_id: string | null;
   price_kind: "retail" | "wholesale";
   items: { product_id: string; qty: number; unit: string; price: number | null; discount: number | null }[];
+  sets?: { set_id: string; colour: string | null; qty: number; price: number | null }[];
   bill_discount: number | null;
   /** null: all of it */
   paid: number | null;
@@ -119,6 +128,11 @@ export const checkReturn = (
   no: number,
   body: { items: { product_id: string; qty: number; unit: string }[]; refund: "cash" | "bank" | "credit"; note: string | null; date: string },
 ) => send(`/business/sales/${no}/return`, "POST", requestId, body);
+export const checkExchange = (
+  requestId: string,
+  no: number,
+  body: { back: { product_id: string; qty: number; unit: string }[]; out: SaleForm["items"]; settle: "money" | "credit"; method: Method; note: string | null; date: string },
+) => send(`/business/sales/${no}/exchange`, "POST", requestId, body);
 export const checkCancel = (requestId: string, no: number, body: { reason: string; date: string }) =>
   send(`/business/sales/${no}/cancel`, "POST", requestId, body);
 export const checkPayment = (requestId: string, id: string, body: { amount: number; method: Method; date: string; note: string | null }) =>
@@ -142,6 +156,17 @@ export function daysAgo(days: number): string {
 /** "24 Dec 2026" */
 export const dayLabel = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+
+// ---------------------------------------------------------------- sets on a bill
+
+/** A set is one row with its price; its products stand smaller below it. */
+export function billRows<T extends { name: string; set?: InSet }>(items: readonly T[], plain: (item: T) => string[], head: (set: InSet) => string[], part: (item: T, name: string) => string[]): string[][] {
+  return items.flatMap((item, at) => {
+    if (item.set === undefined) return [plain(item)];
+    return [...(items[at - 1]?.set?.no === item.set.no ? [] : [head(item.set)]), part(item, `${PART}${item.name}`)];
+  });
+}
+export const PART = "· ";
 
 // ---------------------------------------------------------------- returns
 

@@ -15,20 +15,28 @@ import {
   type Supplier,
 } from "@/lib/businessPurchases";
 import { returnable, today, type Method } from "@/lib/businessSales";
+import { across, cellKey, COLOURS, isStyle, joined, MAX_COLOURS, MAX_SIZES, partText, same, SIZE_SETS, type Goods, type Style } from "@/lib/businessStyles";
 import { amount, PHOTO_TYPES, typedNumber, unitsOf, uploadPhoto, type Product, type SentFile } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { ChoiceField, NumberField, TextField } from "./forms";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
 import { UNITS } from "./ProductForm";
-import { DayField, Finder, MethodField } from "./SaleForms";
+import { DayField, Finder, MethodField, pricesOf } from "./SaleForms";
+import { AddMore, BackRows, CameGrid, goodsRow } from "./StyleLines";
 import { owedLabel } from "./SupplierDialogs";
+import { Chip, WordChips } from "./variantParts";
 
 type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
 
 /** product null: something new, with its own selling price */
 export type PurchaseLine = {
   key: number; product: Product | null; name: string; qty: string; unit: string; cost: string; discount: string; retail: string; expiry: string;
+  /** a product in sizes or colours that is there; product is one of its rows */
+  style?: Style;
+  /** with sizes or colours: how many came of each, by cellKey */
+  sizes?: string[]; colours?: string[]; cells?: Record<string, string>;
 };
+const parted = (line: PurchaseLine) => (line.sizes ?? []).length + (line.colours ?? []).length > 0;
 export type PurchaseDraft = {
   supplier: Pick<Supplier, "id"> | null;
   billNo: string;
@@ -49,17 +57,39 @@ export function readPurchase(draft: PurchaseDraft): { form: Body } | { mistake: 
   const items: Body["items"] = [];
   for (const line of draft.lines) {
     const [qty, cost, discount, retail] = [line.qty, line.cost, line.discount, line.retail].map(typedNumber) as (number | null)[];
-    if (qty === null || !(qty! > 0)) return { mistake: `${line.name}: write how many came, as a number.` };
+    if (!parted(line) && (qty === null || !(qty! > 0))) return { mistake: `${line.name}: write how many came, as a number.` };
     if (line.unit.trim() === "") return { mistake: `${line.name}: write the unit, for example piece or kg.` };
     // an empty price is not free: 0 has to be written
     if (cost === null || Number.isNaN(cost)) return { mistake: `${line.name}: write the buy price as a number. For free goods write 0.` };
     if (Number.isNaN(discount)) return { mistake: `${line.name}: write the discount as a number.` };
     if (Number.isNaN(retail)) return { mistake: `${line.name}: write the retail price as a number.` };
+    if (parted(line)) {
+      const { sizes = [], colours = [] } = line;
+      if (sizes.length > MAX_SIZES) return { mistake: `${line.name}: at most ${MAX_SIZES} sizes.` };
+      if (colours.length > MAX_COLOURS) return { mistake: `${line.name}: at most ${MAX_COLOURS} colours.` };
+      const before = items.length;
+      for (const colour of across(colours)) {
+        for (const size of across(sizes)) {
+          const came = typedNumber(line.cells?.[cellKey(colour, size)] ?? "");
+          if (Number.isNaN(came)) return { mistake: `${line.name}, ${partText({ colour, size })}: write only a number.` };
+          if (came === null || came === 0) continue;
+          const row = line.style?.rows.find((item) => same(item.colour, colour) && same(item.size, size));
+          items.push({
+            product_id: row?.id ?? null,
+            new_product: row === undefined ? { name: line.name, category: null, retail: line.style === undefined ? retail! : null, wholesale: null, size, colour } : null,
+            qty: came, unit: line.unit.trim(), cost: cost!, discount: null, expiry: line.expiry || null,
+          });
+        }
+      }
+      if (items.length === before) return { mistake: `${line.name}: write how many came.` };
+      continue;
+    }
     items.push({
       product_id: line.product?.id ?? null, new_product: line.product === null ? { name: line.name, category: null, retail: retail!, wholesale: null } : null,
       qty: qty!, unit: line.unit.trim(), cost: cost!, discount: discount!, expiry: line.expiry || null,
     });
   }
+  if (items.length > 200) return { mistake: "This is too much for one bill. Make two." };
   const [extra, tax] = [typedNumber(draft.extra), typedNumber(draft.tax)];
   if (Number.isNaN(extra)) return { mistake: "Delivery: write only a number." };
   if (Number.isNaN(tax)) return { mistake: "Tax: write only a number." };
@@ -76,7 +106,7 @@ export function readPurchase(draft: PurchaseDraft): { form: Body } | { mistake: 
 
 const purchaseNumber = (saved: string | null) => Number(/^Saved\. This is purchase (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
 
-export function PurchaseForm({ person, expiry, currency, busy, setBusy }: Busy & { person: Supplier | null; expiry: boolean; currency: string }) {
+export function PurchaseForm({ person, expiry, variants = false, currency, busy, setBusy }: Busy & { person: Supplier | null; expiry: boolean; variants?: boolean; currency: string }) {
   const [supplier, setSupplier] = useState<Supplier | null>(person);
   const [billNo, setBillNo] = useState("");
   const [lines, setLines] = useState<PurchaseLine[]>([]);
@@ -94,11 +124,14 @@ export function PurchaseForm({ person, expiry, currency, busy, setBusy }: Busy &
     else openDialog({ kind: "purchase", no });
   });
   const change = (key: number, more: Partial<PurchaseLine>) => setLines((now) => now.map((line) => (line.key === key ? { ...line, ...more } : line)));
-  const add = (product: Product | null, name: string) => {
+  const add = (item: Goods | null, name: string) => {
     checked.setError(null);
+    if (item !== null && lines.some((line) => (line.style ?? line.product)?.id === item.id && isStyle(item))) return;
+    const style = item !== null && isStyle(item) ? item : undefined;
+    const product = style?.rows[0] ?? (item as Product | null);
     next.current += 1;
     const key = next.current;
-    setLines((now) => [...now, { key, product, name, qty: "", unit: product?.base_unit ?? "piece", cost: "", discount: "", retail: "", expiry: "" }]);
+    setLines((now) => [...now, { key, product, name, qty: "", unit: product?.base_unit ?? "piece", cost: "", discount: "", retail: "", expiry: "", ...(style && { style, sizes: style.sizes, colours: style.colours, cells: {} }) }]);
   };
   const submit = () => {
     const read = readPurchase({ supplier, billNo, lines, extra, tax, part, paid, method, date, photo });
@@ -135,18 +168,29 @@ export function PurchaseForm({ person, expiry, currency, busy, setBusy }: Busy &
       {lines.length > 0 && (
         <div className={`${BOX} shrink-0`}>
           {lines.map((line) => (
-            <LineFields key={line.key} line={line} expiry={expiry} onChange={(more) => change(line.key, more)} onRemove={() => setLines((now) => now.filter((item) => item.key !== line.key))} />
+            <LineFields key={line.key} line={line} expiry={expiry} variants={variants} onChange={(more) => change(line.key, more)} onRemove={() => setLines((now) => now.filter((item) => item.key !== line.key))} />
           ))}
         </div>
       )}
-      <Finder<Product>
-        label={lines.length === 0 ? "Product" : "Another product"}
-        find={findProducts}
-        row={(item) => ({ key: item.id, title: item.name, sub: `${amount(item.stock)} ${item.base_unit} in stock`, right: item.cost === undefined || item.cost === null ? "" : `last ${amount(item.cost)}` })}
-        onPick={(product) => add(product, product.name)}
-        onNew={(name) => add(null, name)}
-        none="No product was found."
-      />
+      <AddMore first={!variants || lines.length === 0}>
+        {(close) => (
+          <Finder<Goods>
+            label={lines.length === 0 ? "Product" : "Another product"}
+            autoFocus={variants && lines.length > 0}
+            find={findProducts}
+            row={(item) => ({ ...goodsRow(item, null), right: item.cost === undefined || item.cost === null ? "" : `last ${amount(item.cost)}` })}
+            onPick={(item) => {
+              add(item, item.name);
+              close();
+            }}
+            onNew={(name) => {
+              add(null, name);
+              close();
+            }}
+            none="No product was found."
+          />
+        )}
+      </AddMore>
 
       <div className="flex gap-3">
         <NumberField label="Delivery cost" value={extra} after={currency} onChange={setExtra} />
@@ -180,32 +224,37 @@ function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) 
 function LineFields({
   line,
   expiry,
+  variants,
   onChange,
   onRemove,
 }: {
   line: PurchaseLine;
   expiry: boolean;
+  variants: boolean;
   onChange: (more: Partial<PurchaseLine>) => void;
   onRemove: () => void;
 }) {
   const { product } = line;
   const units = product === null ? [] : unitsOf(product);
   const size = units.find((unit) => unit.name === line.unit)?.contains ?? 1;
-  const last = product?.cost ?? null;
+  const last = (line.style ?? product)?.cost ?? null;
+  const parts = parted(line);
   return (
-    <fieldset className="flex flex-col gap-3 border-t border-row-line px-4 py-3.5 first:border-t-0">
+    <fieldset className="flex min-w-0 flex-col gap-3 border-t border-row-line px-4 py-3.5 first:border-t-0">
       <legend className="sr-only">{line.name}</legend>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
           {line.name}
           <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">
-            {product === null ? "New product" : `${amount(product.stock)} ${product.base_unit} in stock`}
+            {product === null ? "New product" : line.style !== undefined ? goodsRow(line.style, null).sub : `${amount(product.stock)} ${product.base_unit} in stock`}
           </span>
         </p>
         <RemoveButton name={line.name} onClick={onRemove} />
       </div>
+      {product === null && variants && <NewParts line={line} onChange={onChange} />}
+      {parts && <CameGrid own={line.style !== undefined} sizes={line.sizes ?? []} colours={line.colours ?? []} cells={line.cells ?? {}} onChange={onChange} />}
       <div className="grid grid-cols-2 gap-3">
-        <NumberField label="How many" value={line.qty} autoFocus after={units.length === 1 ? line.unit : undefined} onChange={(qty) => onChange({ qty })} />
+        {!parts && <NumberField label="How many" value={line.qty} autoFocus after={units.length === 1 ? line.unit : undefined} onChange={(qty) => onChange({ qty })} />}
         {product === null ? (
           <TextField label="Unit" value={line.unit} maxLength={30} suggestions={UNITS} onChange={(unit) => onChange({ unit })} />
         ) : (
@@ -229,11 +278,40 @@ function LineFields({
           placeholder={last === null ? "0" : `last ${amount(Math.round(last * size * 100) / 100)}`}
           onChange={(cost) => onChange({ cost })}
         />
-        <NumberField label="Discount" value={line.discount} onChange={(discount) => onChange({ discount })} />
+        {!parts && <NumberField label="Discount" value={line.discount} onChange={(discount) => onChange({ discount })} />}
         {product === null && <NumberField label={`Retail price per ${line.unit.trim() || "unit"}`} value={line.retail} onChange={(retail) => onChange({ retail })} />}
         {expiry && <DayField label="Expires" value={line.expiry} onChange={(day) => onChange({ expiry: day })} />}
       </div>
     </fieldset>
+  );
+}
+
+/** A new product on the bill may come in sizes and colours too. */
+function NewParts({ line, onChange }: { line: PurchaseLine; onChange: (more: Partial<PurchaseLine>) => void }) {
+  const [open, setOpen] = useState(parted(line));
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="ui-focus self-start rounded text-text-secondary hover:text-text">
+        <Icon name="plus" size={15} className="mr-1 inline-block align-[-2px]" />
+        It has sizes or colours
+      </button>
+    );
+  }
+  const { sizes = [], colours = [] } = line;
+  return (
+    <>
+      <WordChips title="Colours" dots words={COLOURS} chosen={colours} own="Write a colour" maxLength={24} onChange={(next) => onChange({ colours: next })} />
+      <div>
+        <div className="mb-2 flex flex-wrap gap-2">
+          {SIZE_SETS.map((set) => (
+            <Chip key={set.name} on={false} onClick={() => onChange({ sizes: joined(sizes, set.sizes) })}>
+              {set.name}
+            </Chip>
+          ))}
+        </div>
+        <WordChips title="Sizes" words={[]} chosen={sizes} own="Write a size" maxLength={12} onChange={(next) => onChange({ sizes: next })} />
+      </div>
+    </>
   );
 }
 
@@ -279,10 +357,11 @@ function PhotoField({ photo, onChange }: { photo: SentFile | null; onChange: (ph
   );
 }
 
-export function PurchaseReturnForm({ bill, busy, setBusy }: Busy & { bill: Purchase }) {
+export function PurchaseReturnForm({ bill, variants = false, currency = "", busy, setBusy }: Busy & { bill: Purchase; variants?: boolean; currency?: string }) {
   const items = returnable(bill);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
+  const prices = pricesOf(bill.items);
   const checked = useChecked(setBusy, () => openDialog({ kind: "purchase", no: bill.no }));
   const submit = () => {
     const back: { product_id: string; qty: number; unit: string }[] = [];
@@ -297,7 +376,10 @@ export function PurchaseReturnForm({ bill, busy, setBusy }: Busy & { bill: Purch
   };
   return (
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
-      {items.map(({ product_id, name, unit, left }) => (
+      {variants && (
+        <BackRows sold="bought" items={items.map((item) => ({ ...item, price: prices.get(item.product_id) ?? null }))} typed={typed} currency={currency} onType={(id, value) => setTyped((now) => ({ ...now, [id]: value }))} />
+      )}
+      {!variants && items.map(({ product_id, name, unit, left }) => (
         <NumberField
           key={product_id}
           label={`${name} (up to ${amount(left)})`}

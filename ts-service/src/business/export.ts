@@ -6,9 +6,12 @@ import type { Product, Shop } from "./store.js";
 export async function exportProducts(shop: Shop, products: readonly Product[], day: string): Promise<Buffer> {
   // a role that may not see purchase prices has no such field, so it has no such column
   const costs = products.some((product) => product.cost !== undefined);
+  // a shop with sizes and colours gets them in columns of their own, as the import reads them
+  const sizes = shop.sections.includes("variants") && products.some((product) => product.style_id !== undefined);
   type Line = [heading: string, type: ColumnType, value: (product: Product) => string | number | null];
   const lines: Line[] = [
-    ["Product", "text", (p) => p.name],
+    ["Product", "text", (p) => (sizes ? (p.style ?? p.name) : p.name)],
+    ...(sizes ? [["Colour", "text", (p) => p.colour ?? null] satisfies Line, ["Size", "text", (p) => p.size ?? null] satisfies Line] : []),
     ["Category", "text", (p) => p.category],
     ["Unit", "text", (p) => p.base_unit],
     ["In stock", "number", (p) => p.stock],

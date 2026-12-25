@@ -22,15 +22,17 @@ import {
   type RateItem,
   type RateList,
 } from "@/lib/businessOrders";
-import { dayLabel, listCustomers, today, type Customer, type Method } from "@/lib/businessSales";
-import { amount, listProducts, typedNumber, type Product } from "@/lib/businessWork";
+import { billRows, dayLabel, listCustomers, today, type Customer, type Method } from "@/lib/businessSales";
+import { listSets, type SetPick } from "@/lib/businessSets";
+import { baseUnit, isStyle, listGoods, type Goods } from "@/lib/businessStyles";
+import { amount, listProducts, typedNumber } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
 import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
 import { PdfButton } from "./SaleDetails";
-import { balanceLabel, CustomerField, DayField, Finder, LinesField, MethodField, personLine, readLines, saleNumber, useSpecials, type Line, type PriceKind } from "./SaleForms";
+import { balanceLabel, CustomerField, DayField, Finder, goodsTotal, LinesField, LiveTotal, MethodField, personLine, readGoods, saleNumber, useSpecials, type Line, type PriceKind } from "./SaleForms";
 import { useLoaded } from "./useLoaded";
 
 /** Orders, quotations, price lists and areas: the dialogs. */
@@ -72,9 +74,12 @@ export function OrderDetails({ paper, no, leader, orders, currency }: { paper: O
             { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true },
             ...(discounted ? [{ label: "Discount", number: true }] : []), { label: "Amount", number: true },
           ]}
-          rows={order.items.map((item) => [
-            item.name, `${amount(item.qty)} ${item.unit}`, amount(item.price), ...(discounted ? [item.discount > 0 ? amount(item.discount) : "—"] : []), amount(item.net),
-          ])}
+          rows={billRows(
+            order.items,
+            (item) => [item.name, `${amount(item.qty)} ${item.unit}`, amount(item.price), ...(discounted ? [item.discount > 0 ? amount(item.discount) : "—"] : []), amount(item.net)],
+            (set) => [set.name, `${amount(set.qty)} set`, amount(set.price), ...(discounted ? ["—"] : []), amount(Math.round(set.qty * set.price * 100) / 100)],
+            (item, name) => [name, `${amount(item.qty)} ${item.unit}`, "", ...(discounted ? [""] : []), ""],
+          )}
         />
       </div>
       <Facts rows={facts} />
@@ -102,7 +107,7 @@ export function OrderDetails({ paper, no, leader, orders, currency }: { paper: O
   );
 }
 
-const savedNumber = (saved: string | null) => Number(/^Saved\. This is (?:order|quotation) (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
+const savedNumber = (saved: string | null) => Number(/^Saved\. This is (?:order|quotation|price offer) (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
 
 /** A new order or quotation; from a quotation its lines and prices are there already. */
 export function OrderForm({
@@ -111,30 +116,46 @@ export function OrderForm({
   from,
   shopKind,
   customers,
+  variants = false,
   currency,
   busy,
   setBusy,
-}: Busy & { paper: OrderKind; person: Customer | null; from: Order | null; shopKind: Kind; customers: boolean; currency: string }) {
+}: Busy & { paper: OrderKind; person: Customer | null; from: Order | null; shopKind: Kind; customers: boolean; variants?: boolean; currency: string }) {
+  const single = (from?.items ?? []).filter((item) => item.set === undefined);
   // the products as they are now, for their units and stock
-  const { data: products, error } = useLoaded(`order-from-${from?.no ?? 0}`, async () => {
-    const found = await Promise.all((from?.items ?? []).map(async (item) => (await listProducts({ filter: "all", query: item.name, category: null, offset: 0 })).rows.find((row) => row.id === item.product_id)));
-    return found.filter((row) => row !== undefined);
+  const { data, error } = useLoaded(`order-from-${from?.no ?? 0}`, async () => {
+    const sets = (from?.items ?? []).some((item) => item.set !== undefined) ? await listSets() : [];
+    const found = await Promise.all(single.map(async (item) => (await listProducts({ filter: "all", query: item.name, category: null, offset: 0 })).rows.find((row) => row.id === item.product_id)));
+    return { products: found.filter((row) => row !== undefined), sets };
   });
-  if (products === null) return <Waiting error={error} />;
-  const lines = (from?.items ?? []).flatMap((item): Line[] => {
+  if (data === null) return <Waiting error={error} />;
+  const { products, sets } = data;
+  // a set comes back as a set, with the price of the offer
+  const parts = new Map((from?.items ?? []).flatMap((item) => (item.set === undefined ? [] : [[item.set.no, { set: item.set, product: item.product_id }] as const])));
+  const picks: SetPick[] = [];
+  const lost: string[] = [];
+  for (const { set, product } of parts.values()) {
+    const now = sets.find((row) => row.id === set.id);
+    const colour = now?.can.find((row) => row.products.includes(product));
+    if (now === undefined || colour === undefined) lost.push(set.name);
+    else picks.push({ set: now, colour: colour.colour, qty: String(set.qty), price: String(set.price) });
+  }
+  const lines = single.flatMap((item): Line[] => {
     const product = products.find((row) => row.id === item.product_id);
     return product === undefined ? [] : [{ product, qty: String(item.qty), unit: item.unit, price: String(item.price), discount: item.discount || null }];
   });
-  const gone = (from?.items ?? []).filter((item) => !products.some((row) => row.id === item.product_id)).map((item) => item.name);
+  const gone = [...single.filter((item) => !products.some((row) => row.id === item.product_id)).map((item) => item.name), ...lost];
   return (
     <OrderFields
       paper={paper}
       person={person}
       first={lines}
+      firstSets={picks}
       gone={gone}
       kind={from?.price_kind ?? (shopKind === "wholesale" ? "wholesale" : "retail")}
       both={shopKind === "both"}
       customers={customers}
+      variants={variants}
       currency={currency}
       busy={busy}
       setBusy={setBusy}
@@ -146,16 +167,20 @@ function OrderFields({
   paper,
   person,
   first,
+  firstSets,
   gone,
   kind: firstKind,
   both,
   customers,
+  variants,
+  currency,
   busy,
   setBusy,
-}: Busy & { paper: OrderKind; person: Customer | null; first: Line[]; gone: string[]; kind: PriceKind; both: boolean; customers: boolean; currency: string }) {
+}: Busy & { paper: OrderKind; person: Customer | null; first: Line[]; firstSets: SetPick[]; gone: string[]; kind: PriceKind; both: boolean; customers: boolean; variants: boolean; currency: string }) {
   const [customer, setCustomer] = useState<Customer | null>(person);
   const [kind, setKind] = useState<PriceKind>(firstKind);
   const [lines, setLines] = useState<Line[]>(first);
+  const [picks, setPicks] = useState<SetPick[]>(firstSets);
   const [forDay, setForDay] = useState("");
   const [note, setNote] = useState("");
   const special = useSpecials(customer);
@@ -167,17 +192,17 @@ function OrderFields({
 
   const submit = () => {
     if (paper === "order" && customer === null) return checked.setError("Choose the customer of the order.");
-    const read = readLines(lines, kind, special);
+    const read = readGoods(lines, picks, kind, special);
     if ("mistake" in read) return checked.setError(read.mistake);
     if (forDay !== "" && forDay < today()) return checked.setError("This date is in the past.");
-    const form: OrderBody = { kind: paper, person_id: customer?.id ?? null, price_kind: kind, items: read.items, for_day: forDay || null, date: today(), note: note.trim() || null };
+    const form: OrderBody = { kind: paper, person_id: customer?.id ?? null, price_kind: kind, items: read.items, ...(read.sets === undefined ? {} : { sets: read.sets }), for_day: forDay || null, date: today(), note: note.trim() || null };
     void checked.check((id) => checkOrder(id, form));
   };
   return (
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
       {gone.length > 0 && <p className="leading-[1.5] text-text-secondary">These are removed from your shop, so not in this order: {gone.join(", ")}</p>}
       {(customers || paper === "order") && <CustomerField customer={customer} label={paper === "order" ? "Customer" : "Customer (you can leave empty)"} onPick={setCustomer} />}
-      <LinesField lines={lines} setLines={setLines} kind={kind} special={special} onPick={() => checked.setError(null)} />
+      <LinesField lines={lines} setLines={setLines} kind={kind} special={special} onPick={() => checked.setError(null)} variants={variants} currency={currency} picks={picks} setPicks={setPicks} />
       <div className="flex gap-3">
         {both && (
           <ChoiceField
@@ -189,6 +214,7 @@ function OrderFields({
         <DayField label={paper === "order" ? "Wanted on" : "Valid until"} value={forDay} onChange={setForDay} />
       </div>
       <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+      <LiveTotal total={variants ? goodsTotal(lines, picks, kind, special) : null} currency={currency} />
       {paper === "order" && <p className="text-[12.5px] leading-[1.45] text-text-secondary">Stock and money change only when you give the goods.</p>}
     </CheckedForm>
   );
@@ -268,27 +294,47 @@ export function RatesDetails({ id, leader, currency }: { id: string; leader: boo
   );
 }
 
-type Priced = Pick<RateItem, "product_id" | "name" | "base_unit" | "retail" | "wholesale"> & { typed: string };
+type Priced = Pick<RateItem, "product_id" | "name" | "base_unit" | "retail" | "wholesale"> & {
+  typed: string;
+  /** all sizes and colours of one product: they get one price */
+  rows?: string[];
+};
+/** A saved list as the form shows it: a product whose sizes all have one price is one line. */
+export function pricedItems(items: readonly RateItem[]): Priced[] {
+  const styles = new Map<string, RateItem[]>();
+  for (const item of items) if (item.style_id !== undefined) styles.set(item.style_id, [...(styles.get(item.style_id) ?? []), item]);
+  const whole = (item: RateItem) => {
+    const rows = item.style_id === undefined ? [] : styles.get(item.style_id)!;
+    return rows.length > 1 && rows.every((row) => row.price === item.price) ? rows : null;
+  };
+  return items.flatMap((item) => {
+    const rows = whole(item);
+    if (rows === null) return [{ ...item, typed: String(item.price) }];
+    if (rows[0] !== item) return [];
+    return [{ ...item, product_id: item.style_id!, name: item.style ?? item.name, typed: String(item.price), rows: rows.map((row) => row.product_id) }];
+  });
+}
 
 /** What was typed, as the server wants it, or what is wrong with it. */
 export function readRates(name: string, items: readonly Priced[]): { items: { product_id: string; price: number }[] } | { mistake: string } {
   if (name.trim() === "") return { mistake: "Write the name of the price list." };
   if (items.length === 0) return { mistake: "Add at least one product." };
-  const prices = [];
+  const prices: { product_id: string; price: number }[] = [];
   for (const item of items) {
     const price = typedNumber(item.typed);
     if (price === null || Number.isNaN(price)) return { mistake: `${item.name}: write the special price as a number.` };
-    prices.push({ product_id: item.product_id, price });
+    for (const product_id of item.rows ?? [item.product_id]) prices.push({ product_id, price });
   }
+  if (prices.length > 500) return { mistake: "This is too much for one price list. Make two." };
   return { items: prices };
 }
 
 const CROSS = "ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text";
 
-export function RatesForm({ list, currency, busy, setBusy }: Busy & { list: RateList | null; currency: string }) {
+export function RatesForm({ list, variants = false, currency, busy, setBusy }: Busy & { list: RateList | null; variants?: boolean; currency: string }) {
   const [name, setName] = useState(list?.name ?? "");
   const [people, setPeople] = useState<{ id: string; name: string }[]>(list?.people ?? []);
-  const [items, setItems] = useState<Priced[]>(() => (list?.items ?? []).map((item) => ({ ...item, typed: String(item.price) })));
+  const [items, setItems] = useState<Priced[]>(() => pricedItems(list?.items ?? []));
   const checked = useChecked(setBusy, closeDialog);
   const submit = () => {
     const read = readRates(name, items);
@@ -347,13 +393,17 @@ export function RatesForm({ list, currency, busy, setBusy }: Busy & { list: Rate
           ))}
         </div>
       )}
-      <Finder<Product>
+      <Finder<Goods>
         label={items.length === 0 ? "Product" : "Another product"}
-        find={async (query) => (await listProducts({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
+        find={async (query) => (await (variants ? listGoods : listProducts)({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
         row={(item) => ({ key: item.id, title: item.name, sub: `Wholesale ${amount(item.wholesale)}`, right: amount(item.retail) })}
-        onPick={({ id, name: what, base_unit, retail, wholesale }) => {
+        onPick={(item) => {
           checked.setError(null);
-          setItems((now) => (now.some((item) => item.product_id === id) ? now : [...now, { product_id: id, name: what, base_unit, retail, wholesale, typed: "" }]));
+          const { id, name: what, retail, wholesale } = item;
+          const rows = isStyle(item) ? item.rows.map((row) => row.id) : undefined;
+          const added: Priced = { product_id: id, name: what, base_unit: isStyle(item) ? baseUnit(item) : item.base_unit, retail, wholesale, typed: "", rows };
+          // the price for the whole product takes the place of prices for single sizes
+          setItems((now) => (now.some((row) => row.product_id === id) ? now : [...now.filter((row) => !rows?.includes(row.product_id)), added]));
         }}
         none="No product was found."
       />

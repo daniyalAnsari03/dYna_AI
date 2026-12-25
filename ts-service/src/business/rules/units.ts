@@ -1,3 +1,5 @@
+import { GAZ } from "./variants.js";
+
 /** Units of a product: stock and prices are always kept per base unit. */
 
 export type Unit = { name: string; contains: number };
@@ -13,6 +15,9 @@ const SPELLINGS: Record<string, string> = {
   gm: "g", gram: "g", gms: "g",
   l: "litre", ltr: "litre", lt: "litre", liter: "litre",
   btl: "bottle",
+  yard: "gaz", yd: "gaz", gazz: "gaz", gaj: "gaz", guz: "gaz",
+  meter: "metre", mtr: "metre",
+  than: "thaan",
 };
 
 /** Sizes that are the same in every shop. */
@@ -22,7 +27,14 @@ const FIXED: Record<string, Record<string, number>> = {
   g: { kg: 1000 },
   litre: { ml: 0.001 },
   ml: { litre: 1000 },
+  gaz: { metre: Math.round(1e6 / GAZ) / 1e6 },
+  metre: { gaz: GAZ },
 };
+/** Cloth that is kept in gaz can be sold in metre and the other way round, also when nobody wrote that down. */
+export function lengthUnit(product: Units): Unit | null {
+  const [other] = { gaz: ["metre"], metre: ["gaz"] }[unitKey(product.base_unit)] ?? [];
+  return other === undefined || product.units.some((unit) => unitKey(unit.name) === other) ? null : { name: other, contains: FIXED[unitKey(product.base_unit)]![other]! };
+}
 
 export function unitKey(name: string): string {
   const word = name.trim().toLowerCase().replace(/[.\s]+/g, " ").trim();

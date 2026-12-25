@@ -1,6 +1,6 @@
 import { Agent, getDefaultModelSettings, handoff, type Model } from "@openai/agents";
 import { z } from "zod";
-import { AGENTS, allowed, BUILT_STEP, SPECIALISTS, skillOf, toolFor, type AgentId, type Run, type Step } from "./registry.js";
+import { AGENTS, allowed, BUILT_STEP, SPECIALISTS, skillOf, toolFor, usesSizes, type AgentId, type Run, type Step } from "./registry.js";
 import { longDay } from "./rules/dates.js";
 import type { Role, Section } from "./rules/roles.js";
 import { TOOLS } from "./tools/index.js";
@@ -23,7 +23,7 @@ const JOBS: Record<AgentId, { about: string; roles: readonly Role[]; step: Step 
 
 /** The step in which a section starts to work (plan, section 13). A section that is on can still be empty. */
 const SECTION_STEP: Record<Section, Step> = {
-  products: 2, stock: 2, sales: 3, customers: 3, purchases: 4, suppliers: 4, cash: 5, expenses: 5,
+  products: 2, stock: 2, variants: 2, sales: 3, customers: 3, purchases: 4, suppliers: 4, cash: 5, expenses: 5,
   orders: 6, quotations: 6, salesmen: 6, warehouse: 7, expiry: 7, tax: 7, salary: 7,
 };
 
@@ -118,7 +118,7 @@ export function buildAgents(run: Run, facts: Facts, model: string | Model): Agen
   const ids = (["front_desk", ...SPECIALISTS] as const).filter((id) => active(id, run) && (id === "front_desk" || toolsOf(id, run).some((item) => item.agents[0] === id)));
   const agents = new Map<AgentId, Agent>(ids.map((id) => [id, new Agent({
     name: id,
-    instructions: `${skillOf(id)}\n\n---\n\n${tail}`,
+    instructions: `${skillOf(id, usesSizes(run.mine))}\n\n---\n\n${tail}`,
     model,
     modelSettings: settingsFor(model),
     tools: toolsOf(id, run).map((item) => toolFor(item, run)),

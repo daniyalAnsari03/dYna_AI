@@ -7,6 +7,7 @@ import { say } from "@/lib/businessDialogs";
 import { allowCard, denyCard, type ShownCard } from "@/lib/businessWork";
 import { CardContent } from "./BusinessCard";
 import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
+import { halfWritten } from "./variantParts";
 
 /**
  * A form in two steps: the server works out the card with its figures and
@@ -89,12 +90,14 @@ export function CheckedForm({
   busy,
   onCheck,
   saveLabel,
+  checkLabel = "Continue",
   children,
 }: {
   checked: Checked;
   busy: boolean;
   onCheck: () => void;
   saveLabel?: string;
+  checkLabel?: string;
   children: ReactNode;
 }) {
   if (checked.card !== null) return <CheckedCard checked={checked} busy={busy} saveLabel={saveLabel} />;
@@ -103,13 +106,16 @@ export function CheckedForm({
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) onCheck();
+        if (busy) return;
+        const word = halfWritten(event.currentTarget);
+        if (word !== null) checked.setError(word);
+        else onCheck();
       }}
     >
       {children}
       <ErrorLine>{checked.error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-        {busy ? "Checking…" : "Continue"}
+        {busy ? "Checking…" : checkLabel}
       </button>
     </form>
   );

@@ -28,6 +28,10 @@ export const getProfitReport = defineTool({
     "Nothing has to be called first. " +
     "It returns the figures and a report_id for a file, the same figures of the period before when there are any, and how many goods were sold without a known buy price. When that is not zero, say it: the profit is not complete.",
   input: { ...range, group_by: z.enum(["none", "day", "month", "product", "category", "customer"]).describe("none for one total; the others split the profit. Expenses are only in none, day and month.") },
+  sizes: {
+    text: "product is a whole product with all its sizes and colours; size, colour and part (one size and colour of one product) split it further.",
+    input: { group_by: z.enum(["none", "day", "month", "product", "category", "customer", "size", "colour", "part"]).describe("none for one total; the others split the profit. part is one size and colour of one product. Expenses are only in none, day and month.") },
+  },
   show: ["none", "table", "chart", "dashboard"], roles: HEADS, sections: ["sales"], step: 5,
   example: { say: "what was the profit this month?", input: { from: "2026-01-01", to: "2026-01-31", group_by: "none" } },
   busy: "Counting the profit",
@@ -48,6 +52,11 @@ export const getSalesReport = defineTool({
     group_by: z.enum(["day", "month", "product", "category", "customer", "salesman"]).describe("What one row stands for."),
     order: z.enum(["high", "low"]).describe("high = best first; low = slow sellers first."),
     limit: z.number().int().min(1).max(100).describe("How many rows; 10 for best or slow sellers."),
+  },
+  sizes: {
+    text: "product is a whole product with all its sizes and colours. Use size, colour or set for 'which size, colour or set sells best', and part for the single size and colour of a product. set counts only goods that were sold as a full set.",
+    input: { group_by: z.enum(["day", "month", "product", "category", "customer", "salesman", "size", "colour", "part", "set"]).describe("What one row stands for. size = S, M or 40 over all products; colour likewise; part = one size and colour of one product, such as 'Lawn Suit, Blue, M'; set = full sets.") },
+    example: { say: "which size sells best this month?", input: { from: "2026-01-01", to: "2026-01-31", group_by: "size", order: "high", limit: 10 } },
   },
   show: ["none", "table", "chart", "dashboard"], roles: BOOKS, sections: ["sales"], step: 5,
   example: { say: "what sells best this month?", input: { from: "2026-01-01", to: "2026-01-31", group_by: "product", order: "high", limit: 10 } },

@@ -1,26 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import { addProduct, amount, editProduct, listProducts, typedNumber, type Opening, type Product, type ProductForm as Form } from "@/lib/businessWork";
+import { addStyle, COLOURS, draftOf as styleDraft, joined, MAX_COLOURS, readStyleForm, type StyleForm, type StyleOpening, type Words } from "@/lib/businessStyles";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { NumberField, TextField, useSaver } from "./forms";
 import { ErrorLine, MAIN_BTN } from "./parts";
 import { LABEL } from "./SetupFields";
 import { useLoaded } from "./useLoaded";
+import { halfWritten, PickField, VariantGrid, WordChips } from "./variantParts";
 
 export const UNITS = ["piece", "kg", "gram", "litre", "packet", "box", "bottle", "bag", "metre", "dozen"];
 const shown = (value: number | null) => (value === null ? "" : amount(value));
 
-type Draft = {
-  name: string;
-  category: string;
+/** What stays when the person changes how the product is sold. */
+export type Shared = { name: string; category: string; retail: string; wholesale: string; cost: string };
+type Draft = Shared & {
   unit: string;
-  retail: string;
-  wholesale: string;
   low: string;
   qty: string;
-  cost: string;
   units: { name: string; contains: string }[];
   nicknames: string;
 };
@@ -76,32 +75,59 @@ export function readProductForm(draft: Draft): { form: Form; opening: Opening | 
   };
 }
 
+/** The form of a product that only has colours: one row for each colour. */
+function readColours(draft: Draft, colours: string[], cells: Record<string, string>): { form: StyleForm; opening: StyleOpening | null } | { mistake: string } {
+  const plain = readProductForm({ ...draft, qty: "", cost: "" });
+  if ("mistake" in plain) return plain;
+  const { name, category, retail, wholesale, cost } = draft;
+  const read = readStyleForm({ ...styleDraft(null), kind: "none", name, category, retail, wholesale, cost, colours, cells }, plain.form.base_unit);
+  return "mistake" in read ? read : { ...read, form: { ...read.form, units: plain.form.units, low_stock_at: plain.form.low_stock_at } };
+}
+
 /** A new product, or the details of one that is there. */
 export default function ProductForm({
   product,
   currency,
   busy,
   setBusy,
+  head,
+  start,
+  onShared,
+  words,
 }: {
   product: Product | null;
+  /** only in a shop with sizes and colours: the question above the fields, what was written before, and the colours */
+  head?: ReactNode;
+  start?: Shared;
+  onShared?: (shared: Shared) => void;
+  words?: Words;
   currency: string;
   busy: boolean;
   setBusy: (busy: boolean) => void;
 }) {
   const phone = useIsPhone();
-  const [draft, setDraft] = useState(() => draftOf(product));
+  const [draft, setDraft] = useState(() => ({ ...draftOf(product), ...start }));
+  const [colours, setColours] = useState<string[]>([]);
+  const [cells, setCells] = useState<Record<string, string>>({});
   const [more, setMore] = useState(product !== null && (product.units.length > 0 || product.nicknames.length > 0));
   const { save, error, setError } = useSaver(setBusy);
   const { data } = useLoaded("categories", () => listProducts({ filter: "all", query: "", category: null, offset: 0 }));
   const set = (part: Partial<Draft>) => {
     setError(null);
-    setDraft((now) => ({ ...now, ...part }));
+    const next = { ...draft, ...part };
+    setDraft(next);
+    onShared?.({ name: next.name, category: next.category, retail: next.retail, wholesale: next.wholesale, cost: next.cost });
   };
   const setUnit = (at: number, part: Partial<Draft["units"][number]>) =>
     set({ units: draft.units.map((unit, index) => (index === at ? { ...unit, ...part } : unit)) });
   const unit = draft.unit.trim() || "unit";
 
   const submit = () => {
+    if (colours.length > 0) {
+      const styled = readColours(draft, colours, cells);
+      if ("mistake" in styled) return setError(styled.mistake);
+      return void save(styled, (id) => addStyle(id, styled.form, styled.opening));
+    }
     const read = readProductForm(draft);
     if ("mistake" in read) return setError(read.mistake);
     const { form, opening } = read;
@@ -113,19 +139,60 @@ export default function ProductForm({
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) submit();
+        if (busy) return;
+        const half = halfWritten(event.currentTarget);
+        if (half === null) submit();
+        else setError(half);
       }}
     >
+      {head}
       <TextField label="Name" value={draft.name} maxLength={120} autoFocus={!phone} onChange={(name) => set({ name })} />
       <div className="flex gap-3">
-        <TextField label="Category" value={draft.category} maxLength={60} suggestions={data?.categories ?? []} onChange={(category) => set({ category })} />
+        {words === undefined ? (
+          <TextField label="Category" value={draft.category} maxLength={60} suggestions={data?.categories ?? []} onChange={(category) => set({ category })} />
+        ) : (
+          <PickField label="Category" value={draft.category} maxLength={60} words={joined(words.categories, data?.categories ?? [])} onChange={(category) => set({ category })} />
+        )}
         <TextField label="Unit" value={draft.unit} maxLength={30} suggestions={UNITS} onChange={(next) => set({ unit: next })} />
       </div>
       <div className="flex gap-3">
         <NumberField label="Retail price" value={draft.retail} after={currency} onChange={(retail) => set({ retail })} />
         <NumberField label="Wholesale price" value={draft.wholesale} after={currency} onChange={(wholesale) => set({ wholesale })} />
       </div>
-      {product === null && (
+      {words !== undefined && (
+        <WordChips
+          title="Colours, if it has any"
+          own="Write a colour"
+          maxLength={24}
+          dots
+          words={joined(words.colours, COLOURS)}
+          chosen={colours}
+          onChange={(next) => {
+            setError(next.length > MAX_COLOURS ? `One product can have ${MAX_COLOURS} colours.` : null);
+            setColours(next.slice(0, MAX_COLOURS));
+          }}
+        />
+      )}
+      {colours.length > 0 && (
+        <>
+          <div>
+            <p className={LABEL}>Stock now</p>
+            <VariantGrid
+              mode="edit"
+              sizes={[]}
+              colours={colours}
+              cells={cells}
+              numbers={(text) => typedNumber(text) || 0}
+              onChange={(key, text) => {
+                setError(null);
+                setCells((now) => ({ ...now, [key]: text }));
+              }}
+            />
+          </div>
+          <NumberField label={`Buy price per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
+        </>
+      )}
+      {product === null && colours.length === 0 && (
         <div className="flex gap-3">
           <NumberField label="Stock now" value={draft.qty} after={unit} onChange={(qty) => set({ qty })} />
           <NumberField label={`Buy price per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
@@ -161,7 +228,7 @@ export default function ProductForm({
               </button>
             )}
           </fieldset>
-          <TextField label="Other names, with commas" value={draft.nicknames} maxLength={400} onChange={(nicknames) => set({ nicknames })} />
+          {colours.length === 0 && <TextField label="Other names, with commas" value={draft.nicknames} maxLength={400} onChange={(nicknames) => set({ nicknames })} />}
         </>
       ) : (
         <button
@@ -169,7 +236,7 @@ export default function ProductForm({
           onClick={() => setMore(true)}
           className="ui-focus inline-flex items-center gap-1.5 self-start rounded text-text-secondary hover:text-text max-lg:py-1.5"
         >
-          <Icon name="chevronDown" size={15} /> Boxes, packs and other names
+          <Icon name="chevronDown" size={15} /> {colours.length === 0 ? "Boxes, packs and other names" : "Boxes and packs"}
         </button>
       )}
       <ErrorLine>{error}</ErrorLine>

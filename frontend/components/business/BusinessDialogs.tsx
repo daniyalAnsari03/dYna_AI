@@ -12,6 +12,7 @@ import { closeDialog, openDialog, say, useBusinessDialog, useSaid, type Business
 import { hasCash, hasExpenses } from "@/lib/businessMoney";
 import { PAPER, takesOrders } from "@/lib/businessOrders";
 import { hasPlaces } from "@/lib/businessPlaces";
+import { hasVariants } from "@/lib/businessStyles";
 import { monthLabel } from "@/lib/businessStaff";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
 import { CustomerDetails, CustomerForm, LedgerView } from "./CustomerDialogs";
@@ -25,10 +26,13 @@ import { GoodsDetails, LiesIn, MoveGoodsForm, PlaceForm } from "./PlaceForms";
 import ProductForm from "./ProductForm";
 import PurchaseDetails, { BillPhoto } from "./PurchaseDetails";
 import { PurchaseCancelForm, PurchaseForm, PurchaseReturnForm } from "./PurchaseForms";
+import ExchangeForm from "./ExchangeForm";
+import { SetForm } from "./SetForms";
 import SaleDetails from "./SaleDetails";
 import { CancelForm, PaymentForm, ReturnForm, SaleForm } from "./SaleForms";
 import { AdvanceForm, PaySalaryForm, PersonDetails, PersonForm, SalaryCancelForm, SalaryDetails, TaxForm } from "./StaffForms";
 import { CountForm, StockForm } from "./StockForms";
+import { ChangeStyle, NewProduct, StyleCountForm, StyleDetails, StyleHistory, StyleStockForm } from "./StyleForms";
 import { SupplierDetails, SupplierForm, SupplierLedgerView, SupplierPaymentForm } from "./SupplierDialogs";
 import { useLoaded } from "./useLoaded";
 
@@ -92,6 +96,19 @@ function titleOf(dialog: BusinessDialogState | null): string {
       return `Stock of ${dialog.product.name}`;
     case "count":
       return `Count ${dialog.product.name}`;
+    case "style":
+    case "style-history":
+      return dialog.style.name;
+    case "style-form":
+      return `Change ${dialog.style.name}`;
+    case "style-stock":
+      return `Stock of ${dialog.style.name}`;
+    case "style-count":
+      return `Count ${dialog.style.name}`;
+    case "set-form":
+      return dialog.set === null ? "New set" : "Change set";
+    case "exchange":
+      return `Exchange, sale ${dialog.sale.no}`;
     case "import":
       return "Add from Excel";
     case "product":
@@ -134,7 +151,7 @@ function titleOf(dialog: BusinessDialogState | null): string {
 }
 
 /** dialogs with a table */
-const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form"];
+const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form", "style", "style-form", "style-stock", "style-count", "style-history", "set-form"];
 
 /** Every form of the business pages, and the short line after saving. */
 export default function BusinessDialogs({ business, overInput }: { business: MyBusiness; overInput: boolean }) {
@@ -144,11 +161,19 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   const { currency } = business.shop;
 
   let content = null;
-  if (dialog?.kind === "add") content = <AddRows rows={ADD} />;
+  if (dialog?.kind === "add") content = <AddRows rows={hasVariants(business) ? [...ADD, ADD_SET] : ADD} />;
+  else if (dialog?.kind === "set-form") content = <SetForm key={dialog.set?.id ?? "new"} set={dialog.set} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "exchange") content = <ExchangeForm sale={dialog.sale} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "form" && dialog.product === null && hasVariants(business)) content = <NewProduct currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "style") content = <StyleDetails style={dialog.style} leader={leads(business)} places={hasPlaces(business)} />;
+  else if (dialog?.kind === "style-form") content = <ChangeStyle style={dialog.style} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "style-stock") content = <StyleStockForm style={dialog.style} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "style-count") content = <StyleCountForm style={dialog.style} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "style-history") content = <StyleHistory style={dialog.style} />;
   else if (dialog?.kind === "form") content = <ProductForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "stock") content = <StockForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "count") content = <CountForm product={dialog.product} currency={currency} busy={busy} setBusy={setBusy} />;
-  else if (dialog?.kind === "import") content = <ImportSteps busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "import") content = <ImportSteps variants={hasVariants(business)} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "history") content = <History product={dialog.product} />;
   else if (dialog?.kind === "product") {
     const { product } = dialog;
@@ -156,9 +181,9 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   }
   else if (dialog?.kind === "new-sale") {
     const { kind, sections } = business.shop;
-    content = <SaleForm person={dialog.person} shopKind={kind} customers={sections.includes("customers")} currency={currency} busy={busy} setBusy={setBusy} />;
-  } else if (dialog?.kind === "sale") content = <SaleDetails key={dialog.no} no={dialog.no} leader={leads(business)} currency={currency} />;
-  else if (dialog?.kind === "return") content = <ReturnForm sale={dialog.sale} busy={busy} setBusy={setBusy} />;
+    content = <SaleForm variants={hasVariants(business)} person={dialog.person} shopKind={kind} customers={sections.includes("customers")} currency={currency} busy={busy} setBusy={setBusy} />;
+  } else if (dialog?.kind === "sale") content = <SaleDetails key={dialog.no} no={dialog.no} leader={leads(business)} variants={hasVariants(business)} currency={currency} />;
+  else if (dialog?.kind === "return") content = <ReturnForm variants={hasVariants(business)} currency={currency} sale={dialog.sale} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "cancel") content = <CancelForm sale={dialog.sale} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "customer") content = <CustomerDetails person={dialog.person} role={business.me.role} orders={takesOrders(business)} currency={currency} />;
   else if (dialog?.kind === "customer-form") content = <CustomerForm person={dialog.person} leader={leads(business)} currency={currency} busy={busy} setBusy={setBusy} />;
@@ -166,10 +191,10 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "ledger") content = <LedgerView person={dialog.person} currency={currency} />;
   else if (dialog?.kind === "add-buying") content = <AddRows rows={ADD_BUYING} />;
   else if (dialog?.kind === "new-purchase") {
-    content = <PurchaseForm person={dialog.person} expiry={business.shop.sections.includes("expiry")} currency={currency} busy={busy} setBusy={setBusy} />;
+    content = <PurchaseForm variants={hasVariants(business)} person={dialog.person} expiry={business.shop.sections.includes("expiry")} currency={currency} busy={busy} setBusy={setBusy} />;
   } else if (dialog?.kind === "purchase") content = <PurchaseDetails key={dialog.no} no={dialog.no} leader={leads(business)} currency={currency} />;
   else if (dialog?.kind === "purchase-photo") content = <BillPhoto no={dialog.no} />;
-  else if (dialog?.kind === "purchase-return") content = <PurchaseReturnForm bill={dialog.bill} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "purchase-return") content = <PurchaseReturnForm variants={hasVariants(business)} currency={currency} bill={dialog.bill} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "purchase-cancel") content = <PurchaseCancelForm bill={dialog.bill} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "supplier") content = <SupplierDetails person={dialog.person} currency={currency} />;
   else if (dialog?.kind === "supplier-form") content = <SupplierForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
@@ -186,12 +211,12 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "new-order") {
     const { kind, sections } = business.shop;
     content = (
-      <OrderForm key={`${dialog.paper}-${dialog.from?.no ?? 0}`} paper={dialog.paper} person={dialog.person} from={dialog.from} shopKind={kind} customers={sections.includes("customers")} currency={currency} busy={busy} setBusy={setBusy} />
+      <OrderForm variants={hasVariants(business)} key={`${dialog.paper}-${dialog.from?.no ?? 0}`} paper={dialog.paper} person={dialog.person} from={dialog.from} shopKind={kind} customers={sections.includes("customers")} currency={currency} busy={busy} setBusy={setBusy} />
     );
   } else if (dialog?.kind === "order") content = <OrderDetails key={`${dialog.paper}-${dialog.no}`} paper={dialog.paper} no={dialog.no} leader={leads(business)} orders={takesOrders(business)} currency={currency} />;
   else if (dialog?.kind === "order-status") content = <OrderStatusForm order={dialog.order} status={dialog.status} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "rates") content = <RatesDetails id={dialog.id} leader={leads(business)} currency={currency} />;
-  else if (dialog?.kind === "rates-form") content = <RatesForm list={dialog.list} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "rates-form") content = <RatesForm variants={hasVariants(business)} list={dialog.list} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "rates-remove") content = <RatesRemoveForm list={dialog.list} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "area-form") content = <AreaForm area={dialog.area} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "add-place") content = <AddRows rows={ADD_PLACE} />;
@@ -212,7 +237,7 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
         title={titleOf(dialog)}
         onClose={closeDialog}
         busy={busy}
-        wide={dialog !== null && WIDE.includes(dialog.kind)}
+        wide={dialog !== null && (WIDE.includes(dialog.kind) || (dialog.kind === "form" && dialog.product === null && hasVariants(business)))}
       >
         {content}
       </BusinessDialog>
@@ -227,6 +252,8 @@ const ADD: readonly AddRow[] = [
   { title: "New product", sub: "Name, price and stock", icon: "box", dialog: { kind: "form", product: null } },
   { title: "Add from Excel", sub: "From an Excel file", icon: "file", dialog: { kind: "import" } },
 ];
+
+const ADD_SET: AddRow = { title: "New set", sub: "Some products with one price", icon: "box", dialog: { kind: "set-form", set: null } };
 
 const ADD_BUYING: readonly AddRow[] = [
   { title: "New supplier bill", sub: "Goods that came in, with their prices", icon: "file", dialog: { kind: "new-purchase", person: null } },

@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { Id, REASONS } from "../inputs.js";
 import { problem } from "../problems.js";
-import { defineTool } from "../registry.js";
+import { defineTool, usesSizes } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
-import { categoryTable, historyTable, productTable, REASONS as REASON_TEXT } from "../views.js";
+import { categoryTable, goodsTable, historyTable, productTable, REASONS as REASON_TEXT, styleHistoryTable } from "../views.js";
+import { ALL_SIZES, colourWord, eachSize, goodsForModel, isStyle, sizeWord, styleChange, styleId } from "./goods.js";
 import { expiryTable, placeTable } from "../staffViews.js";
 import { countByCategory, PLACES, sees, SOON, sorted } from "./reading.js";
 import { HEADS, maybeMoney, note, page, productId, qty, range, SELLERS, unit } from "./fields.js";
@@ -38,6 +39,9 @@ export const listProducts = defineTool({
   step: 2,
   example: { say: "what is running out?", input: { filter: "low", within_days: null, place: null, category: null, order: "name", by_category: false, limit: 50, offset: 0 } },
   busy: "Reading the products",
+  sizes: {
+    text: "A product in sizes and colours is one row with a style_id; low and out name only its sizes and colours that are low or out. For the stock of every size of one product use find_product.",
+  },
   async run({ filter, within_days, place, category, order, by_category, limit, offset }, run, show) {
     const { sections } = run.mine.shop;
     if (filter === "expiring") {
@@ -76,6 +80,22 @@ export const listProducts = defineTool({
       };
     }
     const whole = by_category || order !== "name";
+    if (usesSizes(run.mine)) {
+      const found = await run.shop.goods({ filter, category, query: null, limit: whole ? WHOLE_SHOP : limit, offset: whole ? 0 : offset });
+      const fits = (state: string) => filter === "all" || state === "out" || (filter === "low" && state === "low");
+      const all = found.rows.map((row) => ("rows" in row ? { ...row, rows: row.rows.filter((part) => fits(part.state)) } : row));
+      const rows = whole && !by_category ? sorted(all, order).slice(offset, offset + limit) : all;
+      if (rows.length === 0) return { data: { rows: [], checked: `${filter === "all" ? "all products" : `products that are ${filter}`}${category === null ? "" : ` in ${category}`}`, categories_of_the_shop: found.categories } };
+      if (by_category) {
+        const counts = countByCategory(rows);
+        return { data: { categories: counts, total_products: found.total, complete: rows.length >= found.total }, ...(show === "table" ? { view: categoryTable(counts) } : {}) };
+      }
+      remember(run, rows.slice(0, 5).map((row) => ("rows" in row ? { id: row.id, name: `${row.name} (style_id, all sizes and colours)` } : row)).reverse());
+      return {
+        data: { rows: rows.map((row) => ("rows" in row ? goodsForModel(row, filter) : forModel(row))), total_count: found.total, complete: offset + rows.length >= found.total },
+        ...(show === "table" ? { view: goodsTable({ all: "Products", low: "Low stock", out: "Out of stock" }[filter], rows, found.total, run.mine.shop.currency, category) } : {}),
+      };
+    }
     const found = await run.shop.listProducts({ filter, category, query: null, limit: whole ? WHOLE_SHOP : limit, offset: whole ? 0 : offset });
     const { total, categories } = found;
     const rows = whole && !by_category ? sorted(found.rows, order).slice(offset, offset + limit) : found.rows;
@@ -115,8 +135,21 @@ export const getStockHistory = defineTool({
   step: 2,
   example: { say: "where did the blue mugs go this month?", input: { product_id: "00000000-0000-4000-8000-000000000001", from: "2026-01-01", to: "2026-01-31" } },
   busy: "Reading the stock history",
+  sizes: { text: ALL_SIZES },
   async run({ product_id, from, to }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return problem("wrong_dates", "These days are not a valid range.", "Work the days out again from today's date in the facts.");
+    const style = await isStyle(run, product_id);
+    if (style !== null) {
+      const history = await run.shop.styleHistory(style.id, from, to, run.zone, 100);
+      const { total, rows } = history;
+      return {
+        data: {
+          name: style.name, total_count: total, complete: rows.length >= total, ...(rows.length === 0 ? { checked: `movements of all sizes and colours of ${style.name} from ${shortDay(from)} to ${shortDay(to)}` } : {}),
+          rows: rows.map((row) => ({ when: row.at, which: row.part, what: REASON_TEXT[row.reason] ?? row.reason, change: row.change, stock_after: row.stock_after, by: row.by, note: row.note })),
+        },
+        ...(show === "table" ? { view: styleHistoryTable(history, run.zone) } : {}),
+      };
+    }
     const history = await run.shop.stockHistory(product_id, from, to, run.zone, 100);
     remember(run, [history.product]);
     const days = `${shortDay(from)} to ${shortDay(to)}`;
@@ -176,6 +209,7 @@ export const prepareProduct = defineTool({
   },
   busy: "Making the card",
   card: "product",
+  sizes: { text: "Do not use it for a product that comes in sizes or colours, new or changed; that is prepare_style." },
   toInput: (input) => (input.product_id !== null && (input.retail !== null || input.wholesale !== null)
     ? problem("wrong_tool", "Prices of a product that exists are changed with prepare_price_change.", "Call prepare_price_change for the price; leave retail and wholesale null here.")
     : input),
@@ -210,6 +244,22 @@ export const preparePriceChange = defineTool({
   example: { say: "make the blue mug 480", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", retail: 480, wholesale: null }], by_percent: null } },
   busy: "Making the card",
   card: "prices",
+  toInput: async (input, run) => {
+    const items = await eachSize(run, input.items);
+    return "problem" in items ? items : { ...input, items };
+  },
+  sizes: {
+    text: `${ALL_SIZES} 'XL ki price 3800' without a colour is the style_id with size XL: it changes XL in every colour; never ask which colour. The price of a set is changed with prepare_set.`,
+    input: {
+      items: z.array(z.object({
+        product_id: productId.describe("The style_id for the whole product or for one size of it in every colour; the product_id for one size and colour, and for a product without sizes."),
+        size: sizeWord.nullable().describe("Only with a style_id: the one size whose price changes, in every colour. null for all sizes."),
+        retail: maybeMoney("The new retail price per base unit; null when it stays."),
+        wholesale: maybeMoney("The new wholesale price per base unit; null when it stays."),
+      })).min(1).max(200).describe("One entry per product or size with a new price. When the person says only 'price', it is the retail price."),
+    },
+    example: { say: "make the XL of the example suit 3800", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000009", size: "XL", retail: 3800, wholesale: null }], by_percent: null } },
+  },
 });
 
 export const prepareStockAdjustment = defineTool({
@@ -237,6 +287,21 @@ export const prepareStockAdjustment = defineTool({
   example: { say: "3 blue mugs broke", input: { product_id: "00000000-0000-4000-8000-000000000001", change: 3, unit: "piece", reason: "damaged", cost: null, note: null } },
   busy: "Making the card",
   card: "adjust",
+  toInput: (input) => {
+    const { others, ...first } = input as typeof input & { others?: { product_id: string; change: number; unit: string }[] | null };
+    return (others ?? []).length === 0 ? first : { ...first, items: [{ product_id: first.product_id, change: first.change, unit: first.unit }, ...others!] };
+  },
+  sizes: {
+    text: "Each size and colour has its own product_id. Put several of them that came or went for the same reason on one card: the first in the fields above, the rest in others.",
+    input: {
+      others: z.array(z.object({ product_id: productId, change: z.number().positive().max(1_000_000).describe("How many of this one."), unit })).max(200).nullable()
+        .describe("More sizes and colours of the same product with the same reason and buy price; null when it is only one."),
+    },
+    example: { say: "the blue suit in M and L got damaged, one each", input: {
+      product_id: "00000000-0000-4000-8000-000000000001", change: 1, unit: "piece", reason: "damaged", cost: null, note: null,
+      others: [{ product_id: "00000000-0000-4000-8000-000000000002", change: 1, unit: "piece" }],
+    } },
+  },
 });
 
 export const prepareStockCount = defineTool({
@@ -284,9 +349,127 @@ export const prepareProductArchive = defineTool({
   example: { say: "we do not sell the red plate any more", input: { product_id: "00000000-0000-4000-8000-000000000002" } },
   busy: "Making the card",
   card: "archive",
+  toInput: async (input, run) => ((await isStyle(run, input.product_id)) === null ? input : { ...input, style: true }),
+  sizes: { text: "For a product in sizes and colours send its style_id as product_id: all of it goes off the list. For one size or colour of it use take_off of prepare_style, for a set remove of prepare_set." },
+});
+
+const part = { size: sizeWord.nullable().describe("The size; null when the product has no sizes."), colour: colourWord.nullable().describe("The colour; null when the product has no colours.") };
+
+export const prepareStyle = defineTool({
+  name: "prepare_style",
+  does: "prepare",
+  agents: ["stock"],
+  short: "add a product with its sizes and colours, or give a product new sizes, colours or other details",
+  description:
+    "Prepares one card for a product that comes in sizes, in colours or in both; cloth from a roll with its colours too. Nothing is saved until the person presses Allow. " +
+    "Use it for a new one with all its sizes, colours and stock on ONE card, and to add or take off a size or a colour later, or to change name, category, units or low stock mark. " +
+    "Do not use it for goods that came in for a product that is there (prepare_stock_adjustment, or a supplier bill), for new prices alone (prepare_price_change) or for a product without sizes and colours (prepare_product). " +
+    "Call find_product first: for a change to get the style_id, for a new one to be sure that it is not there already. " +
+    "For a change send null for everything that stays; the app keeps all other sizes and colours. " +
+    "It returns what the card shows and its warnings.",
+  input: {
+    style_id: styleId.nullable().describe("null for a new product; for a change the style_id from find_product."),
+    name: z.string().min(1).max(80).describe("The name of the whole product without size and colour. For a change without a new name, the name it has now."),
+    category: z.string().max(60).nullable().describe("Only a category the person named or one that the shop uses already; null when none was said."),
+    base_unit: z.string().min(1).max(30).nullable().describe("The unit it is counted and priced in: piece for suits and shoes, gaz or metre for cloth from a roll. null for a change that leaves it, and for pieces."),
+    units: z.array(z.object({
+      name: z.string().min(1).max(30).describe("Name of the bigger unit, for example thaan or dozen."),
+      contains: z.number().positive().max(1_000_000).describe("How many base units are in one of it."),
+    })).max(10).nullable().describe("Other units the person named, without the base unit; null when none were said. gaz and metre know each other already."),
+    sizes: z.array(sizeWord).max(20).nullable().describe("New product: all its sizes, smallest first, as they are printed on the goods: 'S se XL' is S, M, L, XL. Change: only the sizes that come new. null for no sizes or no new ones."),
+    colours: z.array(colourWord).max(30).nullable().describe("New product: all its colours in English, or the word the shop uses. Change: only the colours that come new. null for no colours or no new ones."),
+    take_off: z.object({
+      sizes: z.array(sizeWord).max(20).describe("Sizes the shop no longer sells; empty for none."),
+      colours: z.array(colourWord).max(30).describe("Colours the shop no longer sells; empty for none."),
+    }).nullable().describe("Only for a change that takes sizes or colours off; otherwise null."),
+    retail: maybeMoney("Selling price per base unit to walk-in customers, the same for all sizes; null when none was said."),
+    wholesale: maybeMoney("Selling price per base unit to shops; null when none was said."),
+    size_prices: z.array(z.object({
+      size: sizeWord.describe("A size with another price."),
+      retail: maybeMoney("Its retail price; null when it is the same."), wholesale: maybeMoney("Its wholesale price; null when it is the same."),
+    })).max(20).nullable().describe("Only sizes the person gave another price; null when all sizes cost the same or the prices stay."),
+    low_stock_at: z.number().min(0).max(1_000_000).nullable().describe("Warn when one size and colour falls to this many base units; null when it was not said."),
+    opening: z.object({
+      each: z.number().min(0).max(1_000_000).nullable().describe("The same number for every size and colour, for 'har ek ke 5'; null when they differ."),
+      cells: z.array(z.object({ ...part, qty: z.number().min(0).max(1_000_000).describe("How many of this size and colour are there.") })).max(200)
+        .describe("One entry per size and colour with a number of its own; empty when each says it all. It wins over each."),
+      unit: unit.describe("The unit of these numbers: the base unit or one of units."),
+      cost: maybeMoney("Buy price for one of this unit; null when it was not said."),
+    }).nullable().describe("The stock that is there now; only for a new product, null when none was said."),
+  },
+  roles: HEADS,
+  sections: ["variants"],
+  step: 2,
+  example: {
+    say: "new kurta, black and white, S to XL, 5 of each, sells at 1800",
+    input: {
+      style_id: null, name: "Kurta", category: null, base_unit: "piece", units: null, sizes: ["S", "M", "L", "XL"], colours: ["Black", "White"], take_off: null,
+      retail: 1800, wholesale: null, size_prices: null, low_stock_at: null, opening: { each: 5, cells: [], unit: "piece", cost: null },
+    },
+  },
+  busy: "Making the card",
+  card: "style",
+  toInput: styleChange,
+});
+
+export const prepareSet = defineTool({
+  name: "prepare_set",
+  does: "prepare",
+  agents: ["stock"],
+  short: "make a set of several products or sizes with one price, or change it or take it off",
+  description:
+    "Prepares a card for a set: several products, or several sizes of one product, that are sold together for one price. Nothing is saved until the person presses Allow. " +
+    "Use it to make a set, to change its name, price or what is in it, and to take it off the list. " +
+    "Do not use it to sell a set; the sales specialist does that. A set has no stock of its own, so never ask how many sets there are: the app works out how many can be sold. " +
+    "Call find_product first for every product in it, and to get the set_id for a change. " +
+    "It returns what is in one set, its price beside the price one by one, and how many can be sold now.",
+  input: {
+    set_id: z.string().uuid().nullable().describe("null for a new set; for a change the set_id from find_product."),
+    name: z.string().min(1).max(80).describe("Name of the set. When none was said, the name of the product with the word set, for example 'Kurta set'. For a change without a new name, the name it has now."),
+    retail: maybeMoney("Retail price of one full set; null when none was said, and for a change that leaves it."),
+    wholesale: maybeMoney("Wholesale price of one full set; null when none was said, and for a change that leaves it."),
+    items: z.array(z.object({
+      style_id: styleId.nullable().describe("The style_id of a product in sizes and colours; null for a product without them."),
+      product_id: Id.nullable().describe("The product_id of a product without sizes and colours; null when style_id is set."),
+      size: sizeWord.nullable().describe("Its size; null when it has no sizes."),
+      colour: colourWord.nullable().describe("Its colour; null when it has none, or when the set is sold in any colour and the colour is chosen while selling."),
+      qty: qty.describe("How many of it are in ONE set."), unit,
+    })).min(1).max(60).nullable().describe("Everything in one set, one entry per product and size. null only for a change that leaves it; for a change send the full new list."),
+    remove: z.boolean().describe("true only to take the whole set off the list; its products stay."),
+  },
+  roles: HEADS,
+  sections: ["variants"],
+  step: 3,
+  example: {
+    say: "make a set of the kurta, one each of M and L, any colour, 3400",
+    input: {
+      set_id: null, name: "Kurta set", retail: 3400, wholesale: null, remove: false,
+      items: ["M", "L"].map((size) => ({ style_id: "00000000-0000-4000-8000-000000000009", product_id: null, size, colour: null, qty: 1, unit: "piece" })),
+    },
+  },
+  busy: "Making the card",
+  card: "set",
+  async toInput({ items, ...input }, run) {
+    const old = input.set_id === null ? undefined : (await run.shop.sets()).find((set) => set.id === input.set_id);
+    if (items === null && old === undefined) return problem("nothing_in_it", "This set is not in the shop, and nothing was said about what is in it.", "Call find_product and use a set_id from its answer, or ask what is in the set.");
+    return {
+      ...input, retail: input.retail ?? old?.retail ?? null, wholesale: input.wholesale ?? old?.wholesale ?? null,
+      items: items ?? old!.items.map(({ style_id, product_id, size, colour, qty: count, unit: name }) => ({ style_id, product_id, size, colour, qty: count, unit: name })),
+    };
+  },
 });
 
 const column = (what: string) => z.string().max(60).nullable().describe(`Heading of the column with ${what}, exactly as the file has it; null when the file has none.`);
+
+const fileColumns = {
+  name: z.string().min(1).max(60).describe("Heading of the column with the product name, exactly as the file has it."),
+  category: column("the category"),
+  unit: column("the unit"),
+  qty: column("the stock that is there now"),
+  cost: column("the buy price"),
+  retail: column("the retail price"),
+  wholesale: column("the wholesale price"),
+};
 
 export const prepareImport = defineTool({
   name: "prepare_import",
@@ -302,15 +485,7 @@ export const prepareImport = defineTool({
     "It returns how many are new, how many are known and which rows have a problem.",
   input: {
     file_id: Id.describe("The file_id of the attached file in the facts."),
-    columns: z.object({
-      name: z.string().min(1).max(60).describe("Heading of the column with the product name, exactly as the file has it."),
-      category: column("the category"),
-      unit: column("the unit"),
-      qty: column("the stock that is there now"),
-      cost: column("the buy price"),
-      retail: column("the retail price"),
-      wholesale: column("the wholesale price"),
-    }).describe("Which heading of the file belongs to which detail."),
+    columns: z.object(fileColumns).describe("Which heading of the file belongs to which detail."),
   },
   roles: HEADS,
   sections: ["products"],
@@ -321,6 +496,16 @@ export const prepareImport = defineTool({
   },
   busy: "Reading the file",
   card: "import",
+  sizes: {
+    text: "With a column for the size or the colour, all rows with the same name become one product in sizes and colours.",
+    input: {
+      columns: z.object({ ...fileColumns, size: column("the size"), colour: column("the colour") }).describe("Which heading of the file belongs to which detail."),
+    },
+    example: {
+      say: "add these (with a file)",
+      input: { file_id: "00000000-0000-4000-8000-000000000003", columns: { name: "Item", category: null, unit: null, qty: "Stock", cost: "Buy", retail: "Price", wholesale: null, size: "Size", colour: "Color" } },
+    },
+  },
 });
 
 export const prepareWarehouseTransfer = defineTool({

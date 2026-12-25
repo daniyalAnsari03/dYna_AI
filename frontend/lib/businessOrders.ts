@@ -28,20 +28,21 @@ export type Order = Omit<OrderRow, "person" | "lines" | "items"> & {
   person: Customer | null;
   note: string | null;
   closed_by: string | null;
-  items: Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "net">[];
+  items: Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "net" | "set">[];
 };
 export type OrderForm = {
   kind: OrderKind;
   person_id: string | null;
   price_kind: "retail" | "wholesale";
   items: { product_id: string; qty: number; unit: string; price: number | null; discount: number | null }[];
+  sets?: { set_id: string; colour: string | null; qty: number; price: number | null }[];
   for_day: string | null;
   date: string;
   note: string | null;
 };
 export type RateListRow = { id: string; name: string; prices: number; customers: number };
 /** price: of one base unit; cost only for a role that may see buy prices */
-export type RateItem = { product_id: string; name: string; base_unit: string; price: number; retail: number | null; wholesale: number | null; cost?: number | null };
+export type RateItem = { product_id: string; name: string; base_unit: string; price: number; retail: number | null; wholesale: number | null; cost?: number | null; style_id?: string; style?: string };
 export type RateList = { id: string; name: string; rev: number; items: RateItem[]; people: { id: string; name: string }[] };
 export type Area = { name: string; customers: number; owed: number; seller_id: string | null; seller: string | null };
 export type Areas = { rows: Area[]; without: number; members: { user_id: string; name: string; role: Role }[] };

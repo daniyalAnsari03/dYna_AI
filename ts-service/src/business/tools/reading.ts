@@ -5,7 +5,7 @@ import { shortDay } from "../rules/dates.js";
 import type { Role, Section } from "../rules/roles.js";
 import { monthProfit } from "../reports.js";
 import { orderState } from "../views.js";
-import { BusinessProblem, type Expense, type Mine, type Order as Paper, type OrderKind, type Product, type Purchase, type Sale } from "../store.js";
+import { BusinessProblem, type Expense, type Mine, type Order as Paper, type OrderKind, type Product, type Purchase, type Sale, type SaleItem, type Style } from "../store.js";
 import type { Tile } from "../views.js";
 import { personForModel, remember, supplierForModel } from "./shared.js";
 
@@ -59,12 +59,14 @@ export async function openOrder(run: Run, kind: OrderKind, no: number): Promise<
     throw error;
   }
 }
+/** The set that a line belongs to; nothing for an ordinary line. */
+const inSet = ({ set }: Pick<SaleItem, "set">) => (set === undefined ? {} : { part_of_set: `${set.qty} x ${set.name}`, price_of_one_set: set.price });
 /** An order or a quotation as the model reads it. */
 export const orderForModel = (order: Paper) => ({
   [`${order.kind}_no`]: order.no, is: order.kind === "order" ? `an order, ${orderState(order).toLowerCase()}` : "a price offer, nothing was sold with it", day: order.day,
   [order.kind === "order" ? "wanted_on" : "valid_until"]: order.for_day,
   customer: order.person === null ? "none: no customer name is written on it" : personForModel(order.person), written_by: order.by,
-  lines: order.items.map((item) => ({ product_id: item.product_id, name: item.name, qty: item.qty, unit: item.unit, price: item.price, discount: item.discount, amount: item.net })),
+  lines: order.items.map((item) => ({ product_id: item.product_id, name: item.name, qty: item.qty, unit: item.unit, price: item.price, discount: item.discount, amount: item.net, ...inSet(item) })),
   total: order.total, note: order.note, ...(order.sale_no === null ? {} : { became_sale_no: order.sale_no }),
 });
 
@@ -117,9 +119,11 @@ export async function openSale(run: Run, no: number): Promise<Sale | null> {
 /** A sale as the model reads it. */
 export const saleForModel = (sale: Sale) => ({
   sale_no: sale.no, is: sale.cancelled ? "a cancelled sale" : sale.kind === "return" ? `a return of sale ${sale.of_sale}` : "a sale", day: sale.day,
+  ...(sale.exchange_of === undefined ? {} : { made_by_an_exchange_of_sale: sale.exchange_of }),
   customer: sale.person === null ? null : personForModel(sale.person), sold_by: sale.by,
   lines: sale.items.map((item) => ({
     product_id: item.product_id, name: item.name, qty: item.qty, unit: item.unit, price: item.price, discount: item.discount,
+    ...inSet(item),
     // in base units
     ...(item.returned_qty > 0 ? { came_back_in_base_units: item.returned_qty } : {}),
   })),
@@ -201,10 +205,15 @@ export async function salesToday({ shop, mine }: Pick<Run, "shop" | "mine">, tod
 
 export type Order = "name" | "price_low" | "price_high" | "stock_low" | "stock_high";
 
-/** By retail price or stock; a product without a price stands at the end in both directions. */
-export function sorted(rows: readonly Product[], order: Order): Product[] {
+/** By retail price or stock; a product without a price stands at the end in both directions. One in sizes counts with its lowest or highest price and all its stock. */
+export function sorted<T extends Product | Style>(rows: readonly T[], order: Order): T[] {
   if (order === "name") return [...rows];
-  const figure = (row: Product) => (order.startsWith("price") ? row.retail : row.stock);
+  const figure = (row: Product | Style) => {
+    if (!("rows" in row)) return order.startsWith("price") ? row.retail : row.stock;
+    if (!order.startsWith("price")) return row.rows.reduce((sum, part) => sum + part.stock, 0);
+    const prices = row.rows.flatMap((part) => part.retail ?? []);
+    return prices.length === 0 ? null : order === "price_low" ? Math.min(...prices) : Math.max(...prices);
+  };
   const way = order.endsWith("_low") ? 1 : -1;
   return [...rows].sort((a, b) => {
     const [x, y] = [figure(a), figure(b)];
@@ -213,7 +222,7 @@ export function sorted(rows: readonly Product[], order: Order): Product[] {
   });
 }
 
-export function countByCategory(rows: readonly Product[]): { category: string | null; products: number }[] {
+export function countByCategory(rows: readonly Pick<Product, "category">[]): { category: string | null; products: number }[] {
   const counts = new Map<string | null, number>();
   for (const { category } of rows) counts.set(category, (counts.get(category) ?? 0) + 1);
   // products without a category stand last

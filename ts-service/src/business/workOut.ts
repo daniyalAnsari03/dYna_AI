@@ -1,7 +1,8 @@
 import { change, emptyCard, orDash, type Card } from "./cards.js";
-import type { AdjustInput, ArchiveInput, CountInput, ImportInput, Inputs, PricesInput, ProductInput, Reason } from "./inputs.js";
+import type { AdjustInput, ArchiveInput, CountInput, Inputs, PricesInput, ProductInput, Reason } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
-import { MAX_QTY, money, qty, roundCost, roundMoney, roundQty, signed } from "./rules/money.js";
+import { MAX_QTY, money, priceRange, qty, roundCost, roundMoney, roundQty, roundUnit, signed } from "./rules/money.js";
+import { bySize, manyName } from "./rules/variants.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { dayClosing, expense, expenseCancel, moneyMove, ownerMoney } from "./moneyWork.js";
 import { purchase, purchaseCancel, purchaseReturn, supplier, supplierPayment } from "./purchaseWork.js";
@@ -9,8 +10,12 @@ import { area, order, orderStatus, quotation, rateList } from "./orderWork.js";
 import { placesText, transfer, warehouse, warnElsewhere } from "./placeWork.js";
 import { attendance, employee, gst, salary, salaryCancel, staffAdvance } from "./staffWork.js";
 import { customer, customerPayment, sale, saleCancel, saleReturn } from "./salesWork.js";
+import { exchange } from "./exchangeWork.js";
+import { importFile } from "./importWork.js";
+import { set } from "./setWork.js";
+import { style, styleArchive, styleStock } from "./styleWork.js";
 import type { DraftKind, Product, ShopDoor } from "./store.js";
-import { readRows, type Sheet } from "./workbook.js";
+import type { Sheet } from "./workbook.js";
 
 /**
  * From what was asked to what will be saved. Everything is worked out here with
@@ -26,7 +31,7 @@ export type WorkedOut = {
   facts: Record<string, unknown>;
 };
 export type Desk = {
-  shop: Pick<ShopDoor, "products" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale" | "purchase" | "purchaseTwice"
+  shop: Pick<ShopDoor, "products" | "styles" | "styleWords" | "goods" | "sets" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale" | "purchase" | "purchaseTwice"
     | "balances" | "expenses" | "expense" | "cashBook" | "order" | "promised" | "rateLists" | "rateList" | "areas"
     | "places" | "productPlaces" | "staff" | "salarySheet" | "tax">;
   currency: string;
@@ -41,18 +46,18 @@ export type Extra = {
   rev?: number;
 };
 
-const squash = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
-const NO_PRODUCT = problem("not_found", "This product is not in the shop.", "Call find_product and use a product_id from its answer.");
+export const squash = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
+export const NO_PRODUCT = problem("not_found", "This product is not in the shop.", "Call find_product and use a product_id from its answer.");
 
-const unknownUnit = (product: Pick<Product, "name" | "base_unit" | "units">, unit: string) =>
+export const unknownUnit = (product: Pick<Product, "name" | "base_unit" | "units">, unit: string) =>
   problem("unknown_unit", `${product.name} is kept in ${unitNames(product).join(", ")}; "${squash(unit).slice(0, 30)}" is not one of its units.`,
     "Ask how many of a known unit it is, or add the unit to the product first with prepare_product.");
 
 /** "2 carton (48 piece)" */
-const amountText = (count: number, unit: string, base: number, baseUnit: string) =>
+export const amountText = (count: number, unit: string, base: number, baseUnit: string) =>
   unitKey(unit) === unitKey(baseUnit) ? `${qty(count)} ${baseUnit}` : `${qty(count)} ${unit} (${qty(base)} ${baseUnit})`;
 
-function priceWarnings(name: string, prices: { cost: number | null | undefined; retail: number | null; wholesale: number | null }, currency: string): string[] {
+export function priceWarnings(name: string, prices: { cost: number | null | undefined; retail: number | null; wholesale: number | null }, currency: string): string[] {
   const { cost, retail, wholesale } = prices;
   const list: string[] = [];
   if (cost !== null && cost !== undefined) {
@@ -88,7 +93,7 @@ async function product(input: ProductInput, desk: Desk, extra: Extra): Promise<W
 
   const units: { name: string; contains: number }[] = [];
   for (const unit of input.units ?? keep?.units ?? []) {
-    const one = { name: squash(unit.name), contains: roundQty(unit.contains) };
+    const one = { name: squash(unit.name), contains: roundUnit(unit.contains) };
     if (one.name === "" || one.contains <= 0) return problem("wrong_unit", "Every extra unit needs a name and how many it holds.", "Ask how many it holds.");
     if (unitKey(one.name) === unitKey(baseUnit) || units.some((other) => unitKey(other.name) === unitKey(one.name))) {
       return problem("wrong_unit", `The unit "${one.name}" is named twice.`, "Name every unit once and leave the base unit out of units.");
@@ -160,11 +165,9 @@ async function product(input: ProductInput, desk: Desk, extra: Extra): Promise<W
 async function prices(input: PricesInput, desk: Desk): Promise<WorkedOut | Problem> {
   const { currency } = desk;
   const found = new Map((await desk.shop.products(input.items.map((item) => item.product_id))).map((item) => [item.id, item]));
-  const card = emptyCard(input.items.length === 1 ? "Save this price?" : "Save these prices?");
   const items: { id: string; rev: number; retail: number | null; wholesale: number | null }[] = [];
-  const table: NonNullable<Card["table"]> = {
-    columns: [{ label: "Product", number: false }, { label: "Retail", number: true }, { label: "Wholesale", number: true }], rows: [], more: 0,
-  };
+  type New = { old: Product; next: { retail: number | null; wholesale: number | null }; style_id?: string };
+  const changes: New[] = [];
   for (const item of input.items) {
     const old = found.get(item.product_id);
     if (old === undefined) return NO_PRODUCT;
@@ -184,26 +187,44 @@ async function prices(input: PricesInput, desk: Desk): Promise<WorkedOut | Probl
       continue;
     }
     items.push({ id: old.id, rev: old.rev, ...next });
-    const show = (value: number | null) => orDash(value, (v) => money(v, currency));
-    const cell = (value: number | null, before: number | null) => (value === null ? show(before) : change(show(before), show(value)));
-    table.rows.push([old.name, cell(next.retail, old.retail), cell(next.wholesale, old.wholesale)]);
-    card.warnings.push(...priceWarnings(old.name, { cost: old.cost, retail: next.retail ?? old.retail, wholesale: next.wholesale ?? old.wholesale }, currency));
-    if (input.items.length === 1) {
-      card.name = old.name;
-      if (next.retail !== null) card.lines.push({ label: `Retail price per ${old.base_unit}`, value: cell(next.retail, old.retail) });
-      if (next.wholesale !== null) card.lines.push({ label: `Wholesale price per ${old.base_unit}`, value: cell(next.wholesale, old.wholesale) });
-    }
+    changes.push({ old, next, ...(old.style_id === undefined ? {} : { style_id: old.style_id }) });
   }
   if (items.length === 0) return problem("no_change", "These products already have these prices.", "Tell the person that nothing changes.");
-  if (input.items.length > 1) card.table = table;
+  // sizes and colours that get the same prices are one row
+  const groups = bySize(changes, ({ old, next }) => `${next.retail ?? old.retail} ${next.wholesale ?? old.wholesale}`);
+  const card = emptyCard(items.length === 1 && input.items.length === 1 ? "Save this price?" : "Save these prices?");
+  const cell = (rows: readonly New[], which: "retail" | "wholesale") => {
+    const before = priceRange(rows.map(({ old }) => old[which]), currency);
+    const value = rows[0]!.next[which];
+    return value === null ? before : change(before, money(value, currency));
+  };
+  for (const rows of groups) {
+    const [{ old, next }] = rows as [New];
+    const costs = rows.map((row) => row.old.cost).filter((cost) => typeof cost === "number");
+    card.warnings.push(...priceWarnings(manyName(rows.map((row) => row.old)), {
+      cost: costs.length === 0 ? old.cost : Math.max(...costs), retail: next.retail ?? old.retail, wholesale: next.wholesale ?? old.wholesale,
+    }, currency));
+  }
+  if (input.items.length === 1) {
+    const [{ old, next }] = changes as [New];
+    card.name = old.name;
+    if (next.retail !== null) card.lines.push({ label: `Retail price per ${old.base_unit}`, value: cell(changes, "retail") });
+    if (next.wholesale !== null) card.lines.push({ label: `Wholesale price per ${old.base_unit}`, value: cell(changes, "wholesale") });
+  } else {
+    card.table = {
+      columns: [{ label: "Product", number: false }, { label: "Retail", number: true }, { label: "Wholesale", number: true }], more: 0,
+      rows: groups.map((rows) => [manyName(rows.map((row) => row.old)), cell(rows, "retail"), cell(rows, "wholesale")]),
+    };
+  }
   return { payload: { items }, card, facts: { products: items.length } };
 }
 
-const REASON_TEXT: Record<Reason, string> = {
+export const REASON_TEXT: Record<Reason, string> = {
   received: "Goods came in", found: "Found", damaged: "Damaged", lost: "Lost", own_use: "Own use", expired: "Expired",
 };
 
 async function adjust(input: AdjustInput, desk: Desk): Promise<WorkedOut | Problem> {
+  if (input.items !== undefined) return styleStock({ ...input, items: input.items }, desk);
   const old = (await desk.shop.products([input.product_id]))[0];
   if (old === undefined) return NO_PRODUCT;
   const unit = findUnit(old, input.unit);
@@ -287,6 +308,7 @@ async function count(input: CountInput, desk: Desk): Promise<WorkedOut | Problem
 }
 
 async function archive(input: ArchiveInput, desk: Desk): Promise<WorkedOut | Problem> {
+  if (input.style === true) return styleArchive(input.product_id, desk);
   const old = (await desk.shop.products([input.product_id]))[0];
   if (old === undefined) return NO_PRODUCT;
   const card = emptyCard("Remove this product from the list?", old.name);
@@ -295,68 +317,12 @@ async function archive(input: ArchiveInput, desk: Desk): Promise<WorkedOut | Pro
   return { payload: { id: old.id, stock: old.stock }, card, facts: { name: old.name, stock: old.stock } };
 }
 
-const SHOWN_ROWS = 8;
-
-async function importFile(input: ImportInput, desk: Desk): Promise<WorkedOut | Problem> {
-  const file = await desk.sheet(input.file_id);
-  if ("problem" in file) return file;
-  const { sheet } = file;
-  for (const column of Object.values(input.columns)) {
-    if (column !== null && !sheet.columns.includes(column)) {
-      return problem("unknown_column", `The file has no column "${column.slice(0, 60)}". Its columns are: ${sheet.columns.join(", ")}.`, "Use the headings exactly as they are written.");
-    }
-  }
-  const { rows, problems } = readRows(sheet, input.columns);
-  const taken = new Set(rows.length === 0 ? [] : await desk.shop.takenNames(rows.map((row) => row.name)));
-  const items = rows.filter((row) => !taken.has(row.name.toLowerCase()));
-  const known = rows.length - items.length;
-  if (items.length === 0) {
-    return problem("nothing_to_add",
-      known > 0 ? `All ${known} products of this file are already in the shop.` : "No row of this file could be read as a product.",
-      known > 0 ? "Say so. To change prices or stock use the other tools." : "Check which column holds the product name.");
-  }
-  const card = emptyCard("Add these products?", file.name);
-  card.lines.push({ label: "New products", value: qty(items.length) });
-  if (known > 0) card.lines.push({ label: "Already in the shop, left as they are", value: qty(known) });
-  if (problems.length > 0) card.lines.push({ label: "Rows left out", value: qty(problems.length) });
-  const { currency } = desk;
-  const show = (value: number | null) => orDash(value, (v) => money(v, currency));
-  card.table = {
-    columns: [
-      { label: "Product", number: false }, { label: "Stock", number: true }, { label: "Buy", number: true },
-      { label: "Retail", number: true }, { label: "Wholesale", number: true },
-    ],
-    rows: items.slice(0, SHOWN_ROWS).map((row) => [row.name, row.qty === null ? "—" : `${qty(row.qty)} ${row.unit}`, show(row.cost), show(row.retail), show(row.wholesale)]),
-    more: Math.max(0, items.length - SHOWN_ROWS),
-  };
-  const value = items.reduce((sum, row) => sum + (row.qty ?? 0) * (row.cost ?? 0), 0);
-  if (value > 0) card.total = { label: "Value of stock", value: money(value, currency) };
-  for (const row of problems.slice(0, 5)) card.warnings.push(`Row ${row.line}${row.name === null ? "" : ` (${row.name})`}: ${row.say}.`);
-  if (problems.length > 5) card.warnings.push(`${problems.length - 5} more rows have a problem.`);
-  if (sheet.left_out > 0) card.warnings.push(`${qty(sheet.left_out)} rows at the end were not read. One file can hold ${qty(sheet.rows.length)} products.`);
-  const noCost = items.filter((row) => (row.qty ?? 0) > 0 && row.cost === null).length;
-  if (noCost > 0) card.warnings.push(`${noCost} ${noCost === 1 ? "product has" : "products have"} stock but no buy price.`);
-  const below = items.filter((row) => row.cost !== null && row.retail !== null && row.retail < row.cost).length;
-  if (below > 0) card.warnings.push(`${below} ${below === 1 ? "product has" : "products have"} a retail price below the buy price.`);
-  return {
-    payload: {
-      file: file.name,
-      items: items.map((row) => ({
-        id: null, name: row.name, category: row.category, base_unit: row.unit, units: [], nicknames: [], low_stock_at: null,
-        retail: row.retail, wholesale: row.wholesale, opening: row.qty === null || row.qty === 0 ? null : { qty: row.qty, cost: row.cost },
-      })),
-    },
-    card,
-    facts: { new_products: items.length, already_in_the_shop: known, rows_left_out: problems.length + sheet.left_out },
-  };
-}
-
 const HOW: { [K in DraftKind]: (input: Inputs[K], desk: Desk, extra: Extra) => Promise<WorkedOut | Problem> } =
   { product, prices, adjust, count, archive, import: importFile, customer, sale, sale_return: saleReturn, sale_cancel: saleCancel, customer_payment: customerPayment,
     supplier, purchase, purchase_return: purchaseReturn, purchase_cancel: purchaseCancel, supplier_payment: supplierPayment,
     expense, expense_cancel: expenseCancel, money_move: moneyMove, owner_money: ownerMoney, day_closing: dayClosing,
     order, order_status: orderStatus, quotation, rate_list: rateList, area,
-    warehouse, transfer, employee, attendance, staff_advance: staffAdvance, salary, salary_cancel: salaryCancel, gst };
+    warehouse, transfer, employee, attendance, staff_advance: staffAdvance, salary, salary_cancel: salaryCancel, gst, style, set, exchange };
 
 export function workOut<K extends DraftKind>(kind: K, input: Inputs[K], desk: Desk, extra: Extra = {}): Promise<WorkedOut | Problem> {
   return HOW[kind](input, desk, extra);

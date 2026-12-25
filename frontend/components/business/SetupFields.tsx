@@ -121,9 +121,12 @@ export function AboutFields({
 export function SectionSwitches({
   sections,
   onChange,
+  without,
 }: {
   sections: Section[];
   onChange: (sections: Section[]) => void;
+  /** asked somewhere else on the same screen */
+  without?: Section;
 }) {
   return (
     <div className="grid grid-cols-2 content-start gap-x-4 gap-y-3.5 max-lg:grid-cols-1">
@@ -131,7 +134,7 @@ export function SectionSwitches({
         <section key={group.title} aria-label={group.title}>
           <h2 className="mb-1.5 ml-0.5 text-[12.5px] font-medium text-text-secondary">{group.title}</h2>
           <div className={BOX}>
-            {group.items.map(({ key, label }) => {
+            {group.items.filter((item) => item.key !== without).map(({ key, label }) => {
               const required = REQUIRED.includes(key);
               const on = sections.includes(key);
               return (

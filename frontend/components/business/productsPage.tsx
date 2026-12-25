@@ -9,10 +9,12 @@ import { leads, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { useStockVersion } from "@/lib/businessChats";
 import { openDialog } from "@/lib/businessDialogs";
-import { amount, downloadProducts, listProducts, type Product, type ProductList } from "@/lib/businessWork";
+import { baseUnit, hasVariants, isStyle, listGoods, stockOf, styleMark, styleText, type Goods, type GoodsList } from "@/lib/businessStyles";
+import { amount, downloadProducts, listProducts } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { MarkPill } from "./DataView";
-import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row, TITLE } from "./parts";
+import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row, TITLE } from "./parts";
+import { SetsTab } from "./SetForms";
+import { Seg } from "./variantParts";
 import { Leave, WithBusiness } from "./WithBusiness";
 
 export const ProductsPage = () => (
@@ -24,22 +26,23 @@ const WHOLE = JSON.stringify(["all", "", null]);
 
 type Wanted = { filter: "all" | "low"; query: string; category: string | null };
 
-/** The list for one search; "more" adds the next page below. */
-function useProducts(wanted: Wanted) {
+/** The list for one search; "more" adds the next page below. styles: one row for all sizes and colours of a product. */
+function useProducts(wanted: Wanted, styles: boolean) {
   const version = useStockVersion();
-  const [state, setState] = useState<{ key: string; list: ProductList } | null>(null);
+  const [state, setState] = useState<{ key: string; list: GoodsList } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const turn = useRef(0);
   const pages = useRef(1);
   const { filter, query, category } = wanted;
   const key = JSON.stringify([filter, query, category]);
+  const read: (query: Wanted & { offset: number }) => Promise<GoodsList> = styles ? listGoods : listProducts;
 
   useEffect(() => {
     const load = async () => {
       turn.current += 1;
       const mine = turn.current;
       try {
-        const list = await listProducts({ filter, query, category, offset: 0 });
+        const list = await read({ filter, query, category, offset: 0 });
         if (mine !== turn.current) return;
         setState({ key, list });
         setError(null);
@@ -58,13 +61,13 @@ function useProducts(wanted: Wanted) {
       window.removeEventListener("focus", again);
       turn.current += 1;
     };
-  }, [filter, query, category, key, version]);
+  }, [filter, query, category, key, version, read]);
 
   const more = async () => {
     if (state === null) return;
     const mine = turn.current;
     try {
-      const next = await listProducts({ ...wanted, offset: state.list.rows.length });
+      const next = await read({ ...wanted, offset: state.list.rows.length });
       if (mine !== turn.current) return;
       pages.current += 1;
       const have = new Set(state.list.rows.map((row) => row.id));
@@ -80,6 +83,9 @@ function useProducts(wanted: Wanted) {
 function Products({ business }: { business: MyBusiness }) {
   const phone = useIsPhone();
   const leader = leads(business);
+  const variants = hasVariants(business);
+  const [tab, setTab] = useState<"products" | "sets">("products");
+  const sets = variants && tab === "sets";
   const startLow = useSearchParams().get("filter") === "low";
   const [low, setLow] = useState(startLow);
   const [typed, setTyped] = useState("");
@@ -87,7 +93,7 @@ function Products({ business }: { business: MyBusiness }) {
   const [category, setCategory] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { list, whole, error, more } = useProducts({ filter: low ? "low" : "all", query, category });
+  const { list, whole, error, more } = useProducts({ filter: low ? "low" : "all", query, category }, variants);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(typed.trim()), 250);
@@ -124,8 +130,13 @@ function Products({ business }: { business: MyBusiness }) {
             <button type="button" onClick={() => openDialog({ kind: "import" })} className={`${GHOST_BTN} !px-4`}>
               <Icon name="download" size={16} /> Add from Excel
             </button>
-            <button type="button" onClick={() => openDialog({ kind: "form", product: null })} className={`${MAIN_BTN} !px-4`}>
-              <Icon name="plus" size={16} strokeWidth={2} /> Add product
+            {variants && !nothingYet && (
+              <button type="button" onClick={() => openDialog({ kind: "set-form", set: null })} className={`${sets ? MAIN_BTN : GHOST_BTN} !px-4 ${sets ? "order-last" : ""}`}>
+                <Icon name="plus" size={16} strokeWidth={sets ? 2 : undefined} /> New set
+              </button>
+            )}
+            <button type="button" onClick={() => openDialog({ kind: "form", product: null })} className={`${sets ? GHOST_BTN : MAIN_BTN} !px-4`}>
+              <Icon name="plus" size={16} strokeWidth={sets ? undefined : 2} /> Add product
             </button>
           </>
         )}
@@ -134,19 +145,20 @@ function Products({ business }: { business: MyBusiness }) {
       {!nothingYet && (
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           <label className="relative min-w-[200px] flex-1 max-lg:basis-full">
-            <span className="sr-only">Search products</span>
+            <span className="sr-only">{sets ? "Search sets" : "Search products"}</span>
             <Icon name="search" size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={typed}
               maxLength={100}
               autoComplete="off"
-              placeholder="Search products"
+              placeholder={sets ? "Search sets" : "Search products"}
               onChange={(event) => setTyped(event.target.value)}
               className="ui-field h-[43px] !rounded-[11px] !py-0 !pl-[42px] !text-[14px] max-lg:!rounded-[22px] max-lg:!text-[16px] [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
-          {(list?.categories.length ?? 0) > 0 && (
+          {variants && <Seg label="Products or sets" value={tab} onPick={setTab} items={[{ key: "products", label: "Products" }, { key: "sets", label: "Sets" }]} className="w-[210px] max-lg:w-full" />}
+          {!sets && (list?.categories.length ?? 0) > 0 && (
             <PopMenu
               label={`Category: ${category ?? "All categories"}`}
               width={220}
@@ -161,15 +173,17 @@ function Products({ business }: { business: MyBusiness }) {
               <Icon name="chevronDown" size={14} />
             </PopMenu>
           )}
-          <button type="button" aria-pressed={low} onClick={() => setLow((now) => !now)} className={`${toggle} ${low ? "!bg-sel" : ""}`}>
+          {!sets && <button type="button" aria-pressed={low} onClick={() => setLow((now) => !now)} className={`${toggle} ${low ? "!bg-sel" : ""}`}>
             {low && <Icon name="check" size={15} strokeWidth={2} />}
             Low stock
-          </button>
+          </button>}
         </div>
       )}
       <ErrorLine>{problem ?? error}</ErrorLine>
 
-      {list === null ? (
+      {sets && !nothingYet ? (
+        <SetsTab leader={leader} phone={phone} query={query} />
+      ) : list === null ? (
         error === null && <Lines />
       ) : empty ? (
         <Empty first={nothingYet} leader={leader} low={low && query === "" && category === null} />
@@ -192,9 +206,15 @@ function Products({ business }: { business: MyBusiness }) {
   );
 }
 
-const open = (product: Product) => openDialog({ kind: "product", product });
+const open = (row: Goods) => openDialog(isStyle(row) ? { kind: "style", style: row } : { kind: "product", product: row });
 
-function DeskTable({ rows }: { rows: Product[] }) {
+/** What a row says, for a product and for one in sizes and colours. */
+const about = (row: Goods) =>
+  isStyle(row)
+    ? { sub: styleText(row), unit: baseUnit(row), stock: stockOf(row), mark: styleMark(row) }
+    : { sub: null, unit: row.base_unit, stock: row.stock, mark: row.state === "ok" ? null : row.state === "out" ? "Out" : "Low" };
+
+function DeskTable({ rows }: { rows: Goods[] }) {
   // a role that may not see buy prices gets none from the server
   const costs = rows.some((row) => row.cost !== undefined);
   const number = "px-2.5 py-2 text-right tabular-nums whitespace-nowrap";
@@ -214,7 +234,9 @@ function DeskTable({ rows }: { rows: Product[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {rows.map((row) => {
+              const { sub, unit, stock, mark } = about(row);
+              return (
               <tr
                 key={row.id}
                 onClick={() => open(row)}
@@ -230,21 +252,21 @@ function DeskTable({ rows }: { rows: Product[] }) {
                     className="text-left outline-none"
                   >
                     {row.name}
+                    {sub !== null && <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{sub}</span>}
                   </button>
                 </td>
                 <td className="px-2.5 py-2 text-text-secondary [overflow-wrap:anywhere]">{row.category ?? "—"}</td>
                 <td className={number}>
-                  {amount(row.stock)}
-                  {row.base_unit !== "piece" && <span className="ml-1 text-text-secondary">{row.base_unit}</span>}
+                  {amount(stock)}
+                  {unit !== "piece" && <span className="ml-1 text-text-secondary">{unit}</span>}
                 </td>
                 {costs && <td className={`${number} text-text-secondary`}>{amount(row.cost)}</td>}
                 <td className={number}>{amount(row.retail)}</td>
                 <td className={number}>{amount(row.wholesale)}</td>
-                <td className="py-2 pr-[17px] text-right">
-                  <MarkPill mark={row.state === "ok" ? null : row.state} />
-                </td>
+                <td className="py-2 pr-[17px] text-right">{mark !== null && <Pill tone="bad">{mark}</Pill>}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -252,24 +274,28 @@ function DeskTable({ rows }: { rows: Product[] }) {
   );
 }
 
-function PhoneList({ rows }: { rows: Product[] }) {
+function PhoneList({ rows }: { rows: Goods[] }) {
   return (
     <div className={`${BOX} shrink-0`}>
-      {rows.map((row) => (
-        <Row
-          key={row.id}
-          left={<IconBox name="box" />}
-          title={row.name}
-          sub={`${amount(row.stock)}${row.base_unit === "piece" ? "" : ` ${row.base_unit}`} left`}
-          right={
-            <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
-              {amount(row.retail ?? row.wholesale)}
-              <MarkPill mark={row.state === "ok" ? null : row.state} />
-            </span>
-          }
-          onClick={() => open(row)}
-        />
-      ))}
+      {rows.map((row) => {
+        const { sub, unit, stock, mark } = about(row);
+        const left = `${amount(stock)}${unit === "piece" && sub === null ? "" : ` ${unit}`} left`;
+        return (
+          <Row
+            key={row.id}
+            left={<IconBox name="box" />}
+            title={row.name}
+            sub={sub === null ? left : <>{sub}<br />{left}</>}
+            right={
+              <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
+                {amount(row.retail ?? row.wholesale)}
+                {mark !== null && <Pill tone="bad">{mark}</Pill>}
+              </span>
+            }
+            onClick={() => open(row)}
+          />
+        );
+      })}
     </div>
   );
 }

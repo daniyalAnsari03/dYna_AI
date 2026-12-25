@@ -6,7 +6,7 @@ export type StaffRole = Exclude<Role, "owner">;
 export type Kind = "retail" | "wholesale" | "both";
 export type Section =
   | "sales" | "customers" | "orders" | "quotations" | "salesmen"
-  | "products" | "stock" | "purchases" | "suppliers" | "warehouse"
+  | "products" | "stock" | "variants" | "purchases" | "suppliers" | "warehouse"
   | "cash" | "expenses" | "tax"
   | "expiry" | "salary";
 
@@ -107,6 +107,7 @@ export const SECTION_GROUPS: readonly { title: string; items: readonly { key: Se
     items: [
       { key: "products", label: "Products" },
       { key: "stock", label: "Stock" },
+      { key: "variants", label: "Sizes & colours" },
       { key: "purchases", label: "Purchases" },
       { key: "suppliers", label: "Suppliers" },
       { key: "warehouse", label: "Godown / branches" },
@@ -130,7 +131,7 @@ export const SECTION_GROUPS: readonly { title: string; items: readonly { key: Se
 ];
 
 const EVERY = SECTION_GROUPS.flatMap((group) => group.items.map((item) => item.key));
-const OFF_AT_FIRST: readonly Section[] = ["warehouse", "tax", "expiry", "salary"];
+const OFF_AT_FIRST: readonly Section[] = ["variants", "warehouse", "tax", "expiry", "salary"];
 const WHOLESALE_ONLY: readonly Section[] = ["orders", "quotations", "salesmen"];
 
 /** The sections that are on before the owner touches them. */

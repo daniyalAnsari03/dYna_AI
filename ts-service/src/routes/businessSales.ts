@@ -8,7 +8,7 @@ import { dayIn, isDay, zoneOf } from "../business/rules/dates.js";
 import { ROLES, type Role } from "../business/rules/roles.js";
 import type { DraftKind } from "../business/store.js";
 import { PDF_MIME } from "../tools/fileSupport.js";
-import { line, idSchema, parse, parseId, type Door, type Entry } from "./businessDoor.js";
+import { line, idSchema, parse, parseId, Refused, type Door, type Entry } from "./businessDoor.js";
 import { refuse } from "./businessStock.js";
 
 /** Sales and customers on the screens. No model: the checks, the cards and the SQL of the chat. */
@@ -26,14 +26,22 @@ const salesSchema = z.strictObject({
   from: day, to: day, person: z.string().uuid().optional(), state: z.enum(["all", "paid", "unpaid", "cancelled"]).default("all"), ...lists,
 }).refine(({ from, to }) => from <= to);
 const noSchema = z.object({ no: z.coerce.number().int().positive().max(2_000_000_000) });
+/** sets on a bill; the card refuses a bill with nothing on it */
+export const setsSchema = z.array(z.strictObject({ set_id: z.string().uuid(), colour: line(24).nullable(), qty: Qty, price: Money.nullable() })).max(50);
 const saleSchema = z.strictObject({
   request_id: requestId, person_id: z.string().uuid().nullable(), price_kind: z.enum(["retail", "wholesale"]),
-  items: z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit, price: Money.nullable(), discount: Money.nullable() })).min(1).max(100),
+  items: z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit, price: Money.nullable(), discount: Money.nullable() })).max(200),
+  sets: setsSchema.optional(),
   bill_discount: Money.nullable(), paid: Money.nullable(), method: z.enum(METHODS).nullable(), due_on: day.nullable(), date: day, note,
 });
 const returnSchema = z.strictObject({
-  request_id: requestId, items: z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit })).min(1).max(100),
+  request_id: requestId, items: z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit })).min(1).max(200),
   refund: z.enum(["cash", "bank", "credit"]), note, date: day,
+});
+const exchangeSchema = z.strictObject({
+  request_id: requestId, back: z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit })).min(1).max(200),
+  out: z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit, price: Money.nullable(), discount: z.null() })).max(200), sets: setsSchema.optional(),
+  settle: z.enum(["money", "credit"]), method: z.enum(METHODS), note, date: day,
 });
 const cancelSchema = z.strictObject({ request_id: requestId, reason: line(200), date: day });
 const paymentSchema = z.strictObject({ request_id: requestId, amount: Money, method: z.enum(METHODS), date: day, note });
@@ -82,6 +90,14 @@ export function salesRoutes(app: FastifyInstance, door: Door): void {
     const { no } = parseId(noSchema, request.params);
     const { request_id, ...input } = parse(returnSchema, request.body);
     return card(entry, reply, "sale_return", request_id, { sale_no: no, ...input });
+  });
+
+  app.post("/business/sales/:no/exchange", async (request, reply) => {
+    const entry = await enter(request, HEADS);
+    const { no } = parseId(noSchema, request.params);
+    if (!entry.mine.shop.sections.includes("variants")) throw new Refused(409, "not_in_use");
+    const { request_id, ...input } = parse(exchangeSchema, request.body);
+    return card(entry, reply, "exchange", request_id, { sale_no: no, ...input });
   });
 
   app.post("/business/sales/:no/cancel", async (request, reply) => {

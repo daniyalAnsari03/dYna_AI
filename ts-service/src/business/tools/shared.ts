@@ -1,8 +1,12 @@
 import { z } from "zod";
-import { weOwe, type Customer, type Product } from "../store.js";
+import { qty as amount } from "../rules/money.js";
+import { weOwe, type Customer, type Product, type Style } from "../store.js";
 import { defineTool, type Run } from "../registry.js";
-import { peopleTable, productTable, supplierTable } from "../views.js";
+import { lengthUnit } from "../rules/units.js";
+import { gridTable } from "../styleWork.js";
+import { goodsTable, peopleTable, supplierTable, type View } from "../views.js";
 import { ALL } from "./fields.js";
+import { setsFor } from "./goods.js";
 import { liesIn } from "./reading.js";
 
 /** A product as the model reads it: names that explain themselves, no field that its role may not see. */
@@ -20,6 +24,29 @@ export const forModel = (product: Product) => ({
   wholesale_price_per_base_unit: product.wholesale,
   ...(product.cost === undefined ? {} : { buy_price_per_base_unit: product.cost }),
 });
+
+/** A product in sizes and colours: every size and colour is a product of its own, with its own id and stock. */
+export const styleForModel = (style: Style, places: (id: string) => Record<string, unknown> = () => ({})) => {
+  const first = style.rows[0];
+  const length = first === undefined ? null : lengthUnit(first);
+  return {
+    style_id: style.id, name: style.name, category: style.category, sizes: style.sizes, colours: style.colours, base_unit: first?.base_unit ?? "piece",
+    other_units: [...(first?.units ?? []), ...(length === null ? [] : [length])].map((unit) => ({ unit: unit.name, holds: unit.contains, of: first!.base_unit })),
+    in_stock_all_together: Math.round(style.rows.reduce((sum, row) => sum + row.stock, 0) * 1000) / 1000,
+    sizes_and_colours: style.rows.map((row) => ({
+      product_id: row.id, ...(row.colour === null ? {} : { colour: row.colour }), ...(row.size === null ? {} : { size: row.size }), in_stock: row.stock,
+      retail_price: row.retail, wholesale_price: row.wholesale, ...(row.cost === undefined ? {} : { buy_price: row.cost }), ...places(row.id),
+    })),
+    choose: "Each entry of sizes_and_colours is one product_id. To sell, buy or count one, take it only when the person named its colour and its size; when one of them is missing and there is more than one to choose from, ask once for everything that is missing. A new price is different: without a colour it is for every colour, so do not ask. Compare sizes letter by letter: XL is not XXL.",
+  };
+};
+
+/** The stock of one product: colours down, sizes across. */
+const gridView = (style: Style): View => {
+  const { columns, rows } = gridTable(style, style.rows, (row) => amount(row.stock), (mine) => amount(mine.reduce((sum, row) => sum + row.stock, 0)));
+  const all = style.rows.reduce((sum, row) => sum + row.stock, 0);
+  return { type: "table", title: style.name, note: `In stock: ${amount(Math.round(all * 1000) / 1000)} ${style.rows[0]?.base_unit ?? ""}`.trim(), columns, rows, marks: rows.map(() => null), total: rows.length };
+};
 
 export function remember(run: Run, products: readonly Pick<Product, "id" | "name">[]): void {
   for (const { id, name } of products) {
@@ -67,6 +94,12 @@ export const findProduct = defineTool({
   step: 2,
   example: { say: "how many blue mugs are left?", input: { query: "blue mug", limit: 5 } },
   busy: "Finding the product",
+  sizes: {
+    text: "A product in sizes and colours is ONE row with a style_id and the list sizes_and_colours, where every size and colour has its own product_id, stock and price. " +
+      "Search with the name alone: from 'blue lawn suit M' take 'lawn suit', from 'shirt 40 ke 2 piece' take 'shirt', because 40 can be a size. " +
+      "sets holds the sets with this name or with this product inside, each with its set_id, its price and how many full sets can be sold now. " +
+      "With show table and one clear product it draws the grid of its stock, colours down and sizes across: take this for 'what is left of the lawn suit'.",
+  },
   async run({ query, limit }, run, show) {
     const longer = numberedName(query, run.said);
     const [found, numbered] = await Promise.all([
@@ -75,13 +108,23 @@ export const findProduct = defineTool({
     ]);
     const exact = numbered.rows.filter((row) => row.name.toLowerCase() === longer?.toLowerCase());
     const rows = [...exact, ...found.rows.filter((row) => row.id !== exact[0]?.id)].slice(0, limit);
-    remember(run, rows.filter((row) => row.match >= 0.8).slice(0, 5).reverse());
-    if (rows.length === 0) return { data: { rows: [], checked: `all products of the shop for "${query}"` } };
+    const clear = rows.filter((row) => row.match >= 0.8);
+    remember(run, clear.slice(0, 5).map((row) => (row.style_id === undefined ? row : { id: row.style_id, name: `${row.style} (style_id, all sizes and colours)` })).reverse());
+    const sets = await setsFor(run, query, clear);
+    if (rows.length === 0) return { data: { rows: [], ...(sets.length === 0 ? {} : { sets }), checked: `all products of the shop for "${query}"` } };
     const places = await liesIn(run, rows);
+    const styleIds = [...new Set(rows.flatMap((row) => row.style_id ?? []))];
+    const styles = new Map((styleIds.length === 0 ? [] : await run.shop.styles(styleIds)).map((style) => [style.id, style]));
+    const goods = rows.map((row) => styles.get(row.style_id ?? "") ?? row);
+    const [first] = goods;
+    const single = first !== undefined && "rows" in first && (rows.length === 1 || (rows[0]!.match >= 0.9 && rows[1]!.match < 0.9)) ? first : null;
     return {
-      data: { rows: rows.map((row) => ({ ...forModel(row), ...places(row.id), match: row.match })), total_count: rows.length, complete: rows.length < limit,
+      data: { rows: rows.map((row) => {
+        const style = row.style_id === undefined ? undefined : styles.get(row.style_id);
+        return style === undefined ? { ...forModel(row), ...places(row.id), match: row.match } : { ...styleForModel(style, places), match: row.match };
+      }), ...(sets.length === 0 ? {} : { sets }), total_count: rows.length, complete: rows.length < limit,
         ...(exact[0] === undefined ? {} : { note: `The message says "${longer}" and a product has exactly this name, so it is the first row. Only when the number can just as well be the amount, ask which one is meant.` }) },
-      ...(show === "table" ? { view: productTable("Products", rows, rows.length, run.mine.shop.currency, null) } : {}),
+      ...(show === "table" ? { view: single === null ? goodsTable("Products", goods, rows.length, run.mine.shop.currency, null) : gridView(single) } : {}),
     };
   },
 });

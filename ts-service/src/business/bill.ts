@@ -1,6 +1,7 @@
 import { drawPdf } from "../files/pdf/draw.js";
 import type { Pair, PdfDoc } from "../files/pdf/model.js";
 import { cleanText, mostlyUrdu } from "../files/pdf/text.js";
+import { billRows } from "./rules/billRows.js";
 import { shortDay } from "./rules/dates.js";
 import { money, qty } from "./rules/money.js";
 import type { Order, Sale, Shop } from "./store.js";
@@ -46,11 +47,12 @@ export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sa
       blocks: [{
         kind: "table", total: false,
         columns: ["Product", "Quantity", "Price", ...(discounted ? ["Discount"] : []), "Amount"],
-        rows: sale.items.map((item) => [
+        rows: billRows(sale.items, (item) => [
           tidy(item.name), `${qty(item.qty)} ${tidy(item.unit)}`, cash(item.price), ...(discounted ? [item.discount > 0 ? cash(item.discount) : "—"] : []),
           // a line of a return holds the value that was given back
           cash(back ? item.net : item.qty * item.price - item.discount),
-        ]),
+        ], (set) => [tidy(set.name), `${qty(set.qty)} set`, cash(set.price), ...(discounted ? ["—"] : []), cash(set.qty * set.price)],
+        (item, name) => [tidy(name), `${qty(item.qty)} ${tidy(item.unit)}`, "", ...(discounted ? [""] : []), ""]),
       }],
     }, ...(sale.note === null ? [] : [{ heading: "Note", blocks: [{ kind: "text" as const, text: tidy(sale.note) }] }])],
   };
@@ -83,9 +85,10 @@ export function orderDoc(shop: Pick<Shop, "name" | "city" | "currency">, order: 
       blocks: [{
         kind: "table", total: false,
         columns: ["Product", "Quantity", "Price", ...(discounted ? ["Discount"] : []), "Amount"],
-        rows: order.items.map((item) => [
+        rows: billRows(order.items, (item) => [
           tidy(item.name), `${qty(item.qty)} ${tidy(item.unit)}`, cash(item.price), ...(discounted ? [item.discount > 0 ? cash(item.discount) : "—"] : []), cash(item.net),
-        ]),
+        ], (set) => [tidy(set.name), `${qty(set.qty)} set`, cash(set.price), ...(discounted ? ["—"] : []), cash(set.qty * set.price)],
+        (item, name) => [tidy(name), `${qty(item.qty)} ${tidy(item.unit)}`, "", ...(discounted ? [""] : []), ""]),
       }],
     }, ...(order.note === null ? [] : [{ heading: "Note", blocks: [{ kind: "text" as const, text: tidy(order.note) }] }])],
   };

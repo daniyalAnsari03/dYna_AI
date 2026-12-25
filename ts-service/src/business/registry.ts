@@ -81,6 +81,8 @@ type Common<S extends z.ZodRawShape> = {
   example: { say: string; input: z.input<z.ZodObject<S>> };
   /** for the page while it works */
   busy: string;
+  /** what comes to it in a shop that uses sizes and colours; a shop without them never sees it */
+  sizes?: { text: string; input?: z.ZodRawShape; example?: { say: string; input: object } };
 };
 type Reads<S extends z.ZodRawShape> = Common<S> & {
   does: "read";
@@ -92,8 +94,10 @@ type Prepares<S extends z.ZodRawShape> = Common<S> & {
   does: "prepare";
   /** missing until its step is built */
   card?: DraftKind;
-  toInput?: (input: z.output<z.ZodObject<S>>, run: Run) => Inputs[DraftKind] | Problem;
+  toInput?: (input: z.output<z.ZodObject<S>>, run: Run) => Inputs[DraftKind] | Problem | Promise<Inputs[DraftKind] | Problem>;
 };
+/** What the model reads of a tool. */
+type Face = { description: string; parameters: z.ZodObject; example: { say: string; input: unknown } };
 
 export type Tool = {
   name: string;
@@ -107,6 +111,8 @@ export type Tool = {
   step: Step;
   example: { say: string; input: unknown };
   busy: string;
+  /** the same tool in a shop with sizes and colours */
+  sized: Face | null;
   ready: boolean;
   execute: (input: unknown, run: Run) => Promise<Answer | Problem>;
 };
@@ -116,22 +122,25 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
     ? { show: z.enum(spec.show as [Show, ...Show[]]).describe(`How the app draws the rows for the person. ${spec.show.map((item) => SHOW[item]).join("; ")}.`) }
     : { replaces_card: z.string().uuid().nullable().describe("The id of the open card that this one corrects, from the open cards in the facts; null for anything new.") };
   const parameters = z.object({ ...spec.input, ...extra });
-  const { name, agents, short, description, does, roles, sections, step, busy } = spec;
-  const example = {
-    say: spec.example.say,
-    input: { ...spec.example.input, ...(does === "read" ? { show: name.startsWith("find_") ? "none" : (spec as Reads<S>).show.at(-1) } : { replaces_card: null }) },
+  const { name, agents, short, description, does, roles, sections, step, busy, sizes } = spec;
+  const exampleOf = ({ say, input }: { say: string; input: object }) => ({
+    say, input: { ...input, ...(does === "read" ? { show: name.startsWith("find_") ? "none" : (spec as Reads<S>).show.at(-1) } : { replaces_card: null }) },
+  });
+  const example = exampleOf(spec.example);
+  const sized: Face | null = sizes === undefined ? null : {
+    description: `${description} ${sizes.text}`, parameters: z.object({ ...spec.input, ...sizes.input, ...extra }), example: exampleOf(sizes.example ?? spec.example),
   };
   return {
-    name, agents, short, description, does, parameters, roles, sections, step, busy, example,
+    name, agents, short, description, does, parameters, roles, sections, step, busy, example, sized,
     ready: spec.does === "read" ? spec.run !== undefined : spec.card !== undefined,
     async execute(raw, run) {
-      const { show, replaces_card, ...input } = parameters.parse(raw) as Record<string, unknown>;
+      const { show, replaces_card, ...input } = (sized !== null && usesSizes(run.mine) ? sized.parameters : parameters).parse(raw) as Record<string, unknown>;
       if (spec.does === "read") {
         if (spec.run === undefined) throw new Error(`${name} is not built`);
         return spec.run(input as never, run, show as Show);
       }
       if (spec.card === undefined) throw new Error(`${name} is not built`);
-      const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : spec.toInput(input as never, run);
+      const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : await spec.toInput(input as never, run);
       if (isProblem(wanted)) return wanted;
       const result = await run.cards.prepare(spec.card, wanted as never, {
         chatId: run.chatId, answerId: run.answerId, replaces: (replaces_card as string | null) ?? null,
@@ -155,18 +164,23 @@ export const allowed = (item: Tool, mine: Mine): boolean =>
   item.ready && item.step <= BUILT_STEP && item.roles.includes(mine.me.role) &&
   item.sections.some((section) => mine.shop.sections.includes(section));
 
+/** Does this shop sell in sizes and colours? */
+export const usesSizes = (mine: Mine): boolean => mine.shop.sections.includes("variants");
+const faceOf = (item: Tool, mine: Mine): Face => (usesSizes(mine) ? (item.sized ?? item) : item);
+
 /** The example as the model reads it. Its ids are no ids, so nobody can copy one. */
 const exampleText = ({ say, input }: Tool["example"]) =>
   `Example: "${say}" -> ${JSON.stringify(input).replace(/"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"/g, "<id from the answer or the facts>")}`;
 
-export const describe = (item: Tool): string => `${item.description}\n${exampleText(item.example)}`;
+export const describe = (item: Face): string => `${item.description}\n${exampleText(item.example)}`;
 
 /** The tool as the model gets it. Every call checks the role again. */
 export function toolFor(item: Tool, run: Run): FunctionTool {
+  const face = faceOf(item, run.mine);
   return tool({
     name: item.name,
-    description: describe(item),
-    parameters: item.parameters,
+    description: describe(face),
+    parameters: face.parameters,
     strict: true,
     isEnabled: () => allowed(item, run.mine),
     // a wrong input goes back to the model with the field that was wrong
@@ -217,13 +231,18 @@ const read = (path: string): string => {
 };
 const withoutHead = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
 
+/** These have a sizes.md beside their SKILL.md. */
+export const SIZE_SKILLS: readonly AgentId[] = ["front_desk", "stock", "sales", "purchase", "reports"];
+
 const loaded = new Map<string, string>();
-/** The shared files and the agent's own SKILL.md, complete, on every run. */
-export function skillOf(agent: AgentId): string {
-  let text = loaded.get(agent);
+/** The shared files and the agent's own SKILL.md, complete, on every run; with sizes also what is written about sizes and colours. */
+export function skillOf(agent: AgentId, sizes = false): string {
+  const key = `${agent} ${sizes}`;
+  let text = loaded.get(key);
   if (text === undefined) {
-    text = [read(`${agent}/SKILL.md`), ...SHARED_SKILLS.map((name) => read(`_shared/${name}.md`))].map(withoutHead).join("\n\n---\n\n");
-    loaded.set(agent, text);
+    text = [`${agent}/SKILL.md`, ...(sizes && SIZE_SKILLS.includes(agent) ? [`${agent}/sizes.md`] : []), ...(sizes ? ["_shared/sizes.md"] : []), ...SHARED_SKILLS.map((name) => `_shared/${name}.md`)]
+      .map((path) => withoutHead(read(path))).join("\n\n---\n\n");
+    loaded.set(key, text);
   }
   return text;
 }
@@ -248,9 +267,11 @@ export function checkRegistry(tools: readonly Tool[]): void {
     names.add(item.name);
     if (item.step <= BUILT_STEP && !item.ready) wrong.push(`${item.name} belongs to a finished step but does nothing`);
     if (item.agents.length === 0) wrong.push(`${item.name} has no agent`);
-    if (!item.parameters.safeParse(item.example.input).success) wrong.push(`the example of ${item.name} does not fit its schema`);
-    wrong.push(...withoutDescription(z.toJSONSchema(item.parameters, { io: "input" }) as JsonSchema, item.name).map((field) => `${field} has no description`));
+    for (const { parameters, example } of [item, ...(item.sized === null ? [] : [item.sized])]) {
+      if (!parameters.safeParse(example.input).success) wrong.push(`the example of ${item.name} does not fit its schema`);
+      wrong.push(...withoutDescription(z.toJSONSchema(parameters, { io: "input" }) as JsonSchema, item.name).map((field) => `${field} has no description`));
+    }
   }
-  for (const agent of AGENTS) skillOf(agent);
+  for (const agent of AGENTS) for (const sizes of [false, true]) skillOf(agent, sizes);
   if (wrong.length > 0) throw new Error(`dYna Business tools: ${wrong.join("; ")}.`);
 }

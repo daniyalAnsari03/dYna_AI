@@ -22,6 +22,8 @@ import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN } from "./parts";
 
 const FIELD_NAME: Record<Field, string> = {
   name: "Product name",
+  size: "Size",
+  colour: "Colour",
   category: "Category",
   unit: "Unit",
   qty: "Stock",
@@ -32,7 +34,7 @@ const FIELD_NAME: Record<Field, string> = {
 const NOT_THERE = "Not in the file";
 
 /** Choose a file, say which column is what, look at the card, save. */
-export default function ImportSteps({ busy, setBusy }: { busy: boolean; setBusy: (busy: boolean) => void }) {
+export default function ImportSteps({ variants, busy, setBusy }: { variants: boolean; busy: boolean; setBusy: (busy: boolean) => void }) {
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<SheetFile | null>(null);
   const [columns, setColumns] = useState<ColumnChoice | null>(null);
@@ -116,7 +118,7 @@ export default function ImportSteps({ busy, setBusy }: { busy: boolean; setBusy:
           <IconBox name="file" />
           <span className="font-medium">{busy ? "Reading the file…" : "Choose an Excel file"}</span>
           <span className="max-w-[300px] text-[13px] leading-[1.5] text-text-secondary">
-            Put one product in each line. On the top line write Name, Stock, Buy price, Retail price. Up to 2,000 products. Excel file (.xlsx), 3 MB.
+            Put one product in each line. On the top line write Name, Stock, Buy price, Retail price. {variants && "Clothes: one line for each size and colour, and write Size and Colour on the top line too. "}Up to 2,000 {variants ? "lines" : "products"}. Excel file (.xlsx), 3 MB.
           </span>
         </button>
         <ErrorLine>{error}</ErrorLine>
@@ -144,8 +146,8 @@ export default function ImportSteps({ busy, setBusy }: { busy: boolean; setBusy:
     );
   }
 
-  const sample = (column: string | null) => {
-    if (column === null) return undefined;
+  const sample = (column: string | null | undefined) => {
+    if (column === null || column === undefined) return undefined;
     const at = file.columns.indexOf(column);
     const value = file.first_rows.map((row) => row[at]).find((item) => item !== null && item !== undefined);
     return value === undefined ? undefined : `First value: ${value}`;
@@ -161,7 +163,7 @@ export default function ImportSteps({ busy, setBusy }: { busy: boolean; setBusy:
       </p>
       <p className="leading-[1.5] text-text-secondary">Check what is in each column of your file.</p>
       <div className="grid grid-cols-2 gap-x-3 gap-y-3.5 max-lg:grid-cols-1">
-        {FIELDS.map((field) => (
+        {FIELDS.filter((field) => field in file.guess).map((field) => (
           <div key={field}>
             <ChoiceField
               label={field === "name" ? `${FIELD_NAME[field]} (needed)` : FIELD_NAME[field]}

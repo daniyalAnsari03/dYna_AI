@@ -18,6 +18,7 @@ import {
   type Time,
 } from "@/lib/businessMoney";
 import { today } from "@/lib/businessSales";
+import { hasVariants } from "@/lib/businessStyles";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { DataTable, Tiles } from "./DataView";
 import { Empty, Filter, Lines, TOGGLE } from "./listParts";
@@ -42,6 +43,9 @@ const GROUPS: Partial<Record<ReportName, readonly Choice[]>> = {
     { key: "category", label: "By category" }, { key: "customer", label: "By customer" }, { key: "salesman", label: "By salesman" },
   ],
 };
+/** Only for a shop with sizes and colours. */
+const PARTS: readonly Choice[] = [{ key: "size", label: "By size" }, { key: "colour", label: "By colour" }, { key: "part", label: "By size and colour" }];
+const SIZED: Partial<Record<ReportName, readonly Choice[]>> = { profit: PARTS, sales: [...PARTS, { key: "set", label: "By set" }] };
 const DUES: readonly Choice[] = [{ key: "collect", label: "Customers have to pay you" }, { key: "pay", label: "You have to pay suppliers" }];
 const AGES: readonly Choice[] = [{ key: "0", label: "Any age" }, { key: "30", label: "Older than 30 days" }, { key: "60", label: "Older than 60 days" }];
 const STOCK: readonly Choice[] = [{ key: "value", label: "Value of stock" }, { key: "not_selling", label: "Not selling" }, { key: "running_out", label: "Finishing soon" }];
@@ -66,7 +70,7 @@ function Reports({ business }: { business: MyBusiness }) {
 
   const days = time === "own" ? own : daysFor(time);
   const wrongDays = days.from === "" || days.to === "" || days.from > days.to;
-  const groups = GROUPS[name];
+  const groups = GROUPS[name] && [...GROUPS[name], ...(hasVariants(business) ? SIZED[name] ?? [] : [])];
   const by = group[name] ?? groups?.[0]?.key ?? "";
   const timed = name !== "dues" && name !== "stock";
   const query: ReportQuery =

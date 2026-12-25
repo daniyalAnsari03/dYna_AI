@@ -5,6 +5,8 @@ import type { Place } from "./businessPlaces";
 import type { Purchase, Supplier } from "./businessPurchases";
 import type { Customer, Sale } from "./businessSales";
 import type { Person, Salary, TaxReport } from "./businessStaff";
+import type { GoodsSet } from "./businessSets";
+import type { Style } from "./businessStyles";
 import type { Product } from "./businessWork";
 
 /** The one dialog of the business pages; every page and the phone's "+" open it here. */
@@ -16,6 +18,14 @@ export type BusinessDialogState =
   | { kind: "count"; product: Product }
   | { kind: "history"; product: Product }
   | { kind: "import" }
+  /** one product in sizes and colours */
+  | { kind: "style"; style: Style }
+  | { kind: "style-form"; style: Style }
+  | { kind: "style-stock"; style: Style }
+  | { kind: "style-count"; style: Style }
+  | { kind: "style-history"; style: Style }
+  | { kind: "set-form"; set: GoodsSet | null }
+  | { kind: "exchange"; sale: Sale }
   | { kind: "new-sale"; person: Customer | null }
   | { kind: "sale"; no: number }
   | { kind: "return"; sale: Sale }

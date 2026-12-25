@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
 import Icon from "@/components/ui/icons";
-import { businessNav, firstSections, kindName, type Kind, type ShopForm } from "@/lib/business";
+import Switch from "@/components/ui/Switch";
+import { businessNav, firstSections, kindName, toggleSection, type Kind, type Section, type ShopForm } from "@/lib/business";
 import { businessErrorCode, businessErrorMessage, createBusiness, updateBusiness } from "@/lib/businessApi";
 import { loadBusiness, setBusiness, useBusiness } from "@/lib/businessStore";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { Avatar, BusinessLogo, ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";
+import { Avatar, BOX, BusinessLogo, ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";
 import { AboutFields, cleanForm, SectionSwitches } from "./SetupFields";
 import TeamStep from "./TeamStep";
 
@@ -96,6 +97,11 @@ export default function Setup() {
   ][step - 1];
   const nextLabel = busy ? "Saving…" : step === 3 ? "Open my shop" : "Continue";
 
+  const choose = (sections: Section[]) => {
+    setTouched(true);
+    setForm((now) => ({ ...now, sections }));
+  };
+
   const body = (
     <>
       {step === 1 && (
@@ -111,13 +117,24 @@ export default function Setup() {
         />
       )}
       {step === 2 && (
-        <SectionSwitches
-          sections={form.sections}
-          onChange={(sections) => {
-            setTouched(true);
-            setForm((now) => ({ ...now, sections }));
-          }}
-        />
+        <>
+          <div className={`${BOX} shrink-0`}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.sections.includes("variants")}
+              onClick={() => choose(toggleSection(form.sections, "variants"))}
+              className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left outline-none hover:bg-card-strip focus-visible:bg-card-strip max-lg:px-4 max-lg:py-[13px]"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Do your products have sizes or colours?</span>
+                <span className="mt-0.5 block text-[12.5px] leading-[1.4] text-text-secondary max-lg:text-[13.5px]">Like clothes, shoes, or cloth by gaz and metre</span>
+              </span>
+              <Switch on={form.sections.includes("variants")} size="md" />
+            </button>
+          </div>
+          <SectionSwitches sections={form.sections} without="variants" onChange={choose} />
+        </>
       )}
       {step === 3 && state.status === "ready" && <TeamStep me={state.business.me} />}
       <ErrorLine>{error}</ErrorLine>

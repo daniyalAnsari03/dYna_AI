@@ -141,7 +141,7 @@ export function chatRoutes(app: FastifyInstance, door: Door): void {
     await shop.addFile({ id, name, mime: XLSX_MIME, size: bytes.length, path });
     return reply.code(201).send({
       id, name, columns: sheet.columns, rows: sheet.rows.length, left_out: sheet.left_out,
-      first_rows: sheet.rows.slice(0, 3).map((row) => row.values), guess: guessColumns(sheet.columns),
+      first_rows: sheet.rows.slice(0, 3).map((row) => row.values), guess: guessColumns(sheet.columns, mine.shop.sections.includes("variants")),
     });
   });
 }

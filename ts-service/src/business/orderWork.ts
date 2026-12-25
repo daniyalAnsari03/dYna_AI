@@ -2,8 +2,10 @@ import { emptyCard, type Card, type Cell } from "./cards.js";
 import type { AreaInput, OrderInput, OrderStatusInput, QuotationInput, RateListInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
 import { isDay, shortDay } from "./rules/dates.js";
-import { MAX_MONEY, money, qty, roundMoney, roundQty } from "./rules/money.js";
+import { MAX_MONEY, money, priceRange, qty, roundMoney, roundQty } from "./rules/money.js";
 import { findUnit } from "./rules/units.js";
+import { billRows } from "./rules/billRows.js";
+import { bySize, manyName, warnTogether } from "./rules/variants.js";
 import { clean, customerOf, NO_DAY, NO_PERSON, orNull, priced, sale, squash } from "./salesWork.js";
 import type { Customer, RateItem, RateList } from "./store.js";
 import type { Desk, WorkedOut } from "./workOut.js";
@@ -24,12 +26,14 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
   if (total > MAX_MONEY) return problem("wrong_quantity", "This total is too large.", "Ask for the quantities and prices again.");
   const promised = await desk.shop.promised(leaving.map(({ product }) => product.id));
   const short: string[] = [];
-  for (const { product: { id, name, stock, base_unit }, base } of leaving) {
-    const others = promised[id] ?? 0;
-    if (base <= stock - others) continue;
-    short.push(name);
-    card.warnings.push(`${name}: ${qty(Math.max(stock, 0))} ${base_unit} are in stock${others > 0 ? `, and ${qty(others)} ${base_unit} are promised in other orders` : ""}.`);
-  }
+  const missing = leaving.flatMap(({ product, base }) => {
+    const others = promised[product.id] ?? 0;
+    return base <= product.stock - others ? [] : [{ ...product, others }];
+  });
+  short.push(...missing.map((product) => product.name));
+  card.warnings.push(...warnTogether(missing,
+    ({ name, stock, base_unit, others }) => `${name}: ${qty(Math.max(stock, 0))} ${base_unit} are in stock${others > 0 ? `, and ${qty(others)} ${base_unit} are promised in other orders` : ""}.`,
+    (name, parts) => `${name}: not enough in stock for ${parts}.`));
   if (buyer === null) card.lines.push({ label: "Customer", value: "Without a name" });
   if (forDay !== null) card.lines.push({ label: forLabel, value: shortDay(forDay) });
   if (rates !== null) card.lines.push({ label: "Special prices", value: rates });
@@ -41,6 +45,7 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
       person_id: buyer?.id ?? null, date: input.date, for_day: forDay, price_kind: input.price_kind, note, total,
       items: lines.map((line) => ({
         id: line.product.id, name: line.product.name, qty: line.qty, unit: line.unit, base_qty: line.base, price: line.price, discount: line.discount, net: line.total,
+        ...(line.set === undefined ? {} : { set: line.set }),
       })),
     },
     total, short,
@@ -78,7 +83,8 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     if (old.for_day !== null) card.lines.push({ label: "Wanted on", value: shortDay(old.for_day) });
     card.table = {
       columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Amount", number: true }],
-      rows: old.items.map((line) => [line.name, `${qty(line.qty)} ${line.unit}`, money(line.net, currency)]), more: 0,
+      rows: billRows(old.items, (line) => [line.name, `${qty(line.qty)} ${line.unit}`, money(line.net, currency)],
+        (set) => [set.name, `${qty(set.qty)} set`, money(set.qty * set.price, currency)], (line, name) => [name, `${qty(line.qty)} ${line.unit}`, ""]), more: 0,
     };
     card.total = { label: "Total", value: money(old.total, currency) };
     return { payload: { order_no: old.no, status: "cancelled", sale: null }, card, facts: { order_no: old.no, customer: old.person.name, total: old.total, status: "cancelled" } };
@@ -94,7 +100,7 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
   }
   const made = await sale({
     person_id: old.person.id, price_kind: old.price_kind, bill_discount: null, paid: input.paid, method: input.method, due_on: null, date: input.date, note: old.note,
-    items: old.items.map(({ product_id, qty: count, unit, price, discount }) => ({ product_id, qty: count, unit, price, discount })),
+    items: old.items.map(({ product_id, qty: count, unit, price, discount, net, set }) => ({ product_id, qty: count, unit, price, discount, ...(set === undefined ? {} : { as_set: { ...set, total: net } }) })),
   }, desk);
   if ("problem" in made) return made;
   const card: Card = { ...made.card, title: "Deliver this order?", lines: [{ label: "Order", value: String(old.no) }, ...made.card.lines] };
@@ -147,16 +153,27 @@ export async function rateList(input: RateListInput, desk: Desk): Promise<Worked
   const card = emptyCard(old === null ? "Save these special prices?" : "Change these special prices?", old?.name ?? name);
   if (old !== null && old.name !== name) card.lines.push({ label: "Name", value: { from: old.name, to: name } });
   const show = (value: number | null) => (value === null ? "—" : money(value, currency));
-  const changed: Cell[][] = [];
+  type Changed = Omit<RateItem, "product_id"> & { was: number | undefined; now: number | null };
+  const changes: Changed[] = [];
   for (const [product, item] of items) {
     const was = before.get(product)?.price;
-    if (was === item.price) continue;
-    changed.push([`${item.name} (${item.base_unit})`, show(item.retail), show(item.wholesale), was === undefined ? show(item.price) : { from: show(was), to: show(item.price) }]);
-    if (item.cost !== null && item.cost !== undefined && item.price < item.cost) card.warnings.push(`${item.name}: ${show(item.price)} is below the buy price ${show(item.cost)}.`);
-    const normal = Math.max(item.retail ?? 0, item.wholesale ?? 0);
-    if (normal > 0 && item.price > normal) card.warnings.push(`${item.name}: ${show(item.price)} is above the normal price ${show(normal)}.`);
+    if (was !== item.price) changes.push({ ...item, was, now: item.price });
   }
-  for (const [product, item] of before) if (!items.has(product)) changed.push([`${item.name} (${item.base_unit})`, show(item.retail), show(item.wholesale), { from: show(item.price), to: "—" }]);
+  const normal = (item: Changed) => Math.max(item.retail ?? 0, item.wholesale ?? 0);
+  card.warnings.push(
+    ...warnTogether(changes.filter((item) => typeof item.cost === "number" && item.price < item.cost), (item) => `${item.name}: ${show(item.price)} is below the buy price ${show(item.cost!)}.`,
+      (style, parts) => `${style}: this price is below the buy price for ${parts}.`),
+    ...warnTogether(changes.filter((item) => normal(item) > 0 && item.price > normal(item)), (item) => `${item.name}: ${show(item.price)} is above the normal price ${show(normal(item))}.`,
+      (style, parts) => `${style}: this price is above the normal price for ${parts}.`),
+  );
+  for (const [product, item] of before) if (!items.has(product)) changes.push({ ...item, was: item.price, now: null });
+  // sizes and colours that get the same price are one row
+  const changed: Cell[][] = bySize(changes, (item) => `${item.was} ${item.now}`).map((rows) => {
+    const [item] = rows as [Changed];
+    return [rows.length === 1 ? `${item.name} (${item.base_unit})` : manyName(rows),
+      priceRange(rows.map((row) => row.retail), currency), priceRange(rows.map((row) => row.wholesale), currency),
+      item.was === undefined ? show(item.now) : { from: show(item.was), to: show(item.now) }];
+  });
   if (old !== null && old.name === name && changed.length === 0 && added.length === 0 && left.length === 0) {
     return problem("no_change", `Nothing changes for ${old.name}.`, "Tell the person that it is already like this.");
   }

@@ -3,10 +3,13 @@ import type { CustomerInput, CustomerPaymentInput, SaleCancelInput, SaleInput, S
 import { problem, type Problem } from "./problems.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundMoney, roundQty } from "./rules/money.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
+import { warnTogether } from "./rules/variants.js";
 import { warnElsewhere } from "./placeWork.js";
 import { BusinessProblem, type Customer, type Product, type Sale } from "./store.js";
 import { isDay, shortDay } from "./rules/dates.js";
 import { balanceText } from "./views.js";
+import { billRows, type InSet } from "./rules/billRows.js";
+import { openSets } from "./setWork.js";
 import type { Desk, Extra, WorkedOut } from "./workOut.js";
 
 /** The cards of sales, returns, customers and their payments: every figure is worked out here. */
@@ -94,7 +97,7 @@ export async function customer(input: CustomerInput, desk: Desk, extra: Extra): 
   };
 }
 
-type Line = { product: Product; qty: number; unit: string; base: number; price: number; discount: number; total: number };
+type Line = { product: Product; qty: number; unit: string; base: number; price: number; discount: number; total: number; set?: InSet };
 /** Lines with their prices: what was said, then the special prices of the customer, then the saved price. */
 export type Priced = {
   lines: Line[];
@@ -105,16 +108,22 @@ export type Priced = {
 };
 
 /** Fills the table of the card, and warns when a price is below the buy price. */
-export async function priced(input: Pick<SaleInput, "items" | "price_kind">, buyer: Customer | null, desk: Desk, card: Card): Promise<Priced | Problem> {
+export async function priced(input: Pick<SaleInput, "items" | "sets" | "price_kind">, buyer: Customer | null, desk: Desk, card: Card): Promise<Priced | Problem> {
   const { currency } = desk;
   const list = buyer?.rate_list ? await orNull(desk.shop.rateList(buyer.rate_list.id)) : null;
   const special = new Map(list?.items.map((item) => [item.product_id, item.price]));
   let rates: string | null = null;
-  const found = new Map((await desk.shop.products([...new Set(input.items.map((item) => item.product_id))])).map((item) => [item.id, item]));
+  const sets = await openSets(input.sets ?? [], input.price_kind, desk);
+  if ("problem" in sets) return sets;
+  const items = [...input.items, ...sets.items];
+  if (items.length === 0) return problem("nothing_sold", "Add at least one product.", "Ask what was sold.");
+  if (items.length > 200) return problem("too_many", "This is too much for one bill. Make two.", "Say so.");
+  const found = new Map((await desk.shop.products([...new Set(items.map((item) => item.product_id))])).map((item) => [item.id, item]));
 
   const lines: Line[] = [];
+  const cheap = new Map<string, Product>();
   const leaving = new Map<string, number>();
-  for (const item of input.items) {
+  for (const item of items) {
     const product = found.get(item.product_id);
     if (product === undefined) return problem("not_found", "This product is not in the shop.", "Call find_product and use a product_id from its answer.");
     const unit = findUnit(product, item.unit);
@@ -124,6 +133,12 @@ export async function priced(input: Pick<SaleInput, "items" | "price_kind">, buy
     const count = roundQty(item.qty);
     const base = roundQty(count * unit.contains);
     if (count <= 0 || base <= 0 || base > MAX_QTY) return problem("wrong_quantity", "This quantity is too small or too large.", "Ask for the quantity again.");
+    if (item.as_set !== undefined) {
+      const { total, ...set } = item.as_set;
+      lines.push({ product, qty: count, unit: unit.name, base, price: roundMoney(item.price ?? 0), discount: 0, total, set });
+      leaving.set(product.id, roundQty((leaving.get(product.id) ?? 0) + base));
+      continue;
+    }
     const rate = item.price === null ? special.get(product.id) : undefined;
     if (rate !== undefined) rates = list!.name;
     const saved = rate ?? product[input.price_kind];
@@ -138,19 +153,25 @@ export async function priced(input: Pick<SaleInput, "items" | "price_kind">, buy
     leaving.set(product.id, roundQty((leaving.get(product.id) ?? 0) + base));
     // missing for a role that may not see purchase prices
     if (product.cost !== null && product.cost !== undefined && (full - discount) / base < product.cost) {
-      card.warnings.push(`${product.name}: this price is below the buy price ${money(product.cost, currency)} per ${product.base_unit}.`);
+      cheap.set(product.id, product);
     }
   }
+  card.warnings.push(...sets.warnings, ...warnTogether([...cheap.values()],
+    (item) => `${item.name}: this price is below the buy price ${money(item.cost!, currency)} per ${item.base_unit}.`,
+    (name, parts) => `${name}: this price is below the buy price for ${parts}.`));
   const discounted = lines.some((line) => line.discount > 0);
   card.table = {
     columns: [
       { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true },
       ...(discounted ? [{ label: "Discount", number: true }] : []), { label: "Amount", number: true },
     ],
-    rows: lines.map((line) => [
-      line.product.name, `${qty(line.qty)} ${line.unit}`, money(line.price, currency),
-      ...(discounted ? [line.discount === 0 ? "—" : money(line.discount, currency)] : []), money(line.total, currency),
-    ]),
+    rows: billRows<Line & { name: string }, Cell>(lines.map((line) => ({ ...line, name: line.product.name })),
+      (line) => [
+        line.name, `${qty(line.qty)} ${line.unit}`, money(line.price, currency),
+        ...(discounted ? [line.discount === 0 ? "—" : money(line.discount, currency)] : []), money(line.total, currency),
+      ],
+      (set) => [set.name, `${qty(set.qty)} set`, money(set.price, currency), ...(discounted ? ["—"] : []), money(roundMoney(set.qty * set.price), currency)],
+      (line, name) => [name, `${qty(line.qty)} ${line.unit}`, "", ...(discounted ? [""] : []), ""]),
     more: 0,
   };
   return { lines, leaving: [...leaving].map(([id, base]) => ({ product: found.get(id)!, base })), rates };
@@ -165,11 +186,16 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
   const ready = await priced(input, buyer, desk, card);
   if ("problem" in ready) return ready;
   const { lines, leaving, rates } = ready;
-  for (const { product: { name, stock, base_unit, low_stock_at }, base } of leaving) {
-    // the goods may be there and only the record behind, so this warns and does not stop
-    if (base > stock) card.warnings.push(`${name}: only ${qty(Math.max(stock, 0))} ${base_unit} are in stock. After this sale the stock is ${qty(roundQty(stock - base))} ${base_unit}.`);
-    else if (low_stock_at !== null && stock - base <= low_stock_at) card.warnings.push(`${name} will be low in stock: ${qty(stock - base)} ${base_unit} left.`);
-  }
+  // the goods may be there and only the record behind, so this warns and does not stop
+  const goods = leaving.map(({ product, base }) => ({ ...product, base }));
+  card.warnings.push(
+    ...warnTogether(goods.filter(({ base, stock }) => base > stock),
+      ({ name, stock, base_unit, base }) => `${name}: only ${qty(Math.max(stock, 0))} ${base_unit} are in stock. After this sale the stock is ${qty(roundQty(stock - base))} ${base_unit}.`,
+      (name, parts) => `${name}: not enough in stock for ${parts}.`),
+    ...warnTogether(goods.filter(({ base, stock, low_stock_at }) => base <= stock && low_stock_at !== null && stock - base <= low_stock_at),
+      ({ name, stock, base_unit, base }) => `${name} will be low in stock: ${qty(stock - base)} ${base_unit} left.`,
+      (name, parts) => `${name} will be low in stock: ${parts}.`),
+  );
 
   await warnElsewhere(leaving, desk, card);
   const subtotal = roundMoney(lines.reduce((sum, line) => sum + line.total, 0));
@@ -212,7 +238,7 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
       date: input.date, price_kind: input.price_kind,
       items: lines.map((line, i) => ({
         id: line.product.id, name: line.product.name, stock: line.product.stock, rev: line.product.rev, qty: line.qty, unit: line.unit,
-        base_qty: line.base, price: line.price, discount: line.discount, net: roundMoney(line.total - shares[i]!),
+        base_qty: line.base, price: line.price, discount: line.discount, net: roundMoney(line.total - shares[i]!), ...(line.set === undefined ? {} : { set: line.set }),
       })),
       subtotal, bill_discount: billDiscount, total, paid, method, due_on: total > paid ? input.due_on : null, note,
     },
@@ -277,7 +303,7 @@ export async function saleReturn(input: SaleReturnInput, desk: Desk): Promise<Wo
   const card = emptyCard("Take these goods back?", old.person?.name ?? null);
   card.lines.push({ label: "From sale", value: String(old.no) });
   card.table = { columns: [{ label: "Product", number: false }, { label: "Comes back", number: true }, { label: "Value", number: true }], rows, more: 0 };
-  card.lines.push({ label: "The customer gets", value: input.refund === "credit" ? "cut from udhaar" : input.refund === "cash" ? "cash back" : "money back by bank" });
+  card.lines.push({ label: "The customer gets", value: input.refund === "credit" ? "cut from udhaar" : input.refund === "cash" ? "cash back" : `money back by ${input.refund}` });
   const after = old.person === null ? null : input.refund === "credit" ? roundMoney(old.person.balance - total) : old.person.balance;
   if (old.person !== null && after !== null) card.lines.push({ label: `Balance of ${old.person.name}`, value: moved(old.person.balance, after, currency) });
   if (input.refund !== "credit" && old.open > 0) card.warnings.push(`${money(old.open, currency)} of this sale is not paid yet. Maybe cut it from udhaar.`);

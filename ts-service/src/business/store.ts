@@ -1,3 +1,4 @@
+import type { InSet } from "./rules/billRows.js";
 import type { Card } from "./cards.js";
 import type { AttendanceInput, Method } from "./inputs.js";
 import type { Report } from "./reports.js";
@@ -56,7 +57,20 @@ export type Product = {
   wholesale: number | null;
   rev: number;
   cost?: number | null;
+  /** only of a size or colour of a style */
+  style_id?: string; style?: string; size?: string | null; colour?: string | null;
 };
+/** One product in sizes and colours; every row is a product with its own stock. */
+export type Style = {
+  id: string; name: string; category: string | null; sizes: string[]; colours: string[]; rev: number; rows: Product[];
+};
+/** One line of a set. rows: what it can be now; several while the colour is open, none when the product is gone. */
+export type SetLine = {
+  style_id: string | null; product_id: string | null; name: string; size: string | null; colour: string | null; qty: number; unit: string; rows: Product[];
+};
+export type GoodsSet = { id: string; name: string; retail: number | null; wholesale: number | null; rev: number; items: SetLine[] };
+export type StyleWords = { colours: string[]; sizes: string[]; units: string[]; categories: string[] };
+export type GoodsPage = { total: number; rows: (Product | Style)[]; categories: string[] };
 export type ProductFilter = "all" | "low" | "out";
 export type ProductQuery = {
   filter: ProductFilter; query: string | null; category: string | null; limit: number; offset: number;
@@ -71,7 +85,8 @@ export type Overview = {
     products: number;
     low: number;
     out: number;
-    attention: Pick<Product, "id" | "name" | "stock" | "low_stock_at" | "base_unit">[];
+    /** parts: the sizes and colours of a product that are low or out */
+    attention: (Pick<Product, "id" | "name" | "stock" | "low_stock_at" | "base_unit"> & { parts?: { colour: string | null; size: string | null; stock: number }[] })[];
     value?: number;
     value_unknown?: number;
   };
@@ -96,7 +111,7 @@ export type SaleRow = {
 };
 export type SaleItem = {
   id: string; product_id: string; name: string; qty: number; unit: string; base_qty: number; price: number; discount: number; net: number;
-  returned_qty: number; returned_value: number;
+  returned_qty: number; returned_value: number; set?: InSet;
 };
 export type Sale = {
   no: number; kind: "sale" | "return"; day: string; price_kind: "retail" | "wholesale" | null; of_sale: number | null; returns: number[];
@@ -104,6 +119,8 @@ export type Sale = {
   due_on: string | null; note: string | null; cancelled: boolean; cancel_reason: string | null; by: string;
   /** percent of GST inside the total; null when the shop had no rate that day */
   tax_rate: number | null; tax: number; tax_no: string | null;
+  /** the sale whose goods came back when this one was made */
+  exchange_of?: number;
   items: SaleItem[]; payments: { day: string; amount: number; method: string }[];
 };
 
@@ -170,8 +187,9 @@ export type ExpenseList = {
   used: string[];
   rows: Expense[];
 };
-export type ProfitGroup = "none" | "day" | "month" | "product" | "category" | "customer";
-export type SalesGroup = "day" | "month" | "product" | "category" | "customer" | "salesman";
+/** part is one size and colour of a product; only for a shop with sizes and colours */
+export type ProfitGroup = "none" | "day" | "month" | "product" | "category" | "customer" | "size" | "colour" | "part";
+export type SalesGroup = "day" | "month" | "product" | "category" | "customer" | "salesman" | "size" | "colour" | "part" | "set";
 export type ProfitFigures = {
   sales: number; cost: number; returned: number; expenses: number; bills: number;
   unknown_pieces: number; waiting_pieces: number; unknown_products: string[]; first_day: string | null;
@@ -191,7 +209,8 @@ export type Dues = {
   }[];
 };
 export type StockWorth = {
-  total: number; value: number; unknown_products: number;
+  /** products: a product counts once with all its sizes and colours */
+  total: number; products?: number; value: number; unknown_products: number;
   rows: { product_id: string; name: string; stock: number; base_unit: string; value: number; unknown: number; last_sale: string | null; since: string }[];
 };
 export type RunningOut = {
@@ -210,7 +229,7 @@ export type OrderRow = {
 };
 /** due: open orders that are wanted today or were wanted before */
 export type OrderList = { total: number; sum: number; due: number; rows: OrderRow[] };
-export type OrderItem = Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "net">;
+export type OrderItem = Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "net" | "set">;
 export type Order = {
   no: number; kind: OrderKind; state: OrderState; day: string;
   /** the day the goods are wanted, or the last day of an offer */
@@ -220,7 +239,7 @@ export type Order = {
 };
 export type RateListRow = { id: string; name: string; prices: number; customers: number };
 /** price: of one base unit; cost is missing for a role that may not see purchase prices */
-export type RateItem = Pick<Product, "name" | "base_unit" | "retail" | "wholesale" | "cost"> & { product_id: string; price: number };
+export type RateItem = Pick<Product, "name" | "base_unit" | "retail" | "wholesale" | "cost" | "style_id" | "style" | "size" | "colour"> & { product_id: string; price: number };
 export type RateList = { id: string; name: string; rev: number; items: RateItem[]; people: Pick<Customer, "id" | "name" | "area">[] };
 export type Areas = {
   rows: { name: string; customers: number; owed: number; seller_id: string | null; seller: string | null }[];
@@ -277,10 +296,10 @@ export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "
   "supplier", "purchase", "purchase_return", "purchase_cancel", "supplier_payment",
   "expense", "expense_cancel", "money_move", "owner_money", "day_closing",
   "order", "order_status", "quotation", "rate_list", "area",
-  "warehouse", "transfer", "employee", "attendance", "staff_advance", "salary", "salary_cancel", "gst"] as const;
+  "warehouse", "transfer", "employee", "attendance", "staff_advance", "salary", "salary_cancel", "gst", "style", "set", "exchange"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
-export type SavedResult = { product_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
+export type SavedResult = { product_id?: string; set_id?: string; style_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
   sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string;
   purchase_no?: number; of_purchase?: number; expense_no?: number; order_no?: number; gone?: boolean; to?: string; day?: string; month?: string; rate?: number | null };
 export type Draft = {
@@ -397,6 +416,18 @@ export class BusinessStore {
       listProducts: (page: ProductQuery) =>
         this.call<ProductPage>("biz_product_list", {
           ...who, p_filter: page.filter, p_query: page.query, p_category: page.category, p_limit: page.limit, p_offset: page.offset,
+        }),
+      /** products page: a style with all its sizes and colours is one row */
+      goods: (page: ProductQuery) =>
+        this.call<GoodsPage>("biz_goods_list", {
+          ...who, p_filter: page.filter, p_query: page.query, p_category: page.category, p_limit: page.limit, p_offset: page.offset,
+        }),
+      styles: (ids: readonly string[]) => this.call<Style[]>("biz_style_get", { ...who, p_ids: ids }),
+      sets: () => this.call<GoodsSet[]>("biz_set_list", who),
+      styleWords: () => this.call<StyleWords>("biz_style_words", who),
+      styleHistory: (style: string, from: string, to: string, zone: string, limit: number) =>
+        this.call<{ name: string; total: number; rows: (StockMove & { part: string })[] }>("biz_style_history", {
+          ...who, p_style: style, p_from: from, p_to: to, p_zone: zone, p_limit: limit,
         }),
       stockHistory: (product: string, from: string, to: string, zone: string, limit: number) =>
         this.call<StockHistory>("biz_stock_history", {

@@ -5,7 +5,9 @@ import { isDay, shortDay } from "./rules/dates.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundCost, roundMoney, roundQty } from "./rules/money.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { clean, moved, NO_DAY, orNull, spread, squash } from "./salesWork.js";
-import { weOwe, type Customer, type Product, type Purchase } from "./store.js";
+import { stylePrices } from "./styleWork.js";
+import { MAX_COLOURS, MAX_SIZES, partText, sameWord, tidyColour, tidySize, variantName } from "./rules/variants.js";
+import { weOwe, type Customer, type Product, type Purchase, type Style } from "./store.js";
 import type { Desk, Extra, WorkedOut } from "./workOut.js";
 
 /** The cards of supplier bills, returns to suppliers, suppliers and payments to them. */
@@ -54,7 +56,13 @@ export async function supplier(input: SupplierInput, desk: Desk, extra: Extra): 
   };
 }
 
-type New = { base_unit: string; category: string | null; retail: number | null; wholesale: number | null };
+type New = {
+  base_unit: string; category: string | null; retail: number | null; wholesale: number | null;
+  /** the key of its style in the payload, for a new size or colour */
+  style?: string; size?: string | null; colour?: string | null; units?: Product["units"]; low_stock_at?: number | null;
+};
+/** A product in sizes and colours that is new, or gets new ones with this bill. */
+type Grown = { key: string; old: Style | null; name: string; category: string | null; sizes: string[]; colours: string[] };
 type Line = {
   /** the same for all lines of one product */
   key: string; product: Product | null; fresh: New | null; name: string; qty: number; unit: string; base: number; base_unit: string;
@@ -62,8 +70,89 @@ type Line = {
 };
 const priceOf = (value: number | null) => (value === null ? null : roundMoney(value));
 
+type Item = PurchaseInput["items"][number];
+/** size and colour of a new line, both in one spelling; null for an ordinary product */
+type Part = { size: string | null; colour: string | null };
+
+/**
+ * Lines that name a size or a colour. A size and colour that is there becomes
+ * its product; a new one joins its style, or makes a new style with this bill.
+ */
+async function partsOf(items: readonly Item[], desk: Desk): Promise<{ items: Item[]; parts: Map<Item, { grown: Grown; part: Part }>; grown: Map<string, Grown> } | Problem> {
+  const parts = new Map<Item, { grown: Grown; part: Part }>();
+  const grown = new Map<string, Grown>();
+  const said = (item: Item) => item.new_product !== null && ((item.new_product.size ?? null) !== null || (item.new_product.colour ?? null) !== null);
+  if (!items.some(said)) return { items: [...items], parts, grown };
+  const words = await desk.shop.styleWords();
+  const done: Item[] = [];
+  for (const item of items) {
+    if (!said(item)) {
+      done.push(item);
+      continue;
+    }
+    const { name: typed, category, size: rawSize, colour: rawColour } = item.new_product!;
+    const name = squash(typed).slice(0, 80);
+    if (name === "") return problem("missing_name", "A new product needs a name.", "Ask for the missing one.");
+    const key = name.toLowerCase();
+    let one = grown.get(key);
+    if (one === undefined) {
+      const row = (await desk.shop.findProducts(name, 5)).rows.find((other) => sameWord(other.style ?? null, name));
+      const old = row?.style_id === undefined ? null : ((await desk.shop.styles([row.style_id]))[0] ?? null);
+      one = { key, old, name: old?.name ?? name, category: old?.category ?? clean(category, 60), sizes: [...(old?.sizes ?? [])], colours: [...(old?.colours ?? [])] };
+      grown.set(key, one);
+    }
+    const word = (raw: string | null | undefined, tidy: (word: string, used: readonly string[]) => string, mine: readonly string[], used: readonly string[]) => {
+      const clear = clean(raw ?? null, 40);
+      return clear === null ? null : tidy(clear, [...mine, ...used]) || null;
+    };
+    const part: Part = { size: word(rawSize, tidySize, one.sizes, words.sizes), colour: word(rawColour, tidyColour, one.colours, words.colours) };
+    const first = [...parts.values()].find((other) => other.grown === one)?.part;
+    const needs = (what: "size" | "colour", list: readonly string[]) => (one.old !== null ? list.length > 0 : first !== undefined ? first[what] !== null : part[what] !== null);
+    for (const [what, list] of [["size", one.sizes], ["colour", one.colours]] as const) {
+      if (needs(what, list) === (part[what] !== null)) continue;
+      return part[what] === null
+        ? problem("missing_part", `Which ${what} of ${one.name} is it?`, `${one.name} comes in ${list.join(", ") || `different ${what}s`}. Ask for the ${what} of this line; never guess it.`)
+        : problem("wrong_part", `${one.name} has no ${what}s.`, `Send every line of it without a ${what}, or ask.`);
+    }
+    if ((part.size?.length ?? 0) > 12 || (part.colour?.length ?? 0) > 24) return problem("long_word", "A size can have 12 letters, a colour 24.", "Ask for a shorter word.");
+    const there = one.old?.rows.find((row) => sameWord(row.size ?? null, part.size) && sameWord(row.colour ?? null, part.colour));
+    if (there !== undefined) {
+      done.push({ ...item, product_id: there.id, new_product: null });
+      continue;
+    }
+    if (part.size !== null && !one.sizes.some((size) => sameWord(size, part.size))) one.sizes.push(part.size);
+    if (part.colour !== null && !one.colours.some((colour) => sameWord(colour, part.colour))) one.colours.push(part.colour);
+    if (one.sizes.length > MAX_SIZES || one.colours.length > MAX_COLOURS) return problem("too_many", `One product can have ${MAX_SIZES} sizes and ${MAX_COLOURS} colours.`, "Make two products of it.");
+    parts.set(item, { grown: one, part });
+    done.push(item);
+  }
+  // a style that only got lines that were there already does not change
+  for (const [key, one] of grown) if (![...parts.values()].some((other) => other.grown === one)) grown.delete(key);
+  return { items: done, parts, grown };
+}
+
+/** A new size or colour takes unit, bigger units and prices from the product it joins. */
+function freshPart(item: Item, { grown, part }: { grown: Grown; part: Part }): Pick<Line, "key" | "product" | "fresh" | "name" | "unit" | "base" | "base_unit"> | Problem {
+  const name = variantName(grown.name, part);
+  const sample = grown.old?.rows[0];
+  const base_unit = sample?.base_unit ?? unitKey(squash(item.unit).slice(0, 30));
+  const kept = { name, base_unit, units: sample?.units ?? [] };
+  const unit = findUnit(kept, item.unit);
+  if (unit === null || base_unit === "") return problem("unknown_unit", `${name} is kept in ${unitNames(kept).join(", ")}.`, "Ask how many of a known unit it holds.");
+  const old = grown.old === null ? null : stylePrices(grown.old);
+  const own = old?.size_prices.find((row) => sameWord(row.size, part.size));
+  const { retail, wholesale } = item.new_product!;
+  return {
+    key: name.toLowerCase(), product: null, name, unit: unit.name, base: roundQty(roundQty(item.qty) * unit.contains), base_unit,
+    fresh: {
+      base_unit, category: grown.category, retail: priceOf(retail) ?? own?.retail ?? old?.retail ?? null, wholesale: priceOf(wholesale) ?? own?.wholesale ?? old?.wholesale ?? null,
+      style: grown.key, ...part, units: kept.units, low_stock_at: sample?.low_stock_at ?? null,
+    },
+  };
+}
+
 /** A line of the bill, matched to its product and unit. */
-function lineOf(item: PurchaseInput["items"][number], found: ReadonlyMap<string, Product>, before: readonly Line[]): Line | Problem {
+function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonly Line[], style?: { grown: Grown; part: Part }): Line | Problem {
   if ((item.product_id === null) === (item.new_product === null)) {
     return problem("wrong_product", "Every line needs either a product of the shop or a new one.", "Set exactly one of product_id and new_product.");
   }
@@ -80,6 +169,12 @@ function lineOf(item: PurchaseInput["items"][number], found: ReadonlyMap<string,
         "Ask how many of a known unit it holds. The unit has to be added to the product first; the stock specialist does that.");
     }
     line = { key: product.id, product, fresh: null, name: product.name, unit: unit.name, base: roundQty(count * unit.contains), base_unit: product.base_unit };
+  } else if (style !== undefined) {
+    const made = freshPart(item, style);
+    if ("problem" in made) return made;
+    const other = before.find((one) => one.product === null && one.key === made.key);
+    if (other !== undefined && other.base_unit !== made.base_unit) return problem("unknown_unit", `${made.name} is on the bill in two units.`, "Send both lines in the smaller unit.");
+    line = made;
   } else {
     const name = squash(item.new_product.name).slice(0, 120);
     const unit = unitKey(said);
@@ -110,18 +205,21 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   if (!isDay(input.date)) return NO_DAY;
   const seller = await supplierOf(desk, input.person_id);
   if (seller === null) return NO_SUPPLIER;
-  const ids = [...new Set(input.items.flatMap((item) => item.product_id ?? []))];
+  const read = await partsOf(input.items, desk);
+  if ("problem" in read) return read;
+  const { parts, grown } = read;
+  const ids = [...new Set(read.items.flatMap((item) => item.product_id ?? []))];
   const found = new Map((ids.length === 0 ? [] : await desk.shop.products(ids)).map((item) => [item.id, item]));
   const lines: Line[] = [];
-  for (const item of input.items) {
-    const line = lineOf(item, found, lines);
+  for (const item of read.items) {
+    const line = lineOf(item, found, lines, parts.get(item));
     if ("problem" in line) return line;
     lines.push(line);
   }
   const fresh = [...new Map(lines.filter((line) => line.product === null).map((line) => [line.key, line])).values()];
   if (fresh.length > 0) {
-    const taken = new Set((await desk.shop.takenNames(fresh.map((line) => line.name))).map((name) => name.toLowerCase()));
-    const there = fresh.find((line) => taken.has(line.key));
+    const taken = new Set((await desk.shop.takenNames([...fresh.map((line) => line.name), ...[...grown.values()].flatMap((one) => (one.old === null ? [one.name] : []))])).map((name) => name.toLowerCase()));
+    const there = fresh.find((line) => taken.has(line.key)) ?? [...grown.values()].find((one) => one.old === null && taken.has(one.key));
     if (there !== undefined) return problem("name_taken", `${there.name} is already in the shop.`, "Call find_product and send this line with its product_id.");
   }
 
@@ -181,28 +279,38 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
     card.warnings.push(`Maybe saved before: purchase ${other.no} of ${shortDay(other.day)} has the same ${other.same_number ? "bill number" : "total"}.`);
   }
   const told = new Set<string>();
+  // many sizes of one product with the same figures are worth one sentence
+  const warn = (text: string) => {
+    if (!card.warnings.includes(text)) card.warnings.push(text);
+  };
   for (const [i, line] of lines.entries()) {
     if (told.has(line.key)) continue;
     told.add(line.key);
+    const style = line.fresh?.style === undefined ? undefined : grown.get(line.fresh.style);
+    const who = line.product?.style ?? style?.name ?? line.name;
     const cost = costs[i]!;
     const last = line.product?.cost ?? null;
     if (last !== null && last > 0 && Math.abs(cost - last) / last >= JUMP) {
-      card.warnings.push(`${line.name}: the buy price is ${money(cost, currency)} per ${line.base_unit} now, last time it was ${money(last, currency)}.`);
+      warn(`${who}: the buy price is ${money(cost, currency)} per ${line.base_unit} now, last time it was ${money(last, currency)}.`);
     }
     const { retail, wholesale } = line.product ?? line.fresh!;
-    if (retail === null && wholesale === null) card.warnings.push(`${line.name} has no selling price yet.`);
+    if (retail === null && wholesale === null) warn(`${who} has no selling price yet.`);
     for (const [what, selling] of [["retail", retail], ["wholesale", wholesale]] as const) {
-      if (selling !== null && selling < cost) card.warnings.push(`${line.name}: the ${what} price ${money(selling, currency)} is below the buy price ${money(cost, currency)}.`);
+      if (selling !== null && selling < cost) warn(`${who}: the ${what} price ${money(selling, currency)} is below the buy price ${money(cost, currency)}.`);
     }
     if (line.expiry !== null && line.expiry <= input.date) card.warnings.push(`${line.name} expired on ${shortDay(line.expiry)}.`);
-    if (line.product === null) {
-      const near = (await desk.shop.findProducts(line.name, 1)).rows[0];
-      if (near !== undefined && near.match >= 0.8) card.warnings.push(`${line.name} is entered as a new product, and one with a similar name is already there: ${near.name}.`);
+    if (line.product === null && (style === undefined || (style.old === null && !told.has(`style ${style.key}`)))) {
+      if (style !== undefined) told.add(`style ${style.key}`);
+      const near = (await desk.shop.findProducts(who, 1)).rows[0];
+      if (near !== undefined && near.match >= 0.8) warn(`${who} is entered as a new product, and one with a similar name is already there: ${near.style ?? near.name}.`);
     }
   }
   return {
     payload: {
       person_id: seller.id, balance: seller.balance, person_rev: seller.rev, bill_no: billNo, date: input.date,
+      ...(grown.size === 0 ? {} : {
+        styles: [...grown.values()].map(({ key, old, name, category, sizes, colours }) => ({ key, id: old?.id ?? null, rev: old?.rev ?? null, name, category, sizes, colours })),
+      }),
       items: lines.map((line, i) => ({
         id: line.product?.id ?? null, new: line.fresh, name: line.name, rev: line.product?.rev ?? null, qty: line.qty, unit: line.unit, base_qty: line.base,
         price: line.price, discount: line.discount, net: line.net, value: values[i]!, cost: costs[i]!, expiry: line.expiry,

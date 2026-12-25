@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { MAX_MONEY, MAX_QTY, roundCost, roundMoney, roundQty } from "./rules/money.js";
+import { tidyColour, tidySize } from "./rules/variants.js";
 
 /**
  * Reads a list of products from an Excel file that a person sent. The file can
@@ -71,12 +72,12 @@ function plain(value: ExcelJS.CellValue): Value {
   return null;
 }
 
-/** The row with the most filled cells of words among the first ones. */
+/** The row with the most different words among the first ones; a title over several cells is one word. */
 function headerAt(rows: { values: Value[] }[]): number {
   let best = 0;
   let most = 0;
   rows.slice(0, 15).forEach(({ values }, index) => {
-    const words = values.filter((value) => typeof value === "string").length;
+    const words = new Set(values.filter((value) => typeof value === "string")).size;
     if (words > most) {
       most = words;
       best = index;
@@ -132,10 +133,12 @@ export async function readWorkbook(bytes: Buffer): Promise<Sheet> {
 
 // ------------------------------------------------------- which column is what
 
-export const FIELDS = ["name", "category", "unit", "qty", "cost", "retail", "wholesale"] as const;
+const PLAIN = ["name", "category", "unit", "qty", "cost", "retail", "wholesale"] as const;
+/** size and colour only for a shop that uses them */
+const FIELDS = [...PLAIN, "size", "colour"] as const;
 export type Field = (typeof FIELDS)[number];
 /** Field to the heading of its column in the file. */
-export type Columns = { name: string } & Record<Exclude<Field, "name">, string | null>;
+export type Columns = { name: string; size?: string | null; colour?: string | null } & Record<Exclude<(typeof PLAIN)[number], "name">, string | null>;
 
 const WORDS: Record<Field, RegExp[]> = {
   name: [/^(product|item)( name| title)?s?$/, /^name$/, /product|item|article|description|title/, /\bname\b/],
@@ -145,13 +148,15 @@ const WORDS: Record<Field, RegExp[]> = {
   cost: [/cost|buy|purchase|\btp\b|kharid/],
   wholesale: [/whole ?sale|thok|dealer/],
   retail: [/retail|sale|sell|\bmrp\b|\brp\b/, /price|rate/],
+  size: [/^sizes?$/, /\bsize\b/],
+  colour: [/^(colou?r|rang)s?$/, /colou?r|\bshade\b/],
 };
 
 /** A first guess for the screen; the person can change it. */
-export function guessColumns(columns: readonly string[]): Record<Field, string | null> {
-  const guess = Object.fromEntries(FIELDS.map((field) => [field, null])) as Record<Field, string | null>;
+export function guessColumns(columns: readonly string[], sizes = false): Partial<Record<Field, string | null>> {
+  const guess = Object.fromEntries((sizes ? FIELDS : PLAIN).map((field) => [field, null])) as Partial<Record<Field, string | null>>;
   const taken = new Set<string>();
-  for (const field of ["wholesale", "cost", "qty", "unit", "category", "name", "retail"] as const) {
+  for (const field of [...(sizes ? ["size", "colour"] as const : []), "wholesale", "cost", "qty", "unit", "category", "name", "retail"] as const) {
     for (const word of WORDS[field]) {
       const column = columns.find((name) => !taken.has(name) && word.test(name.toLowerCase().trim()));
       if (column === undefined) continue;
@@ -168,6 +173,10 @@ export function guessColumns(columns: readonly string[]): Record<Field, string |
 export type ImportRow = {
   line: number; name: string; category: string | null; unit: string;
   qty: number | null; cost: number | null; retail: number | null; wholesale: number | null;
+  /** as they are written in the file */
+  size: string | null; colour: string | null;
+  /** the file names no unit for it */
+  no_unit: boolean;
 };
 export type RowProblem = { line: number; name: string | null; say: string };
 
@@ -182,7 +191,7 @@ export function readNumber(value: Value): number | null | "unreadable" {
 }
 
 export function readRows(sheet: Sheet, columns: Columns): { rows: ImportRow[]; problems: RowProblem[] } {
-  const at = Object.fromEntries(FIELDS.map((field) => [field, columns[field] === null ? -1 : sheet.columns.indexOf(columns[field])])) as Record<Field, number>;
+  const at = Object.fromEntries(FIELDS.map((field) => [field, columns[field] === null || columns[field] === undefined ? -1 : sheet.columns.indexOf(columns[field])])) as Record<Field, number>;
   const rows: ImportRow[] = [];
   const problems: RowProblem[] = [];
   const names = new Map<string, number>();
@@ -199,9 +208,12 @@ export function readRows(sheet: Sheet, columns: Columns): { rows: ImportRow[]; p
       fail("a total, not a product");
       continue;
     }
-    const first = names.get(name.toLowerCase());
+    const [size, colour] = [text("size", 40), text("colour", 40)];
+    // XL and XXL are two rows of one product
+    const key = JSON.stringify([name, tidySize(size ?? ""), tidyColour(colour ?? "")]).toLowerCase();
+    const first = names.get(key);
     if (first !== undefined) {
-      fail(`same name as row ${first}`);
+      fail(size === null && colour === null ? `same name as row ${first}` : `same product, size and colour as row ${first}`);
       continue;
     }
     const numbers: Partial<Record<Field, number | null>> = {};
@@ -216,12 +228,13 @@ export function readRows(sheet: Sheet, columns: Columns): { rows: ImportRow[]; p
       fail(wrong);
       continue;
     }
-    names.set(name.toLowerCase(), line);
+    names.set(key, line);
     const rounded = (value: number | null | undefined, write: (value: number) => number) => (value === null || value === undefined ? null : write(value));
     rows.push({
       line, name, category: text("category", 60), unit: text("unit", 30) ?? "piece",
       qty: rounded(numbers.qty, roundQty), cost: rounded(numbers.cost, roundCost),
       retail: rounded(numbers.retail, roundMoney), wholesale: rounded(numbers.wholesale, roundMoney),
+      size, colour, no_unit: text("unit", 30) === null,
     });
   }
   return { rows, problems };

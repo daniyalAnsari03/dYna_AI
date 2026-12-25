@@ -14,7 +14,7 @@ export const CURRENCIES = ["PKR", "AED", "SAR", "INR", "BDT", "USD", "EUR", "GBP
 
 export const SECTIONS = [
   "sales", "customers", "orders", "quotations", "salesmen",
-  "products", "stock", "purchases", "suppliers", "warehouse",
+  "products", "stock", "variants", "purchases", "suppliers", "warehouse",
   "cash", "expenses", "tax",
   "expiry", "salary",
 ] as const;

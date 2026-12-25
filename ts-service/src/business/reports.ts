@@ -110,8 +110,11 @@ function timeLine<T extends { label: string | null }>(rows: readonly T[], group:
   return (first === -1 ? [] : keys.slice(first)).map((key) => ({ key, row: have.get(key) ?? null }));
 }
 const timeForm = (count: number): Chart["form"] => (count > 31 ? "line" : "columns");
-const NAMELESS: Record<string, string> = { category: "No category", customer: "Without a name", product: "—", salesman: "—" };
-const HEADS: Record<string, string> = { day: "Day", month: "Month", product: "Product", category: "Category", customer: "Customer", salesman: "Sold by" };
+const NAMELESS: Record<string, string> = { category: "No category", customer: "Without a name", product: "—", salesman: "—", size: "No size", colour: "No colour", part: "—", set: "—" };
+const HEADS: Record<string, string> = { day: "Day", month: "Month", product: "Product", category: "Category", customer: "Customer", salesman: "Sold by", size: "Size", colour: "Colour", part: "Product", set: "Set" };
+const GROUP_WORDS: Record<string, string> = { part: "size and colour" };
+/** What can be counted in one row: pieces of a product, of a size, of a set. */
+const COUNTED: readonly string[] = ["product", "part", "size", "colour", "set"];
 const nameOf = (group: string, label: string | null) => (label === null ? NAMELESS[group]! : group === "month" ? monthText(label) : label);
 /** The name under a point of a chart. */
 const pointName = (group: string, label: string | null) => (group === "day" ? dayText(label!) : nameOf(group, label));
@@ -136,7 +139,7 @@ export async function profitReport(desk: ReportDesk, options: { from: string; to
   const [now, old] = await Promise.all([shop.profitReport(from, to, group), shop.profitReport(days.from, days.to, "none")]);
   const before = compared(from, to, now.first_day);
   const [profit, past] = [profitOf(now), profitOf(old)];
-  const report = base(group === "none" ? "Profit" : `Profit by ${group}`, span(from, to));
+  const report = base(group === "none" ? "Profit" : `Profit by ${GROUP_WORDS[group] ?? group}`, span(from, to));
   report.tiles = [
     { label: "Sales", value: money(now.sales, currency), note: was(old.sales, before, currency) },
     { label: "Cost of goods", value: money(now.cost, currency), note: was(old.cost, before, currency) },
@@ -215,22 +218,23 @@ export async function salesReport(desk: ReportDesk, options: { from: string; to:
   const { from, to, order, limit } = options;
   const group = splitBy(options.group, from, to);
   const days = periodBefore(from, to);
-  const [now, old] = await Promise.all([shop.salesReport(from, to, group), shop.salesReport(days.from, days.to, "month")]);
+  const [now, old] = await Promise.all([shop.salesReport(from, to, group), shop.salesReport(days.from, days.to, group === "set" ? "set" : "month")]);
   const before = compared(from, to, now.first_day);
-  const report = base(`Sales by ${group}`, span(from, to));
+  const report = base(`Sales by ${GROUP_WORDS[group] ?? group}`, span(from, to));
   const time = group === "day" || group === "month";
   const line = time ? timeLine(now.rows, group, from, to, today).map(({ key, row }) => row ?? { label: key, sales: 0, bills: 0, qty: null, unit: null }) : [];
   const ranked = [...(time ? line : now.rows)].sort((a, b) => (order === "high" ? b.sales - a.sales : a.sales - b.sales));
-  const best = [...now.rows].sort((a, b) => b.sales - a.sales)[0];
+  // goods without a size are no size that sells best
+  const best = now.rows.filter((row) => row.label !== null || (group !== "size" && group !== "colour")).sort((a, b) => b.sales - a.sales)[0];
   report.tiles = [
     { label: "Sales", value: money(now.sales, currency), note: was(old.sales, before, currency) },
     { label: "Bills", value: qty(now.bills), note: before.known ? `${qty(old.bills)} before` : null },
     { label: "Returned", value: money(now.returned, currency), note: "cut from the sales" },
     ...(best === undefined || best.sales <= 0 ? [] : [{
-      label: `Best ${group === "salesman" ? "seller" : group}`, value: pointName(group, best.label), note: money(best.sales, currency),
+      label: `Best ${group === "salesman" ? "seller" : group === "part" ? "of all" : group}`, value: pointName(group, best.label), note: money(best.sales, currency),
     }]),
   ];
-  const pieces = group === "product";
+  const pieces = COUNTED.includes(group);
   report.columns = [
     { label: HEADS[group]!, type: group === "day" ? "date" : "text" },
     ...(pieces ? [{ label: "Sold", type: "number" as const, unit: 2 }, { label: "Unit", type: "text" as const, file: true as const }] : []),
@@ -243,13 +247,14 @@ export async function salesReport(desk: ReportDesk, options: { from: string; to:
   report.chart = time
     ? chartOf("Sales", timeForm(line.length), line.map((row) => ({ label: pointName(group, row.label), value: row.sales })), currency)
     : chartOf("Sales", "bars", cut.slice(0, 12).map((row) => ({ label: nameOf(group, row.label), value: row.sales })), currency);
+  if (group === "set") report.remarks.push("Only full sets are here. Goods sold one by one are not counted.");
   if (now.returned > 0) report.remarks.push(`Goods for ${money(now.returned, currency)} came back and are cut.`);
   if (before.known) report.remarks.push(`Compared with ${comparedText(before)}.`);
   return {
     report,
     data: {
       from, to, ...(now.bills === 0 && now.sales === 0 ? { nothing_recorded: "no sale and no return in these days" } : {}),
-      total_sales_of_the_whole_range: now.sales, bills: now.bills, returned_goods: now.returned, period_before: comparedData(before),
+      ...(group === "set" ? { counts: "only goods sold as full sets, not all sales" } : {}), total_sales_of_the_whole_range: now.sales, bills: now.bills, returned_goods: now.returned, period_before: comparedData(before),
       ...(before.known ? { before: { sales: old.sales, bills: old.bills }, change: { sales: roundMoney(now.sales - old.sales), sales_percent: grown(now.sales, old.sales) } } : {}),
       ...(best === undefined || best.sales <= 0 ? {} : { best: { [group]: nameOf(group, best.label), sales: best.sales } }),
       ...(pieces && order === "low" ? { note: "Only products that were sold at least once in these days. Goods without any sale are in get_stock_report, kind not_selling." } : {}),
@@ -338,7 +343,7 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
   const report = base(idle ? "Goods not selling" : "Stock value", idle ? `no sale for ${plural(days, "day", "days")}, ${shortDay(today)}` : shortDay(today));
   report.tiles = [
     { label: idle ? "Money stuck in stock" : "Stock value", value: money(found.value, currency), note: "at buy price" },
-    { label: "Products", value: qty(found.total), note: null },
+    { label: "Products", value: qty(found.products ?? found.total), note: null },
   ];
   report.columns = [
     { label: "Product", type: "text" }, { label: "In stock", type: "number", unit: 2 }, { label: "Unit", type: "text", file: true },
@@ -350,7 +355,7 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
   return {
     report,
     data: {
-      ...(idle ? { without_a_sale_for_days: days } : {}), products: found.total, value_at_buy_price: found.value, products_with_an_unknown_buy_price: found.unknown_products,
+      ...(idle ? { without_a_sale_for_days: days } : {}), products: found.products ?? found.total, value_at_buy_price: found.value, products_with_an_unknown_buy_price: found.unknown_products,
       rows: found.rows.slice(0, FOR_MODEL).map((row) => ({
         product_id: row.product_id, name: row.name, stock: row.stock, unit: row.base_unit, value: row.value, last_sale: row.last_sale ?? "never sold",
         ...(idle ? { days_without_a_sale: daysBetween(row.since, today) } : {}),

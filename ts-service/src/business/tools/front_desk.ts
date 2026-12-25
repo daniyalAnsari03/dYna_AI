@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineTool } from "../registry.js";
 import { problem } from "../problems.js";
 import { shortDay } from "../rules/dates.js";
+import { partText } from "../rules/variants.js";
 import { attention, ORDER_NAMES, orderView, overviewTiles, purchaseView, saleView, type View } from "../views.js";
 import { expenseTable } from "../moneyViews.js";
 import { ALL } from "./fields.js";
@@ -37,7 +38,8 @@ export const getOverview = defineTool({
       data: {
         day, ...sold.data, products: stock.products, low_stock: stock.low, out_of_stock: stock.out,
         ...(stock.value === undefined ? {} : { stock_value_at_buy_price: stock.value, products_without_buy_price: stock.value_unknown }),
-        needs_attention: stock.attention.map(({ id, ...row }) => ({ product_id: id, ...row })),
+        needs_attention: stock.attention.map(({ id, parts, ...row }) => (parts === undefined ? { product_id: id, ...row }
+          : { style_id: id, name: row.name, finished: parts.filter((part) => part.stock <= 0).map(partText), almost_finished: parts.filter((part) => part.stock > 0).map((part) => ({ is: partText(part), in_stock: part.stock })) })),
       },
       ...view([...sold.tiles, ...overviewTiles(stock, run.mine.shop.currency)], attention(stock)),
     };

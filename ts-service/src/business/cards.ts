@@ -56,7 +56,10 @@ export function savedLine(kind: DraftKind, result: SavedResult | null): string {
   switch (kind) {
     case "product": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
     case "prices": return count === 1 ? `Saved. The price of ${name} was changed.` : `Saved. The prices of ${count} products were changed.`;
-    case "adjust": return `Saved. ${name}: ${qty(result?.stock ?? 0)} ${result?.unit ?? ""} in stock now.`;
+    case "style": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
+    case "set": return result?.gone === true ? `Saved. ${name} is removed from your sets.` : result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
+    case "exchange": return `Saved. The goods of sale ${result?.of_sale ?? ""} came back. This is sale ${result?.sale_no ?? ""}.`;
+    case "adjust": return result?.count !== undefined ? `Saved. The stock of ${name} is changed.` : `Saved. ${name}: ${qty(result?.stock ?? 0)} ${result?.unit ?? ""} in stock now.`;
     case "count": return count === 1 ? `Saved. The count of ${name} is saved.` : `Saved. The count of ${count} products is saved.`;
     case "archive": return `Saved. ${name} is removed from your products.`;
     case "import": return `Saved. ${plural(count, "product was", "products were")} added.`;

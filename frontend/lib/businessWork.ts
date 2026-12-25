@@ -20,7 +20,8 @@ export type CardState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type ShownCard = { id: string; kind: string; card: Card; hash: string; state: CardState; saved: string | null };
 export type Mark = "low" | "out" | "expired" | null;
 export type Tile = { label: string; value: string; note: string | null };
-export type Attention = { text: string; value: string; mark: Mark };
+/** say: the whole sentence, for sizes that are finished */
+export type Attention = { text: string; value: string; mark: Mark; say?: string };
 export type TableView = {
   type: "table";
   title: string;
@@ -68,7 +69,7 @@ export type Decision =
   | { outcome: "saved" | "closed" | "renewed"; card: ShownCard }
   | { outcome: "failed"; say: string };
 
-const send = <T>(path: string, method: string, body?: unknown) =>
+export const send = <T>(path: string, method: string, body?: unknown) =>
   tsRequest<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -144,9 +145,10 @@ export async function ask(
 
 // ---------------------------------------------------------------- Excel files
 
-export const FIELDS = ["name", "category", "unit", "qty", "cost", "retail", "wholesale"] as const;
+/** Size and colour are only there for a shop that uses them; the guess of the server tells. */
+export const FIELDS = ["name", "size", "colour", "category", "unit", "qty", "cost", "retail", "wholesale"] as const;
 export type Field = (typeof FIELDS)[number];
-export type ColumnChoice = Record<Field, string | null>;
+export type ColumnChoice = Record<Exclude<Field, "size" | "colour">, string | null> & { size?: string | null; colour?: string | null };
 export type SheetFile = {
   id: string;
   name: string;
@@ -231,6 +233,11 @@ export type Product = {
   rev: number;
   /** not sent to a role that may not see buy prices */
   cost?: number | null;
+  /** only for one size and colour of a product that has them */
+  style_id?: string;
+  style?: string;
+  size?: string | null;
+  colour?: string | null;
 };
 export const unitsOf = (product: Pick<Product, "base_unit" | "units">): Unit[] => [{ name: product.base_unit, contains: 1 }, ...product.units];
 export type ProductList = { total: number; rows: Product[]; categories: string[] };
@@ -255,7 +262,7 @@ export const REASONS: readonly { reason: Reason; label: string; text: string; co
   { reason: "own_use", label: "Own use", text: "Taken for the shop or home", comes: false },
   { reason: "expired", label: "Expired", text: "Expired", comes: false },
 ];
-type Saved = { card: ShownCard };
+export type Saved = { card: ShownCard };
 
 export const getOverview = () => tsRequest<OverviewData>(`/business/overview?${new URLSearchParams({ timezone: zone() })}`);
 
@@ -310,6 +317,9 @@ const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 /** "1,800" and "0.5"; a missing value is a dash */
 export const amount = (value: number | null | undefined) =>
   value === null || value === undefined ? "—" : NUMBER.format(value);
+
+/** "Rs 3,500" */
+export const cash = (value: number, currency: string) => `${value < 0 ? "-" : ""}${currency === "PKR" ? "Rs" : currency} ${amount(Math.abs(Math.round(value * 100) / 100))}`;
 
 /** What a person types: "1,800", " 12.5 ", also with Urdu digits. null = empty, NaN = no number. */
 export function typedNumber(text: string): number | null {

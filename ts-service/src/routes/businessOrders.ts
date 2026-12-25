@@ -9,6 +9,7 @@ import type { Role } from "../business/rules/roles.js";
 import type { DraftKind } from "../business/store.js";
 import { PDF_MIME } from "../tools/fileSupport.js";
 import { idSchema, line, parse, parseId, type Door, type Entry } from "./businessDoor.js";
+import { setsSchema } from "./businessSales.js";
 import { refuse } from "./businessStock.js";
 
 /** Orders, quotations, price lists and areas on the screens. No model: the checks, the cards and the SQL of the chat. */
@@ -24,9 +25,9 @@ const listSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 const oneSchema = z.object({ kind: KINDS, no: z.coerce.number().int().positive().max(2_000_000_000) });
-const items = z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit: line(30), price: Money.nullable(), discount: Money.nullable() })).min(1).max(100);
+const items = z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit: line(30), price: Money.nullable(), discount: Money.nullable() })).max(200);
 const newSchema = z.strictObject({
-  request_id: requestId, kind: KINDS, person_id: z.string().uuid().nullable(), price_kind: z.enum(["retail", "wholesale"]), items,
+  request_id: requestId, kind: KINDS, person_id: z.string().uuid().nullable(), price_kind: z.enum(["retail", "wholesale"]), items, sets: setsSchema.optional(),
   for_day: day.nullable(), date: day, note: line(300).nullable(),
 }).refine(({ kind, person_id }) => kind === "quotation" || person_id !== null);
 const statusSchema = z.strictObject({
