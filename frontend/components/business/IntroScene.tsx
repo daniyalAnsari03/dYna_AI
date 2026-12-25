@@ -155,7 +155,7 @@ function paint(root: HTMLElement, layout: IntroLayout, now: number) {
     const line = saidAt(story, lines);
     const [cx, cy] = layout.people[i]?.card ?? layout.aiCard;
     const first = TALK[i][0].at;
-    const end = i === 3 ? 10.6 : END;
+    const end = i === 3 ? 12.4 : END;
     el.style.opacity = String(now < OPEN ? 0 : part(story, first, first + 0.15) * (1 - part(story, end, end + 0.5)));
     // it jumps a little when it says something new
     const fresh = line.at === first ? 0.7 + 0.3 * spring(part(story, first, first + 0.6)) : line.ask === "Allow" ? 1 : 0.93 + 0.07 * spring(part(story, line.at, line.at + 0.5));

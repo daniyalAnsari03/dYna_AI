@@ -25,11 +25,11 @@ export type IntroLayout = {
 
 /** seconds: the page opens once, then the story runs again and again */
 export const OPEN = 4.6;
-export const ROUND = 18;
+export const ROUND = 24;
 /** seconds: breathing and swaying */
 export const SWAY = 10;
 /** a moment where everything is connected, for people who switched motion off */
-export const STILL = OPEN + 16;
+export const STILL = OPEN + 21.8;
 export const SAY = "Sold 5 pieces";
 
 /** The most room added between the words and the people; a wider screen gets the rest at both sides. */
@@ -119,7 +119,7 @@ const BEATS = [[0.3, 1], [0.4, 1.22], [0.5, 0.9], [0.6, 1.22], [0.7, 0.9], [0.74
 
 /** The logo opens and moves the way it does in the chat; once in each story it turns. */
 export function logoAt(now: number) {
-  const time = part(storyAt(now), 5.9, 10.1);
+  const time = part(storyAt(now), 7.6, 11.8);
   const turning = glide(part(time, 0.12, 0.3)) * (1 - glide(part(time, 0.74, 0.9)));
   const out = glide(part(now, 0.25, 0.95));
   let beat = 1;
@@ -183,20 +183,24 @@ export function brush(points: readonly Point[], from: number, to: number, size: 
 export const grownTo = (now: number) =>
   AT.you * part(now, 1.1, 2.4) + (AT.stock - AT.you) * part(now, 2.4, 3.1) + (AT.cash - AT.stock) * part(now, 3.1, 3.9) + (AT.out - AT.cash) * part(now, 3.9, 4.3);
 
+/** seconds into the story: the message is on its way to the AI, then the AI answers. Slow enough to follow with the eye. */
+const ASK = [5.1, 8.1] as const;
+const ANSWER = 11.2;
+
 /** The answer of the AI runs along the wire: to the salesman, the owner and accounts. */
 const answerTo = (story: number) =>
-  AT.you * glide(part(story, 9, 10.2)) + (AT.stock - AT.you) * glide(part(story, 10.4, 11.2)) + (AT.cash - AT.stock) * glide(part(story, 11.4, 12.4));
+  AT.you * glide(part(story, ANSWER, 14)) + (AT.stock - AT.you) * glide(part(story, 14.2, 15.8)) + (AT.cash - AT.stock) * glide(part(story, 16, 18));
 
 /** The coloured part of the wire: first the message goes back to the logo, then the answer goes to everyone. */
 export function dataLine(story: number): { from: number; to: number } {
-  if (story < 9) return { from: Math.round(AT.you * (1 - glide(part(story, 5.1, 6.4)))), to: AT.you };
+  if (story < ANSWER) return { from: Math.round(AT.you * (1 - glide(part(story, ...ASK)))), to: AT.you };
   return { from: 0, to: Math.max(AT.you, answerTo(story)) };
 }
 
 /** One of the signs on the wire: its place, and how visible it is (0 to 1). One goes to the AI, three come back. */
 export function cargoAt(story: number, index: number): { at: number; show: number } {
-  const asking = story < 9;
-  const at = asking ? AT.you * (1 - glide(part(story, 5.1, 6.4))) : answerTo(story - index * 0.22);
+  const asking = story < ANSWER;
+  const at = asking ? AT.you * (1 - glide(part(story, ...ASK))) : answerTo(story - index * 0.4);
   const away = Math.min(...[0, AT.you, AT.stock, AT.cash].map((stop) => Math.abs(at - stop)));
   return { at: Math.round(at), show: asking && index > 0 ? 0 : Math.min(1, away / 20) };
 }
@@ -204,8 +208,8 @@ export function cargoAt(story: number, index: number): { at: number; show: numbe
 /** How busy each person is with the phone, 0 to 1: the salesman, the owner, accounts. */
 export const busyAt = (story: number): readonly number[] => [
   part(story, 2.9, 3.1) * (1 - part(story, 5, 5.4)),
-  Math.max(part(story, 0.1, 0.3) * (1 - part(story, 1.2, 1.6)), part(story, 11.1, 11.4) * (1 - part(story, 12.6, 13.2))),
-  Math.max(part(story, 1.7, 1.9) * (1 - part(story, 2.3, 2.7)), part(story, 12.3, 12.6) * (1 - part(story, 13.6, 14.2))),
+  Math.max(part(story, 0.1, 0.3) * (1 - part(story, 1.2, 1.6)), part(story, 15.7, 16) * (1 - part(story, 17.2, 17.8))),
+  Math.max(part(story, 1.7, 1.9) * (1 - part(story, 2.3, 2.7)), part(story, 17.9, 18.2) * (1 - part(story, 19.2, 19.8))),
 ];
 
 export type Said = { at: number; who: string; text: string; ask?: "Allow" | "Saved" };
@@ -216,28 +220,28 @@ export const TALK: readonly (readonly Said[])[] = [
     { at: 3, who: "Salesman", text: SAY },
     { at: 4.1, who: "Salesman", text: SAY, ask: "Allow" },
     { at: 4.9, who: "Salesman", text: SAY, ask: "Saved" },
-    { at: 10.2, who: "Salesman · Stock", text: "3 pieces left" },
+    { at: 14, who: "Salesman · Stock", text: "3 pieces left" },
   ],
   [
     { at: 0.2, who: "Owner", text: "Invited 2 people" },
-    { at: 11.2, who: "Owner · Just now", text: "Salesman sold 5 pieces" },
+    { at: 15.8, who: "Owner · Just now", text: "Salesman sold 5 pieces" },
   ],
   [
     { at: 1.7, who: "Accounts", text: "Joined the shop" },
-    { at: 12.4, who: "Accounts · Cash", text: "+ PKR 4,500" },
+    { at: 18, who: "Accounts · Cash", text: "+ PKR 4,500" },
   ],
   [
-    { at: 6.3, who: "AI agents", text: "Updating stock and cash" },
-    { at: 8.8, who: "AI agents", text: "Records updated" },
+    { at: 8, who: "AI agents", text: "Updating stock and cash" },
+    { at: 10.7, who: "AI agents", text: "Records updated" },
   ],
 ];
 /** The end of the story: what each of them can see. "short" is for the card on a small screen. The words follow the roles of the app (ROLE_TEXT). */
 export const SEES: readonly (Said & { short: Said })[] = [
-  { at: 13.8, who: "Salesman", text: "Sees stock and own sales", short: { at: 13.8, who: "Salesman sees", text: "Stock, own sales" } },
-  { at: 13.4, who: "Owner", text: "Sees everything", short: { at: 13.4, who: "Owner sees", text: "Everything" } },
-  { at: 14.2, who: "Accounts", text: "Sees sales, cash and bills", short: { at: 14.2, who: "Accounts sees", text: "Sales, cash, bills" } },
+  { at: 19.6, who: "Salesman", text: "Sees stock and own sales", short: { at: 19.6, who: "Salesman sees", text: "Stock, own sales" } },
+  { at: 19.2, who: "Owner", text: "Sees everything", short: { at: 19.2, who: "Owner sees", text: "Everything" } },
+  { at: 20, who: "Accounts", text: "Sees sales, cash and bills", short: { at: 20, who: "Accounts sees", text: "Sales, cash, bills" } },
 ];
 /** seconds into the story: everything goes away and it starts again */
-export const END = 17.2;
+export const END = 23;
 /** The newest line of a card. */
 export const saidAt = (story: number, lines: readonly Said[]) => lines.findLast((line) => story >= line.at) ?? lines[0];
