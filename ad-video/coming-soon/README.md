@@ -82,3 +82,28 @@ Recordings used, all CC0 (free to use):
 - Instruments from VSCO-2-CE
 
 The bass and the bells are synthesised.
+
+## How the videos came to be
+
+1. **The explainer.** First came a video of 2 minutes 18 seconds about dYna Business, with a Roman Urdu voice (Kokoro, a female computer voice) and drawn people. It is not in this folder.
+2. **The first "Coming Soon" ad, 30 seconds.** No voice, only music and small real-life sounds. Ten pictures were approved first, then the film was made from them. The owner loved it.
+3. **This version, 45 seconds.** Nothing was taken out. New: the team scene (invite, link, Join, and what the Malik, the Manager and the Salesman see) and the quiet logo of 2.6 seconds at the start. It was made for desktop and mobile, each in 4K and 1080p.
+
+## Editing and checks
+
+- The frames are made in parts of 60 frames (one second). After a change, only the seconds that changed are made again.
+- The mobile film is the same page, opened as `film.html?v=m`.
+- All 2700 frames of each film were compared with small previews.
+- Pages turn within 23 ms of the beat.
+- There are 86 key sounds, each within 20 ms of its letter.
+- Loudness is -13.6 LUFS, with a peak of -1.5 dBFS.
+- The sound was checked by measuring only, not by ear.
+
+## Planned, not built (2026-12-25)
+
+- **Malik ki nazar:** an alert when something is sold too cheap, a limit on discounts, and a count at the end of each shift. Not approved to build yet.
+- **Clothing sizes and colours:** one product in many sizes and colours, and a setup plan for a clothing shop. Not built, and the plan is not written yet.
+- **Neon, Railway, Render and Amazon RDS connections:** not tested live yet.
+- **A separate dYna AI video:** dropped for now.
+
+Already built and live: the dYna Business Company Workspace, all seven steps. The owner's check of steps 4 to 7 is still open.
