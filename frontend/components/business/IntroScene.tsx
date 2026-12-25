@@ -3,9 +3,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import Icon, { type IconName } from "@/components/ui/icons";
 import {
-  brush, busyAt, cargoAt, dataLine, grownTo, logoAt, LOGO_Y, OPEN, part, ROUND, SAY, settle, spring, STILL, storyAt, wirePoints, type IntroLayout,
+  brush, busyAt, cargoAt, dataLine, END, grownTo, logoAt, LOGO_Y, OPEN, part, saidAt, SAY, SEES, settle, spring, STILL, storyAt, SWAY, TALK, wirePoints, type IntroLayout,
 } from "./introWire";
-import { LogoShape } from "./parts";
+import { BusinessMark, LogoShape } from "./parts";
 
 /**
  * Three people with their phones, joined by one wire that comes out of the logo.
@@ -88,11 +88,7 @@ function Fingers({ x, skin }: { x: number; skin: string }) {
 }
 
 const CARGO: readonly IconName[] = ["sale", "box", "cash"];
-const CARDS: readonly { icon: IconName; from: string; text: string }[] = [
-  { icon: "sale", from: "You", text: SAY },
-  { icon: "box", from: "Stock", text: "3 pieces left" },
-  { icon: "cash", from: "Cash", text: "+ PKR 4,500" },
-];
+const CARDS: readonly (IconName | null)[] = ["sale", "users", "cash", null];
 
 /** Everything that moves is found by its data-part, so React draws the picture only once. */
 function paint(root: HTMLElement, layout: IntroLayout, now: number) {
@@ -100,7 +96,7 @@ function paint(root: HTMLElement, layout: IntroLayout, now: number) {
   const move = (el: Element | undefined, transform: string) => el?.setAttribute("transform", transform);
   const story = storyAt(now);
   const points = wirePoints(layout, now);
-  const turn = (2 * Math.PI) / ROUND;
+  const turn = (2 * Math.PI) / SWAY;
   const grown = grownTo(now);
 
   const { x, y, size } = layout.mark;
@@ -124,8 +120,8 @@ function paint(root: HTMLElement, layout: IntroLayout, now: number) {
   all("fresh")[0].setAttribute("d", fresh > 0 ? brush(points, 0, grown, layout.wire, 0.6) : "");
   all("fresh")[0].style.opacity = String(fresh);
   const line = dataLine(story);
-  all("data")[0].setAttribute("d", story > 2.5 ? brush(points, line.from, line.to, layout.wire, 0.4) : "");
-  all("data")[0].style.opacity = String(1 - part(story, 8.9, 9.6));
+  all("data")[0].setAttribute("d", story > 5.1 ? brush(points, line.from, line.to, layout.wire, 0.4) : "");
+  all("data")[0].style.opacity = String(1 - part(story, END, END + 0.6));
   all("cargo").forEach((el, i) => {
     const { at, show } = cargoAt(story, i);
     move(el, `translate(${points[at][0]} ${points[at][1]}) scale(${(0.4 + 0.6 * show) * Math.max(layout.wire, 0.62)})`);
@@ -150,19 +146,35 @@ function paint(root: HTMLElement, layout: IntroLayout, now: number) {
     move(all(`right${i}`)[0], `translate(${-tap * 1.6} ${tap * 1.4})`);
   });
 
+  const write = (el: Element, text: string) => {
+    if (el.textContent !== text) el.textContent = text;
+  };
+  const [who, said, asks] = [all("who"), all("said"), all("ask")];
   all("card").forEach((el, i) => {
-    const from = [0.2, 4.4, 6.9][i];
-    const [cx, cy] = layout.people[i].card;
-    const opening = now < OPEN ? 0 : 1;
-    el.style.opacity = String(opening * part(story, from, from + 0.15) * (1 - part(story, 8.9, 9.4)));
-    const grow = (0.7 + 0.3 * spring(part(story, from, from + 0.6))) * layout.cardSize;
-    el.style.transform = `translate(${cx}px, ${cy - 6 * layout.cardSize * Math.sin(now * 1.9 + i * 2)}px) translateX(-50%) scale(${grow})`;
+    const lines = layout.sees === null && i < 3 ? [...TALK[i], SEES[i].short] : TALK[i];
+    const line = saidAt(story, lines);
+    const [cx, cy] = layout.people[i]?.card ?? layout.aiCard;
+    const first = TALK[i][0].at;
+    const end = i === 3 ? 10.6 : END;
+    el.style.opacity = String(now < OPEN ? 0 : part(story, first, first + 0.15) * (1 - part(story, end, end + 0.5)));
+    // it jumps a little when it says something new
+    const fresh = line.at === first ? 0.7 + 0.3 * spring(part(story, first, first + 0.6)) : line.ask === "Allow" ? 1 : 0.93 + 0.07 * spring(part(story, line.at, line.at + 0.5));
+    el.style.transform = `translate(${cx}px, ${cy - 6 * layout.cardSize * Math.sin(now * 1.9 + i * 2)}px) translateX(-50%) scale(${fresh * layout.cardSize})`;
+    write(who[i], line.who);
+    write(said[i], line.text === SAY ? SAY.slice(0, Math.ceil(SAY.length * part(story, 3.1, 4))) : line.text);
+    write(asks[i], line.ask ?? "");
+    asks[i].dataset.ask = line.ask ?? "";
+    asks[i].style.transform = line.ask === "Allow" ? `scale(${1 - 0.12 * part(story, 4.7, 4.85)})` : "";
   });
-  all("said")[0].textContent = SAY.slice(0, Math.ceil(SAY.length * part(story, 0.5, 1.4)));
-  const [allow, saved] = [all("allow")[0], all("saved")[0]];
-  allow.style.opacity = String(story > 2.2 ? 0 : part(story, 1.4, 1.6));
-  allow.style.transform = `scale(${1 - 0.12 * part(story, 2, 2.15)})`;
-  saved.style.opacity = story > 2.2 ? "1" : "0";
+  all("sees").forEach((el, i) => {
+    if (layout.sees === null) return;
+    const [cx, cy] = layout.sees[i];
+    const from = SEES[i].at;
+    // it comes down out of the phone
+    const out = settle(part(story, from, from + 0.5));
+    el.style.opacity = String(now < OPEN ? 0 : part(story, from, from + 0.25) * (1 - part(story, END, END + 0.5)));
+    el.style.transform = `translate(${cx}px, ${cy - 34 * (1 - out)}px) translateX(-50%) scale(${0.7 + 0.3 * out})`;
+  });
 }
 
 /**
@@ -292,31 +304,39 @@ export default function IntroScene({ layout }: { layout: IntroLayout }) {
           ))}
         </g>
       </svg>
-      {CARDS.map((card, i) => (
+      {CARDS.map((icon, i) => (
         <div
-          key={card.from}
+          key={i}
           data-part="card"
           className="absolute left-0 top-0 flex origin-[50%_120%] items-center gap-[11px] whitespace-nowrap rounded-2xl border border-card-line bg-card py-[9px] pl-2.5 pr-4 text-left text-[15.5px] font-semibold leading-[1.3] shadow-[var(--shadow-pop)]"
         >
           <span className="grid size-9 place-items-center rounded-[10px] bg-card-icon-bg">
-            <Icon name={card.icon} size={19} />
+            {icon === null ? <BusinessMark size={25} /> : <Icon name={icon} size={19} />}
           </span>
-          <span className={i === 0 ? "min-w-[104px]" : ""}>
-            <span className="block text-[12.5px] font-normal text-text-secondary">{card.from}</span>
-            <span data-part={i === 0 ? "said" : undefined}>{card.text}</span>
+          <span className="min-w-[104px]">
+            <span data-part="who" className="block text-[12.5px] font-normal text-text-secondary" />
+            <span data-part="said" className="block min-h-[1.3em]" />
           </span>
-          {i === 0 && (
-            <span className="grid text-center text-[13px] [&>span]:col-start-1 [&>span]:row-start-1 [&>span]:rounded-[9px] [&>span]:px-[13px] [&>span]:py-1.5">
-              <span data-part="allow" className="bg-btn text-btn-text">
-                Allow
-              </span>
-              <span data-part="saved" className="bg-ok-bg text-ok">
-                Saved
-              </span>
-            </span>
-          )}
+          <span
+            data-part="ask"
+            className="rounded-[9px] px-[13px] py-1.5 text-[13px] empty:hidden data-[ask=Allow]:bg-btn data-[ask=Saved]:bg-ok-bg data-[ask=Allow]:text-btn-text data-[ask=Saved]:text-ok"
+          />
         </div>
       ))}
+      {layout.sees !== null &&
+        SEES.map((line) => (
+          <div
+            key={line.who}
+            data-part="sees"
+            className="absolute left-0 top-0 flex origin-top items-center gap-2 whitespace-nowrap rounded-full border border-card-line bg-card py-2.5 pl-3.5 pr-[18px] text-[15px] font-semibold leading-[1.3] shadow-[var(--shadow-pop)]"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M2 12c2.5-4.5 6-6.8 10-6.8s7.5 2.3 10 6.8c-2.5 4.5-6 6.8-10 6.8S4.5 16.5 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            {line.text}
+          </div>
+        ))}
     </div>
   );
 }

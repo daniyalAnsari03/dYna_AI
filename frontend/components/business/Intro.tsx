@@ -9,8 +9,8 @@ import IntroScene from "./IntroScene";
 import { desk, MIDDLE, PHONE, type IntroLayout } from "./introWire";
 import { BOX, BusinessDialog, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
-const TITLE_LINES = ["Meet the team", "behind", "your shop."];
-const ABOUT = "One AI team for sales, stock, buying and accounts. You send a message, they do the work, and you approve every save.";
+const TITLE_LINES = ["Your team works.", "AI keeps", "the records."];
+const ABOUT = "Invite your whole team to one shop. They write what they sold, bought or paid, and AI updates your stock and cash. Nothing is saved until someone presses Allow.";
 const TEAM: readonly { icon: IconName; title: string; sub: string }[] = [
   { icon: "chat", title: "Front desk", sub: "Reads your message and calls the right helper" },
   { icon: "sale", title: "Sales", sub: "Writes sales, udhaar and orders" },
@@ -34,7 +34,7 @@ function Title({ lines, className }: { lines: readonly string[]; className: stri
   return (
     <h1 aria-label={lines.join(" ")} className={`font-serif tracking-[-.025em] ${className}`}>
       {lines.map((line) => (
-        <span key={line} aria-hidden="true" className="block">
+        <span key={line} aria-hidden="true" className="block whitespace-nowrap">
           {line.split(" ").map((word, i) => (
             <span key={word} className={`-mb-[.16em] inline-block overflow-hidden pb-[.16em] align-top ${i > 0 ? "ml-[.24em]" : ""}`}>
               <span data-word className="inline-block">
@@ -106,7 +106,7 @@ export default function Intro() {
         </MobileBar>
         <main className="m-sheet flex flex-col overflow-hidden">
           <div className="shrink-0 px-[18px] pt-7">
-            <Title lines={["Meet the team", "behind your shop."]} className="text-[clamp(36px,11.2vw,46px)] leading-[1.04]" />
+            <Title lines={["Your team works.", "AI keeps the records."]} className="text-[clamp(33px,9.8vw,44px)] leading-[1.04]" />
             <p data-rise className="mt-3 text-[15px] leading-[1.5] text-text-secondary">
               {ABOUT}
             </p>
@@ -132,8 +132,8 @@ export default function Intro() {
       <main>
         <Stage layoutFor={desk} className="absolute inset-0">
           <div className="absolute left-[56px] top-[312px] w-[560px]">
-            <Title lines={TITLE_LINES} className="text-[88px] leading-none" />
-            <p data-rise className="mb-8 mt-[26px] max-w-[492px] text-[19px] leading-[1.55] text-text-secondary">
+            <Title lines={TITLE_LINES} className="text-[82px] leading-[1.04]" />
+            <p data-rise className="mb-8 mt-[26px] max-w-[500px] text-pretty text-[19px] leading-[1.55] text-text-secondary">
               {ABOUT}
             </p>
             <div data-rise className="flex gap-2.5">

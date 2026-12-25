@@ -9,8 +9,12 @@ export type IntroLayout = {
   keep: number;
   /** the middle of the logo */
   mark: { x: number; y: number; size: number };
-  /** you, stock, cash: the place of each person and of the small card above */
+  /** salesman, owner, accounts: the place of each person and of the small card above */
   people: readonly { x: number; y: number; size: number; card: Point }[];
+  /** under each phone: what this person can see; on a small screen the card above says it */
+  sees: readonly Point[] | null;
+  /** the card of the AI, beside the logo */
+  aiCard: Point;
   cardSize: number;
   /** 1 is the full thickness of the wire */
   wire: number;
@@ -21,9 +25,11 @@ export type IntroLayout = {
 
 /** seconds: the page opens once, then the story runs again and again */
 export const OPEN = 4.6;
-export const ROUND = 10;
+export const ROUND = 18;
+/** seconds: breathing and swaying */
+export const SWAY = 10;
 /** a moment where everything is connected, for people who switched motion off */
-export const STILL = OPEN + 8;
+export const STILL = OPEN + 16;
 export const SAY = "Sold 5 pieces";
 
 /** The most room added between the words and the people; a wider screen gets the rest at both sides. */
@@ -40,6 +46,8 @@ export const desk = (extra: number): IntroLayout => ({
     { x: 900 + extra, y: 262, size: 0.9, card: [1036 + extra, 226] },
     { x: 1096 + extra, y: 398, size: 1.15, card: [1300 + extra, 358] },
   ],
+  sees: [[794 + extra, 806], [1036 + extra, 602], [1268 + extra, 828]],
+  aiCard: [330 + extra * 0.1, 76],
   cardSize: 1,
   wire: 1,
   route: (sway, dot) => {
@@ -68,9 +76,11 @@ export const PHONE: IntroLayout = {
   mark: { x: 44, y: 28, size: 0.46 },
   people: [
     { x: 23, y: 186, size: 0.52, card: [93, 137] },
-    { x: 143, y: 84, size: 0.42, card: [212, 30] },
-    { x: 217, y: 200, size: 0.52, card: [324, 150] },
+    { x: 143, y: 84, size: 0.42, card: [212, 42] },
+    { x: 217, y: 200, size: 0.52, card: [312, 150] },
   ],
+  sees: null,
+  aiCard: [236, -8],
   cardSize: 0.68,
   wire: 0.52,
   route: (sway, dot) => {
@@ -109,7 +119,7 @@ const BEATS = [[0.3, 1], [0.4, 1.22], [0.5, 0.9], [0.6, 1.22], [0.7, 0.9], [0.74
 
 /** The logo opens and moves the way it does in the chat; once in each story it turns. */
 export function logoAt(now: number) {
-  const time = part(storyAt(now), 3.2, 7.4);
+  const time = part(storyAt(now), 5.9, 10.1);
   const turning = glide(part(time, 0.12, 0.3)) * (1 - glide(part(time, 0.74, 0.9)));
   const out = glide(part(now, 0.25, 0.95));
   let beat = 1;
@@ -137,7 +147,7 @@ function wireDot({ mark }: IntroLayout, now: number): Point {
 }
 
 export function wirePoints(layout: IntroLayout, now: number): Point[] {
-  const turn = (2 * Math.PI) / ROUND;
+  const turn = (2 * Math.PI) / SWAY;
   const out: Point[] = [];
   layout.route((speed, start) => Math.sin(now * turn * speed + start) * 6, wireDot(layout, now)).forEach(([a, b, c, d], curve) => {
     for (let step = curve === 0 ? 0 : 1; step <= STEPS; step += 1) {
@@ -173,31 +183,61 @@ export function brush(points: readonly Point[], from: number, to: number, size: 
 export const grownTo = (now: number) =>
   AT.you * part(now, 1.1, 2.4) + (AT.stock - AT.you) * part(now, 2.4, 3.1) + (AT.cash - AT.stock) * part(now, 3.1, 3.9) + (AT.out - AT.cash) * part(now, 3.9, 4.3);
 
-/** The coloured part of the wire: from the first phone to where the data is now. */
+/** The answer of the AI runs along the wire: to the salesman, the owner and accounts. */
+const answerTo = (story: number) =>
+  AT.you * glide(part(story, 9, 10.2)) + (AT.stock - AT.you) * glide(part(story, 10.4, 11.2)) + (AT.cash - AT.stock) * glide(part(story, 11.4, 12.4));
+
+/** The coloured part of the wire: first the message goes back to the logo, then the answer goes to everyone. */
 export function dataLine(story: number): { from: number; to: number } {
-  const to =
-    story < 4.4
-      ? AT.you + (AT.stock - AT.you) * glide(part(story, 2.5, 4.4))
-      : story < 7
-        ? AT.stock + (AT.cash - AT.stock) * glide(part(story, 5, 6.9))
-        : AT.cash + (AT.out - AT.cash) * glide(part(story, 7.3, 8.2));
-  return { from: AT.you, to };
+  if (story < 9) return { from: Math.round(AT.you * (1 - glide(part(story, 5.1, 6.4)))), to: AT.you };
+  return { from: 0, to: Math.max(AT.you, answerTo(story)) };
 }
 
-/** One of the three signs that travel on the wire: its place, and how visible it is (0 to 1). */
+/** One of the signs on the wire: its place, and how visible it is (0 to 1). One goes to the AI, three come back. */
 export function cargoAt(story: number, index: number): { at: number; show: number } {
-  const late = index * 0.3;
-  const at =
-    story < 4.95
-      ? AT.you + (AT.stock - AT.you) * glide(part(story, 2.5 + late, 4.4 + late))
-      : AT.stock + (AT.cash - AT.stock) * glide(part(story, 5 + late, 6.9 + late));
-  const away = Math.min(Math.abs(at - AT.you), Math.abs(at - AT.stock), Math.abs(at - AT.cash));
-  return { at: Math.round(at), show: story > 2.5 && story < 7.7 ? Math.min(1, away / 20) : 0 };
+  const asking = story < 9;
+  const at = asking ? AT.you * (1 - glide(part(story, 5.1, 6.4))) : answerTo(story - index * 0.22);
+  const away = Math.min(...[0, AT.you, AT.stock, AT.cash].map((stop) => Math.abs(at - stop)));
+  return { at: Math.round(at), show: asking && index > 0 ? 0 : Math.min(1, away / 20) };
 }
 
-/** How busy each person is with the phone, 0 to 1. */
+/** How busy each person is with the phone, 0 to 1: the salesman, the owner, accounts. */
 export const busyAt = (story: number): readonly number[] => [
-  part(story, 0.3, 0.5) * (1 - part(story, 2.2, 2.5)),
-  part(story, 4.2, 4.5) * (1 - part(story, 6, 6.6)),
-  part(story, 6.8, 7.1) * (1 - part(story, 8.4, 9)),
+  part(story, 2.9, 3.1) * (1 - part(story, 5, 5.4)),
+  Math.max(part(story, 0.1, 0.3) * (1 - part(story, 1.2, 1.6)), part(story, 11.1, 11.4) * (1 - part(story, 12.6, 13.2))),
+  Math.max(part(story, 1.7, 1.9) * (1 - part(story, 2.3, 2.7)), part(story, 12.3, 12.6) * (1 - part(story, 13.6, 14.2))),
 ];
+
+export type Said = { at: number; who: string; text: string; ask?: "Allow" | "Saved" };
+/** What the small cards say, and when: three people of one shop, and the AI. */
+export const TALK: readonly (readonly Said[])[] = [
+  [
+    { at: 1.1, who: "Salesman", text: "Joined the shop" },
+    { at: 3, who: "Salesman", text: SAY },
+    { at: 4.1, who: "Salesman", text: SAY, ask: "Allow" },
+    { at: 4.9, who: "Salesman", text: SAY, ask: "Saved" },
+    { at: 10.2, who: "Salesman · Stock", text: "3 pieces left" },
+  ],
+  [
+    { at: 0.2, who: "Owner", text: "Invited 2 people" },
+    { at: 11.2, who: "Owner · Just now", text: "Salesman sold 5 pieces" },
+  ],
+  [
+    { at: 1.7, who: "Accounts", text: "Joined the shop" },
+    { at: 12.4, who: "Accounts · Cash", text: "+ PKR 4,500" },
+  ],
+  [
+    { at: 6.3, who: "AI agents", text: "Updating stock and cash" },
+    { at: 8.8, who: "AI agents", text: "Records updated" },
+  ],
+];
+/** The end of the story: what each of them can see. "short" is for the card on a small screen. The words follow the roles of the app (ROLE_TEXT). */
+export const SEES: readonly (Said & { short: Said })[] = [
+  { at: 13.8, who: "Salesman", text: "Sees stock and own sales", short: { at: 13.8, who: "Salesman sees", text: "Stock, own sales" } },
+  { at: 13.4, who: "Owner", text: "Sees everything", short: { at: 13.4, who: "Owner sees", text: "Everything" } },
+  { at: 14.2, who: "Accounts", text: "Sees sales, cash and bills", short: { at: 14.2, who: "Accounts sees", text: "Sales, cash, bills" } },
+];
+/** seconds into the story: everything goes away and it starts again */
+export const END = 17.2;
+/** The newest line of a card. */
+export const saidAt = (story: number, lines: readonly Said[]) => lines.findLast((line) => story >= line.at) ?? lines[0];
