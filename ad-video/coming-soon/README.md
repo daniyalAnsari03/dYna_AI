@@ -55,6 +55,22 @@ The videos are stored with Git LFS, because GitHub does not take normal files ov
 
 The source files are not in this folder, only the finished videos.
 
+## Colour theme
+
+| Colour | Used for |
+| --- | --- |
+| `#191919` | Dark background |
+| `#0b0b0b` | Deeper background |
+| `#d97757` | Orange accent: caret, tags, glow, scan line |
+| `#f0efec` | Light text |
+| `#a3a29d` | Grey second text |
+| `#fbf7ef` | Cream pills and chips |
+| `#ffd9c7` | Soft peach glow |
+| `#2b2724` | Keyboard keys |
+| `#171412` | Shadow of the keyboard keys |
+
+Fonts: Inter and Inter Display. The brand name is in Liberation Serif.
+
 ## Sound
 
 The sound was made in `sound.py` from the same timing as the picture, so each sound falls on its movement.
