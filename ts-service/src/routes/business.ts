@@ -11,11 +11,13 @@ import { TOOLS } from "../business/tools/index.js";
 import { chatRoutes } from "./businessChat.js";
 import { doorOf, idSchema, line, pageSchema, parse, parseId, Refused, STATUS, type BusinessDeps } from "./businessDoor.js";
 import { moneyRoutes } from "./businessMoney.js";
+import { noticeRoutes } from "./businessNotices.js";
 import { orderRoutes } from "./businessOrders.js";
 import { purchaseRoutes } from "./businessPurchases.js";
 import { salesRoutes } from "./businessSales.js";
 import { staffRoutes } from "./businessStaff.js";
 import { stockRoutes } from "./businessStock.js";
+import { watchRoutes } from "./businessWatch.js";
 
 /**
  * dYna Business. Here: the shop, its setup, its team and the invite links. The
@@ -164,4 +166,6 @@ export const businessRoutes: FastifyPluginAsync<{ deps: BusinessDeps }> = async 
   moneyRoutes(app, door);
   orderRoutes(app, door);
   staffRoutes(app, door);
+  watchRoutes(app, door);
+  noticeRoutes(app, door);
 };

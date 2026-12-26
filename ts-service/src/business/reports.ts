@@ -437,6 +437,54 @@ export async function changesReport(desk: ReportDesk, options: { from: string; t
   };
 }
 
+// ------------------------------------------------------------------- each person
+
+/** Below the buy price stands only here and on "Please check": both are for the owner and managers. */
+export async function peopleReport(desk: ReportDesk, options: { from: string; to: string; member: string | null }): Promise<Made> {
+  const { shop, currency, zone } = desk;
+  const { from, to, member } = options;
+  const found = await shop.personReport({ from, to, zone, member });
+  const { rows } = found;
+  const one = rows.length === 1 && member !== null ? rows[0]! : null;
+  const report = base("Record of each person", `${span(from, to)}${one === null ? member === null ? "" : `, ${member}` : `, ${one.name}`}`);
+  const sum = (pick: "bills" | "sales" | "low_bills" | "cut" | "asked" | "allowed" | "loss" | "loss_bills" | "cancelled") => roundMoney(rows.reduce((all, row) => all + row[pick], 0));
+  report.tiles = [
+    { label: "Sales", value: money(sum("sales"), currency), note: plural(sum("bills"), "bill", "bills") },
+    { label: "Below normal price", value: money(sum("cut"), currency), note: plural(sum("low_bills"), "bill", "bills") },
+    { label: "Asked for an OK", value: qty(sum("asked")), note: `${qty(sum("allowed"))} allowed` },
+    { label: "Cancelled", value: qty(sum("cancelled")), note: sum("cancelled") === 1 ? "bill" : "bills" },
+  ];
+  report.columns = [
+    { label: "Name", type: "text" }, { label: "Bills", type: "number" }, { label: "Sales", type: "money" }, { label: "Cancelled", type: "number" },
+    { label: "Low price bills", type: "number" }, { label: "Below normal", type: "money" }, { label: "Most on a bill", type: "percent" },
+    { label: "Below buy price", type: "money" }, { label: "Asked", type: "number" }, { label: "Allowed", type: "number" },
+    { label: "Not allowed", type: "number", file: true }, { label: "No answer", type: "number", file: true }, { label: "Returned", type: "money", file: true }, { label: "Limit", type: "percent", file: true },
+  ];
+  report.rows = rows.map((row) => [
+    row.name, row.bills, row.sales, row.cancelled, row.low_bills, row.cut, row.most_percent, row.loss, row.asked, row.allowed, row.refused, row.no_answer, row.returned, row.discount_limit,
+  ]);
+  report.total = rows.length;
+  if (rows.some((row) => row.cut > 0) && rows.length > 1) {
+    report.chart = chartOf("Below the normal price", "bars", rows.filter((row) => row.cut > 0).slice(0, 12).map((row) => ({ label: row.name, value: row.cut })), currency);
+  }
+  if (rows.some((row) => row.cancelled > 0)) report.remarks.push("Cancelled bills are not in the other figures.");
+  if (rows.some((row) => row.cut > 0)) report.remarks.push("The low price of an order counts for the person who took the order.");
+  return {
+    report,
+    data: {
+      from, to, team: found.members, ...(rows.length === 0 ? { nothing_recorded: member === null ? "nobody sold anything in these days" : "nobody with this name; team holds the names" } : {}),
+      together: { sales: sum("sales"), bills: sum("bills"), below_normal_price: sum("cut"), bills_below_normal_price: sum("low_bills"), below_buy_price: sum("loss") },
+      people: rows.map((row) => ({
+        name: row.name, role: row.role, ...(row.gone ? { has_left: true } : {}), discount_limit_percent: row.role === "owner" ? "the owner has none" : row.discount_limit ?? "no limit",
+        bills: row.bills, sales: row.sales, goods_returned: row.returned, cancelled_bills: row.cancelled,
+        bills_below_normal_price: row.low_bills, below_normal_price: row.cut, most_percent_below_on_one_bill: row.most_percent, bills_below_buy_price: row.loss_bills, below_buy_price: row.loss, bills_not_checked_yet: row.not_checked,
+        asked_for_an_ok: row.asked, allowed: row.allowed, not_allowed: row.refused, nobody_answered_in_time: row.no_answer,
+      })),
+      complete: true,
+    },
+  };
+}
+
 // ------------------------------------------------------------------- on the screen
 
 function cell(column: ReportColumn, row: readonly Value[], index: number, currency: string): string {

@@ -5,7 +5,9 @@ import type { ConfirmState } from "@/components/ui/ConfirmDialog";
 import { ROLE_LABEL, ROLE_TEXT, type Invite, type Member, type StaffRole } from "@/lib/business";
 import { addInvite, businessErrorMessage, cancelInvite, changeRole, removeMember, renewInvite } from "@/lib/businessApi";
 import { keepLink, knownLink } from "@/lib/businessStore";
-import { BusinessDialog, CopyButton, ErrorLine, MAIN_BTN, RoleList } from "./parts";
+import { percentText, setLimit } from "@/lib/businessWatch";
+import { typedNumber } from "@/lib/businessWork";
+import { BOX, BusinessDialog, CopyButton, ErrorLine, MAIN_BTN, RoleList, Row } from "./parts";
 
 /** The link of one person; `renewed` when an older link has just stopped. */
 export type ShownLink = { name: string; link: string; renewed: boolean };
@@ -188,6 +190,75 @@ function RoleForm({
         {busy ? "Saving…" : `Make ${ROLE_LABEL[role]}`}
       </button>
     </>
+  );
+}
+
+const LIMITS: readonly { limit: number | null; title: string }[] = [
+  { limit: null, title: "No limit" },
+  { limit: 0, title: "No discount" },
+  { limit: 5, title: "Up to 5%" },
+  { limit: 10, title: "Up to 10%" },
+];
+
+/** How much below the normal price one person may sell without asking. */
+export function LimitDialog({ member, onClose, onSaved }: { member: Member | null; onClose: () => void; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <BusinessDialog open={member !== null} title={member === null ? "Discount limit" : `Discount limit of ${member.name}`} onClose={onClose} busy={busy}>
+      {member !== null && <LimitForm member={member} busy={busy} setBusy={setBusy} onSaved={onSaved} />}
+    </BusinessDialog>
+  );
+}
+
+function LimitForm({ member, busy, setBusy, onSaved }: { member: Member; busy: boolean; setBusy: (busy: boolean) => void; onSaved: () => void }) {
+  const now = member.discount_limit ?? null;
+  const known = LIMITS.some((item) => item.limit === now);
+  const [picked, setPicked] = useState<number | null | "own">(known ? now : "own");
+  const [typed, setTyped] = useState(known || now === null ? "" : String(now));
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    const own = typedNumber(typed);
+    const limit = picked === "own" ? own : picked;
+    if (picked === "own" && (own === null || !Number.isFinite(own) || own > 100)) return setError("Write a number from 0 to 100.");
+    setBusy(true);
+    setError(null);
+    try {
+      await setLimit(member.user_id, limit === null ? null : Math.round(limit * 100) / 100);
+      onSaved();
+    } catch (reason) {
+      setError(businessErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) void save();
+      }}
+    >
+      <p className="leading-[1.5] text-text-secondary">
+        Up to this, {member.name} can sell below the normal price. For more, {member.name} has to ask, and somebody must allow it within 10 minutes.
+      </p>
+      <div role="radiogroup" aria-label="Discount limit" className={`${BOX} shrink-0`}>
+        {LIMITS.map((item) => (
+          <Row key={item.title} title={item.title} checked={picked === item.limit} onClick={() => setPicked(item.limit)} />
+        ))}
+        <Row title="Another percent" sub={known || now === null ? undefined : `Now ${percentText(now)}`} checked={picked === "own"} onClick={() => setPicked("own")} />
+      </div>
+      {picked === "own" && (
+        <label className="block">
+          <span className="mb-1.5 block font-medium">Percent</span>
+          <input className="ui-field max-lg:!text-[16px]" inputMode="decimal" value={typed} maxLength={6} autoComplete="off" onChange={(event) => setTyped(event.target.value)} />
+        </label>
+      )}
+      <ErrorLine>{error}</ErrorLine>
+      <button type="submit" disabled={busy} className={MAIN_BTN}>
+        {busy ? "Saving…" : "Save"}
+      </button>
+    </form>
   );
 }
 

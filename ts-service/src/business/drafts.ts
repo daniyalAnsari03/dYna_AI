@@ -3,6 +3,7 @@ import { cardHash, savedLine, type Card } from "./cards.js";
 import type { Inputs } from "./inputs.js";
 import { isProblem, problem, type Problem } from "./problems.js";
 import { BusinessProblem, type Draft, type DraftKind, type DraftState, type Mine, type ShopDoor } from "./store.js";
+import { cutWarning, okFor, type NeedsOk } from "./watch.js";
 import { workOut, type Desk, type Extra } from "./workOut.js";
 import { FileProblem, readWorkbook, type Sheet } from "./workbook.js";
 
@@ -17,6 +18,8 @@ export type ShownCard = {
   id: string; kind: DraftKind; card: Card; hash: string; state: DraftState;
   /** the line after saving; empty while nothing is saved */
   saved: string | null;
+  /** the bill is above the limit of this person: who has to say yes, and how that stands */
+  ok: NeedsOk | null;
 };
 export type Place = {
   chatId: string | null;
@@ -30,12 +33,17 @@ export type Decision =
   | { outcome: "saved" | "closed"; card: ShownCard }
   /** a figure changed meanwhile: this new card needs its own Allow */
   | { outcome: "renewed"; card: ShownCard }
+  /** above the limit: nothing is saved until somebody allows it */
+  | { outcome: "needs_ok"; card: ShownCard }
   | { outcome: "failed"; say: string };
 
 export type Files = { download(path: string): Promise<Buffer> };
 
-export const shownCard = (draft: Draft): ShownCard => ({
-  id: draft.id, kind: draft.kind, card: draft.card, hash: draft.hash, state: draft.state,
+/** Whose card it is, for the words about prices. */
+export type Reader = Pick<Mine, "shop" | "me">;
+export const shownCard = (draft: Draft, mine: Reader): ShownCard => ({
+  id: draft.id, kind: draft.kind, hash: draft.hash, state: draft.state,
+  card: { ...draft.card, warnings: [...draft.card.warnings, ...cutWarning(draft, mine)] }, ok: okFor(draft, mine),
   saved: draft.state === "saved" ? savedLine(draft.kind, draft.result) : null,
 });
 
@@ -48,13 +56,14 @@ const REFUSED: Partial<Record<string, Problem>> = {
   too_little: problem("too_little", "There is not enough stock for this.", "Read the stock again."),
   changed: problem("changed", "The numbers changed.", "Read them again and prepare a new card."),
   card_differs: problem("card_differs", "This card is old.", "Load the page again."),
+  over_limit: problem("over_limit", "This is above your discount limit.", "Say that the owner or a manager has to allow it."),
 };
 
 export class Cards {
   private readonly desk: Desk;
   private readonly sheets = new Map<string, Promise<{ name: string; sheet: Sheet } | Problem>>();
 
-  constructor(private readonly shop: ShopDoor, mine: Pick<Mine, "shop">, private readonly files: Files) {
+  constructor(private readonly shop: ShopDoor, private readonly mine: Reader, private readonly files: Files) {
     this.desk = { shop, currency: mine.shop.currency, places: mine.shop.sections.includes("warehouse"), sheet: (id) => this.sheet(id) };
   }
 
@@ -91,7 +100,7 @@ export class Cards {
       });
       // the id was used before for something else: never save the older content
       if (draft.hash !== hash) return REFUSED.card_differs!;
-      return { draft: shownCard(draft), facts };
+      return { draft: shownCard(draft, this.mine), facts };
     } catch (error) {
       const refused = error instanceof BusinessProblem ? REFUSED[error.code] : undefined;
       if (refused === undefined) throw error;
@@ -101,10 +110,11 @@ export class Cards {
 
   async allow(id: string, hash: string): Promise<Decision> {
     try {
-      const draft = shownCard(await this.shop.saveDraft(id, hash));
+      const draft = shownCard(await this.shop.saveDraft(id, hash), this.mine);
       return { outcome: draft.state === "saved" ? "saved" : "closed", card: draft };
     } catch (error) {
       if (!(error instanceof BusinessProblem) || error.code === "not_found" || error.code === "not_allowed") throw error;
+      if (error.code === "over_limit") return { outcome: "needs_ok", card: shownCard(await this.shop.draft(id), this.mine) };
       if (error.code !== "changed") return { outcome: "failed", say: REFUSED[error.code]?.say ?? "This could not be saved." };
     }
     // stock or details moved since the card was made: work it out again
@@ -114,7 +124,12 @@ export class Cards {
   }
 
   async deny(id: string): Promise<ShownCard> {
-    return shownCard(await this.shop.denyDraft(id));
+    return shownCard(await this.shop.denyDraft(id), this.mine);
+  }
+
+  /** Asks the owner or a manager to allow this card. */
+  async askFor(id: string, hash: string): Promise<ShownCard> {
+    return shownCard(await this.shop.askFor(id, hash), this.mine);
   }
 
   /** A form on a screen: its Save button is the permission, the checks and the SQL are the same. */
@@ -125,11 +140,11 @@ export class Cards {
       if (error instanceof BusinessProblem && error.code === "not_found") return null;
       throw error;
     });
-    if (before?.state === "saved") return { card: shownCard(before) };
+    if (before?.state === "saved") return { card: shownCard(before, this.mine) };
     const prepared = await this.prepare(kind, input, { chatId: null, answerId: null, id: requestId }, extra);
     if (isProblem(prepared)) return prepared;
     try {
-      return { card: shownCard(await this.shop.saveDraft(prepared.draft.id, prepared.draft.hash)) };
+      return { card: shownCard(await this.shop.saveDraft(prepared.draft.id, prepared.draft.hash), this.mine) };
     } catch (error) {
       const refused = error instanceof BusinessProblem ? REFUSED[error.code] : undefined;
       if (refused === undefined) throw error;

@@ -2,9 +2,10 @@ import { z } from "zod";
 import { Id } from "../inputs.js";
 import { problem } from "../problems.js";
 import { defineTool, type Answer, type Run, type Show } from "../registry.js";
-import { cashReport, changesReport, duesReport, profitReport, salesReport, stockReport, viewOf, type Made, type ReportDesk } from "../reports.js";
-import { isDay } from "../rules/dates.js";
-import { WRONG_DAYS } from "./reading.js";
+import { cashReport, changesReport, duesReport, peopleReport, profitReport, salesReport, stockReport, viewOf, type Made, type ReportDesk } from "../reports.js";
+import { isDay, moment, shortDay } from "../rules/dates.js";
+import { money, qty } from "../rules/money.js";
+import { daysOf, WRONG_DAYS } from "./reading.js";
 import { BOOKS, HEADS, page, range } from "./fields.js";
 
 /** Reports, read only: step 5. */
@@ -130,6 +131,88 @@ export const getChanges = defineTool({
   busy: "Reading the changes",
   run: async ({ from, to, member, limit, offset }, run, show) =>
     (wrong(from, to) ? WRONG_DAYS : answer(await changesReport(desk(run), { from, to, member, limit, offset }), run, show)),
+});
+
+export const getPersonReport = defineTool({
+  name: "get_person_report", does: "read", agents: ["reports"], short: "show the record of each person: sales, low prices, OKs asked",
+  description:
+    "Shows what each person of the team did in a range of days: bills and sales, cancelled bills, how many bills were below the normal price and by how much, bills below the buy price, and how often they asked for an OK above their discount limit and what the answer was. " +
+    "Use it for 'the record of each salesman this month', 'who gives the most discount' and 'how did one person do'. " +
+    "Do not use it for the single bills with a low price (list_checks), for sales totals without prices (get_sales_report by salesman) or for salary and attendance (the accounts specialist). " +
+    "Nothing has to be called first. " +
+    "It returns one row per person with the biggest reduction first, the names of the team and a report_id for a file. A manager does not get the own row. Bills count on their day, cancelled bills only in cancelled_bills.",
+  input: { ...range, member: z.string().max(80).nullable().describe("Name of one person of the team as the person said it; null for everybody.") },
+  show: ["none", "table", "chart", "dashboard"], roles: HEADS, sections: ["watch"], step: 7,
+  example: { say: "show me the record of each salesman this month", input: { from: "2026-01-01", to: "2026-01-31", member: null } },
+  busy: "Reading each person's record",
+  run: async ({ from, to, member }, run, show) =>
+  {
+    if (wrong(from, to)) return WRONG_DAYS;
+    const { me } = run.mine;
+    if (me.role === "manager" && member !== null && member.trim().toLowerCase() === me.name.toLowerCase()) {
+      return { data: { own_record: "A manager's own record is shown only to the owner. Say that in one line, and offer the record of the other people." } };
+    }
+    return answer(await peopleReport(desk(run), { from, to, member }), run, show);
+  },
+});
+
+const SAYS_MANY = "Several people of the team have this name. Ask which one is meant.";
+export const listChecks = defineTool({
+  name: "list_checks", does: "read", agents: ["front_desk", "reports"], short: "show sales below the normal price and who waits for an OK",
+  description:
+    "Lists the sales that went below the normal price or below the buy price, with the person, the bill, how much less and whether the owner or a manager has looked at it; it also gives the questions for an OK that wait right now. " +
+    "Use it for 'did anybody sell too cheap today', 'what do I still have to check' and 'is somebody waiting for my OK'. " +
+    "Do not use it for the sums of each person (get_person_report) or for one bill by its number (find_record). " +
+    "Nothing has to be called first. " +
+    "It returns the newest sale first with total_count and complete, and the questions with the minutes that are left. It changes nothing: a sale is marked as seen, and a question is answered, only by the person on the page Please check.",
+  input: {
+    state: z.enum(["open", "seen", "all"]).describe("open = nobody has looked at it yet, for 'what do I have to check'; seen = already looked at; all for every other question, such as 'who sold cheap today'."),
+    from: range.from.nullable().describe("First day, YYYY-MM-DD; null for all days, as for 'what do I have to check'."),
+    to: range.to.nullable().describe("Last day, YYYY-MM-DD, included; null for all days."),
+    member: z.string().max(80).nullable().describe("Name of one person of the team as the person said it; null for everybody."), ...page,
+  },
+  show: ["none", "table"], roles: HEADS, sections: ["watch"], step: 7,
+  example: { say: "did anybody sell too cheap today?", input: { state: "all", from: "2026-01-15", to: "2026-01-15", member: null, limit: 50, offset: 0 } },
+  busy: "Looking for low prices",
+  async run({ state, from, to, member, limit, offset }, run, show) {
+    if ((from !== null && !isDay(from)) || (to !== null && !isDay(to)) || (from !== null && to !== null && from > to)) return WRONG_DAYS;
+    const { currency } = run.mine.shop;
+    const about = { state, from, to, no: null, zone: run.zone, limit, offset };
+    const [asks, first] = await Promise.all([run.shop.asks(), run.shop.checks({ ...about, member: null })]);
+    let found = first;
+    if (member !== null && member.trim() !== "") {
+      const wanted = member.trim().toLowerCase();
+      const same = first.members.filter(({ name }) => name.toLowerCase() === wanted);
+      const fits = same.length > 0 ? same : first.members.filter(({ name }) => name.toLowerCase().includes(wanted));
+      if (fits.length > 1) return problem("several_people", SAYS_MANY, `They are: ${fits.map(({ name }) => name).join(", ")}.`);
+      // a person without a low price is not in the list
+      if (fits.length === 0) return { data: { nothing_found: `no sale below the normal price is recorded for ${member}`, people_with_such_sales: first.members.map(({ name }) => name) } };
+      found = await run.shop.checks({ ...about, member: fits[0]!.user_id });
+    }
+    const { rows } = found;
+    const waiting = asks.rows.map((ask) => ({ who: ask.name, customer: ask.person ?? "without a name", bill: ask.total, below_normal_price: ask.cut, percent: ask.percent, their_limit_percent: ask.limit, minutes_left: Math.ceil(ask.left / 60) }));
+    const view = {
+      type: "table" as const, title: state === "open" ? "To check" : "Sales below the normal price", note: from === null || to === null ? null : daysOf(from, to),
+      columns: [{ label: "Sale", number: true }, { label: "Day", number: false }, { label: "Sold by", number: false }, { label: "Total", number: true }, { label: "Less", number: true }, { label: "Percent", number: true }, { label: "Below buy price", number: true }, { label: "State", number: false }],
+      rows: rows.map((row) => [String(row.no), shortDay(row.day), row.by, money(row.total, currency), row.cut === null ? "—" : money(row.cut, currency), row.percent === null ? "—" : `${qty(row.percent)}%`,
+        row.loss === null ? "—" : money(row.loss, currency), row.cancelled ? "Cancelled" : row.seen_at === null ? "To check" : "Seen"]),
+      total: found.total, marks: rows.map(() => null),
+    };
+    return {
+      data: {
+        total_count: found.total, complete: offset + rows.length >= found.total, below_normal_price_together: found.cut, not_checked_yet_in_all: found.open,
+        ...(found.total === 0 ? { nothing_recorded: "no sale below the normal price for this question" } : {}),
+        rows: rows.map((row) => ({
+          sale_no: row.no, day: row.day, at: moment(run.zone, new Date(row.at)), sold_by: row.by, customer: row.person ?? "without a name", total: row.total,
+          below_normal_price: row.cut, percent: row.percent, ...(row.loss === null ? {} : { below_buy_price: row.loss }), ...(row.approver === null ? {} : { allowed_by: row.approver }),
+          ...(row.cancelled ? { is: "a cancelled sale" } : {}), looked_at: row.seen_at === null ? "not yet" : `by ${row.seen_by}`, ...(row.note === null ? {} : { note: row.note }),
+        })),
+        // these are cards that nobody has saved, so they are none of the sales above
+        waiting_for_an_ok_now: waiting.length === 0 ? "nobody" : { these_are: "cards that are not saved yet; none of them is one of the sales in rows", questions: waiting },
+      },
+      ...(show === "table" ? { view } : {}),
+    };
+  },
 });
 
 export const makeReportFile = defineTool({

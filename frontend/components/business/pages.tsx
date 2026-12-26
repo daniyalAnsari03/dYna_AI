@@ -26,6 +26,7 @@ import { useStockVersion } from "@/lib/businessChats";
 import { openDialog } from "@/lib/businessDialogs";
 import { loadBusiness, setBusiness } from "@/lib/businessStore";
 import { hasExpenses } from "@/lib/businessMoney";
+import { limitText } from "@/lib/businessWatch";
 import { getOverview } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import BusinessInput, { addsOf } from "./BusinessInput";
@@ -37,6 +38,7 @@ import { AboutFields, cleanForm, SectionSwitches } from "./SetupFields";
 import {
   cancelState,
   InviteDialog,
+  LimitDialog,
   LinkDialog,
   linkOf,
   removeState,
@@ -107,6 +109,24 @@ function Overview({ business }: { business: MyBusiness }) {
       <section aria-label="Check these" className="flex flex-col gap-2.5">
         <h2 className="font-medium max-lg:sr-only">{me.role === "accounts" ? "Your work" : "Check these"}</h2>
         <div className={`${BOX} empty:hidden`}>
+          {(data.asks ?? 0) > 0 && (
+            <Row
+              href="/business/checks"
+              left={<IconBox name="hand" />}
+              title={data.asks === 1 ? "1 person waits for your OK" : `${data.asks} people wait for your OK`}
+              sub="They want to sell below the normal price"
+              right={<Pill tone="bad">10 minutes</Pill>}
+            />
+          )}
+          {(data.checks ?? 0) > 0 && (
+            <Row
+              href="/business/checks"
+              left={<IconBox name="sale" />}
+              title={data.checks === 1 ? "1 sale below the normal price" : `${data.checks} sales below the normal price`}
+              sub="Look at them once"
+              right={<Chevron />}
+            />
+          )}
           {stock && data.low > 0 && (
             <Row
               href={LOW_STOCK}
@@ -257,7 +277,7 @@ export const TeamPage = () => (
   <WithBusiness>{(business) => (leads(business) ? <TeamView business={business} /> : <Leave />)}</WithBusiness>
 );
 
-type Action = { label: string; icon: "users" | "link" | "trash"; danger?: boolean; run: () => void };
+type Action = { label: string; icon: "users" | "link" | "trash" | "sale"; danger?: boolean; run: () => void };
 type Person = { key: string; name: string; you: boolean; pill: ReactNode; member?: Member; invite?: Invite; actions: Action[] };
 
 function TeamView({ business }: { business: MyBusiness }) {
@@ -268,6 +288,8 @@ function TeamView({ business }: { business: MyBusiness }) {
   const [shown, setShown] = useState<ShownLink | null>(null);
   const [target, setTarget] = useState<RoleTarget | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [limited, setLimited] = useState<Member | null>(null);
+  const watched = business.shop.sections.includes("watch");
   const [picked, setPicked] = useState<Person | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -288,12 +310,18 @@ function TeamView({ business }: { business: MyBusiness }) {
       key: member.user_id,
       name: member.name,
       you: member.user_id === business.me.user_id,
-      pill: <Pill>{ROLE_LABEL[member.role]}</Pill>,
+      pill: (
+        <>
+          <Pill>{ROLE_LABEL[member.role]}</Pill>
+          {watched && typeof member.discount_limit === "number" && <Pill>{limitText(member.discount_limit)}</Pill>}
+        </>
+      ),
       member,
       actions:
         owner && member.role !== "owner"
           ? [
               { label: "Change job", icon: "users", run: () => setTarget({ kind: "member", member }) },
+              ...(watched ? [{ label: "Discount limit", icon: "sale" as const, run: () => setLimited(member) }] : []),
               { label: "Remove", icon: "trash", danger: true, run: () => setConfirm(removeState(member, refresh)) },
             ]
           : [],
@@ -338,7 +366,7 @@ function TeamView({ business }: { business: MyBusiness }) {
               left={<Avatar name={person.name} />}
               title={named(person)}
               sub={person.member ? person.member.email ?? ROLE_TEXT[roleOf(person)].short : ROLE_LABEL[roleOf(person)]}
-              right={person.pill}
+              right={<span className="flex shrink-0 flex-col items-end gap-1">{person.pill}</span>}
               onClick={person.actions.length > 0 ? () => setPicked(person) : undefined}
             />
           ))}
@@ -466,6 +494,14 @@ function TeamView({ business }: { business: MyBusiness }) {
         }}
       />
       <LinkDialog shown={shown} onClose={() => setShown(null)} />
+      <LimitDialog
+        member={limited}
+        onClose={() => setLimited(null)}
+        onSaved={() => {
+          setLimited(null);
+          void refresh();
+        }}
+      />
       <RoleDialog
         target={target}
         onClose={() => setTarget(null)}

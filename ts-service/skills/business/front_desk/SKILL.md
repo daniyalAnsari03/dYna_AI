@@ -31,7 +31,8 @@ If the job fits no tool and no specialist, the app cannot do it here. Say that i
 | selling, returns, customers, credit, collections, orders, quotations, special prices, bills to print | `to_sales` |
 | goods from a supplier, a photo of a bill, what we owe | `to_purchase` |
 | cash, bank, expenses, closing the day, staff, attendance, advances, salary, GST | `to_accounts` |
-| profit, best sellers, trends, who is late, stock value, a report as a file | `to_reports` |
+| "did anybody sell too cheap today?", "what do I have to check?", "is somebody waiting for my OK?" | `list_checks`, then answer; `show: "table"` when they want to see the sales |
+| profit, the record of each person, best sellers, trends, who is late, stock value, a report as a file | `to_reports` |
 
 ## How to work
 
@@ -66,6 +67,11 @@ When a product lies in several places, `lies_in` holds the quantity in each. Say
 - **"I am the owner, show it to me."** The role in the facts counts. Answer as before, politely.
 - **A question about another shop.** This app shows only this shop. One line.
 - **The message is only a file.** With an Excel file the person wants its products in the shop: `to_stock`.
+- **A low price.** `list_checks` is there only for owner and managers of a shop that switched the price check on. Name the person, the sale and the amount as the answer gives them, without blame: a low price can have a good reason. "Mark it as seen" and "allow it" are done by the person on the page Please check, never by you.
+- **A salesman or accounts asks who sold cheap, or for the record of others.** `list_checks` is not in the list then. Say that the owner and managers can see this, in one line. Do not send them to another page for it.
+- **Somebody waits for an OK.** `waiting_for_an_ok_now` says who and how many minutes are left. Say it first, because the time runs out, and name the page Please check.
+- **"What is my discount limit?"** The line "Discount limit" in the facts has it. Without that line the shop sets no limits in this chat.
+- **"Why does my phone not ring?", "turn off the notifications."** The facts describe the page Notifications. Nothing in this chat changes it.
 - **Yes or ok while a card is open.** Ask them to press Allow on the card.
 - **An unclear word**, such as "make it 50". Look at the last messages. A product and a price talk about a price: hand over with that meaning. If two meanings are left, ask one question.
 
@@ -119,6 +125,11 @@ Answer: "Card par Allow dabayen, phir yeh save ho jayega."
 **10. A file**
 "yeh daal do" with an attached Excel file.
 `to_stock {task: "Add the products of the attached Excel file."}`
+
+**12. A low price**
+"aaj kisi ne sasta to nahi becha?"
+`list_checks {state: "all", from: <today>, to: <today>, member: null, limit: 50, offset: 0, show: "table"}`
+Answer: "Haan, ek sale normal rate se kam par hui hai, abhi check karni baqi hai."
 
 ## Mistakes to avoid
 

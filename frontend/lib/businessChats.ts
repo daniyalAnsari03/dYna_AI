@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { businessErrorCode, businessErrorMessage } from "./businessApi";
+import { askFor } from "./businessWatch";
 import {
   allowCard,
   ask,
@@ -339,6 +340,26 @@ export function sendAgain(id: string, key: string): void {
 export function withDecision(cards: readonly ShownCard[], old: string, next: ShownCard): ShownCard[] {
   if (next.id === old) return cards.map((card) => (card.id === old ? next : card));
   return cards.flatMap((card) => (card.id === old ? [{ ...card, state: "replaced" as const }, next] : card.id === next.id ? [] : [card]));
+}
+
+/** A card that changed on the server, in its place in the chat. */
+export function putCard(chatId: string, next: ShownCard): void {
+  put(chatId, (chat) => ({
+    ...chat,
+    turns: chat.turns.map((turn) => (turn.cards.some((item) => item.id === next.id) ? { ...turn, cards: withDecision(turn.cards, next.id, next) } : turn)),
+  }));
+}
+
+/** Asks the owner or a manager; the answer is a sentence when it could not be done. */
+export async function askInChat(chatId: string, card: ShownCard): Promise<string | null> {
+  const mine = era;
+  try {
+    const { card: next } = await askFor(card);
+    if (mine === era) putCard(chatId, next);
+    return null;
+  } catch (error) {
+    return mine === era ? businessErrorMessage(error) : null;
+  }
 }
 
 /** Allow or Deny. The answer is a sentence when it could not be done. */

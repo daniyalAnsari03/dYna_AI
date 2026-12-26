@@ -4,9 +4,11 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
 import { STEP_MOTION } from "@/components/chat/constants";
 import Icon from "@/components/ui/icons";
-import { decide, isRenewed } from "@/lib/businessChats";
+import { askInChat, decide, isRenewed, putCard } from "@/lib/businessChats";
+import { canAsk, mustWait } from "@/lib/businessWatch";
 import type { Card, CardState, ShownCard } from "@/lib/businessWork";
 import { CellText, DataTable } from "./DataView";
+import { OkLine, useAnswer } from "./OkParts";
 import { ErrorLine, GHOST_BTN, MAIN_BTN, Pill } from "./parts";
 
 /** What will be saved: the server wrote every word and figure of it. */
@@ -71,13 +73,15 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState(false);
-  const { card, state } = shown;
+  const { card, state, ok } = shown;
   const open = state === "open";
+
+  useAnswer(shown, (next) => putCard(chatId, next));
 
   const press = async (allow: boolean) => {
     setBusy(allow ? "allow" : "deny");
     setError(null);
-    setError(await decide(chatId, shown, allow));
+    setError(await (allow && canAsk(ok) ? askInChat(chatId, shown) : decide(chatId, shown, allow)));
     setBusy(null);
   };
 
@@ -97,7 +101,7 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
         >
           <Icon name={state === "saved" ? "check" : "close"} size={17} strokeWidth={2} className={state === "saved" ? "" : "text-text-secondary"} />
           <span role="status" className={`min-w-0 flex-1 leading-[1.4] [overflow-wrap:anywhere] ${state === "saved" ? "font-medium" : "text-text-secondary"}`}>
-            {state === "saved" ? (shown.saved ?? "Saved") : `${CLOSED[state]}${card.name === null ? "" : `: ${card.name}`}`}
+            {state === "saved" ? (shown.saved ?? "Saved") : `${ok?.state === "refused" ? `Not saved. ${ok.say}` : CLOSED[state]}${card.name === null ? "" : `: ${card.name}`}`}
           </span>
           <Icon name="chevronDown" size={16} className={`text-text-secondary transition-transform duration-200 ${unfolded ? "rotate-180" : ""}`} />
         </button>
@@ -124,13 +128,14 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
                 The numbers are new now. Please check again.
               </p>
             )}
+            {ok && <OkLine ok={ok} />}
             <ErrorLine>{error}</ErrorLine>
             <div className="flex justify-end gap-2.5">
               <button type="button" disabled={busy !== null} onClick={() => void press(false)} className={`${GHOST_BTN} ${SMALL}`}>
                 {busy === "deny" ? "Closing…" : "No"}
               </button>
-              <button type="button" disabled={busy !== null} onClick={() => void press(true)} className={`${MAIN_BTN} ${SMALL}`}>
-                {busy === "allow" ? "Saving…" : "Allow"}
+              <button type="button" disabled={busy !== null || ok?.state === "waiting"} onClick={() => void press(true)} className={`${MAIN_BTN} ${SMALL}`}>
+                {canAsk(ok) ? (busy === "allow" ? "Asking…" : ok?.state === "late" ? "Ask again" : "Ask for OK") : mustWait(ok) ? "Waiting…" : busy === "allow" ? "Saving…" : "Allow"}
               </button>
             </div>
           </div>

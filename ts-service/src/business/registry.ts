@@ -152,7 +152,10 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
         data: {
           card_shown: true, saved: false, draft_id: draft.id, ...facts,
           lines: draft.card.lines, total: draft.card.total, warnings: draft.card.warnings,
-          next: "The card is on the screen and nothing is saved yet. Say in one short sentence what it is for. Do not repeat its figures.",
+          ...(draft.ok === null ? {} : { above_the_discount_limit: draft.ok.say }),
+          next: draft.ok === null
+            ? "The card is on the screen and nothing is saved yet. Say in one short sentence what it is for. Do not repeat its figures."
+            : `The card is on the screen, but it cannot be saved yet: the price is below what this person may give. Say in one short sentence that this person now presses "Ask for OK" on the card, and that ${draft.ok.who} then allows it or not. The person you talk to presses that button, not ${draft.ok.who}. You cannot ask for it and cannot allow it.`,
         },
       };
     },

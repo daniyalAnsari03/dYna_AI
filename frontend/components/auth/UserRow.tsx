@@ -11,6 +11,7 @@ import { forgetTurns } from "@/components/chat/turnCache";
 import Icon from "@/components/ui/icons";
 import { useMenuMotion } from "@/components/ui/PopMenu";
 import { useMarketplaceEnabled } from "@/lib/marketplaceStatus";
+import { dropDevice, forgetNotices } from "@/lib/businessNotices";
 import { forgetBusiness } from "@/lib/businessStore";
 import { closeLockedChats, forgetChatLocks } from "@/lib/chatLocks";
 import { visibleNavItems } from "@/lib/navItems";
@@ -66,6 +67,8 @@ export function useAccount() {
     try {
       // the open locked chats close on the server too
       await closeLockedChats().catch(() => undefined);
+      // this phone does not ring for a person who left; a bad network does not hold the log out
+      await Promise.race([dropDevice().catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]);
       await supabase.auth.signOut();
     } finally {
       // nothing of this user may stay for the next one on this browser tab
@@ -75,6 +78,7 @@ export function useAccount() {
       forgetChatLocks();
       forgetConnectors();
       forgetBusiness();
+      forgetNotices();
       closePanel();
       closeSidePanel();
       if (next === "/login") {

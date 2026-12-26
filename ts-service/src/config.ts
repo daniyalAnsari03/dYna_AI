@@ -60,6 +60,8 @@ const environmentSchema = z.object({
   BREVO_SMTP_KEY: optionalCleanedString,
   EMAIL_FROM_ADDRESS: optionalCleanedString,
   DB_CONNECTOR_KEY: optionalCleanedString,
+  PUSH_PUBLIC_KEY: optionalCleanedString,
+  PUSH_PRIVATE_KEY: optionalCleanedString,
   OPENAI_API_MODE: z
     .string()
     .optional()
@@ -130,6 +132,8 @@ export type AppConfig = {
    * users' database connection strings. Missing only disables connectors.
    */
   dbConnectorKey?: string;
+  /** PUSH_PUBLIC_KEY and PUSH_PRIVATE_KEY for notifications; missing only means that nothing rings. */
+  push?: { publicKey: string; privateKey: string };
   /**
    * ENABLE_TEAM_ENGINE; false (default) keeps the single-Manager flow and
    * never creates the model-backed team planner.
@@ -188,6 +192,8 @@ export function loadConfig(
     brevoSmtpKey: result.data.BREVO_SMTP_KEY,
     emailFromAddress: result.data.EMAIL_FROM_ADDRESS,
     dbConnectorKey: result.data.DB_CONNECTOR_KEY,
+    ...(result.data.PUSH_PUBLIC_KEY !== undefined && result.data.PUSH_PRIVATE_KEY !== undefined
+      ? { push: { publicKey: result.data.PUSH_PUBLIC_KEY, privateKey: result.data.PUSH_PRIVATE_KEY } } : {}),
     enableTeamEngine: result.data.ENABLE_TEAM_ENGINE,
     subtaskTimeoutMs: result.data.ENGINE_SUBTASK_TIMEOUT_MS,
     marketplaceEnabled: result.data.MARKETPLACE_ENABLED,

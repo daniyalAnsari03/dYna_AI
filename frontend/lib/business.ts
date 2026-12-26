@@ -8,7 +8,7 @@ export type Section =
   | "sales" | "customers" | "orders" | "quotations" | "salesmen"
   | "products" | "stock" | "variants" | "purchases" | "suppliers" | "warehouse"
   | "cash" | "expenses" | "tax"
-  | "expiry" | "salary";
+  | "expiry" | "salary" | "watch";
 
 export type Shop = {
   name: string;
@@ -21,7 +21,7 @@ export type Shop = {
 export type ShopForm = Omit<Shop, "created_at">;
 export type Me = { user_id: string; name: string; email: string | null; role: Role };
 export type MyBusiness = { shop: Shop; me: Me };
-export type Member = { user_id: string; name: string; email: string | null; role: Role; joined_at: string };
+export type Member = { user_id: string; name: string; email: string | null; role: Role; joined_at: string; /** percent off a bill; null: no limit */ discount_limit?: number | null };
 export type Invite = { id: string; name: string; role: StaffRole; expires_at: string; expired: boolean };
 export type Team = { members: Member[]; invites: Invite[] };
 export type Change = {
@@ -126,12 +126,13 @@ export const SECTION_GROUPS: readonly { title: string; items: readonly { key: Se
     items: [
       { key: "expiry", label: "Expiry dates" },
       { key: "salary", label: "Salary & attendance" },
+      { key: "watch", label: "Price check & discount limit" },
     ],
   },
 ];
 
 const EVERY = SECTION_GROUPS.flatMap((group) => group.items.map((item) => item.key));
-const OFF_AT_FIRST: readonly Section[] = ["variants", "warehouse", "tax", "expiry", "salary"];
+const OFF_AT_FIRST: readonly Section[] = ["variants", "warehouse", "tax", "expiry", "salary", "watch"];
 const WHOLESALE_ONLY: readonly Section[] = ["orders", "quotations", "salesmen"];
 
 /** The sections that are on before the owner touches them. */
@@ -165,6 +166,7 @@ const NAV: readonly NavRule[] = [
   { page: "orders", label: "Orders & price offers", icon: "file", roles: [...LEADERS, "salesman"], any: ["orders", "quotations"] },
   { page: "orders", label: "Areas", icon: "users", roles: LEADERS, any: ["salesmen"], none: ["orders", "quotations"] },
   { page: "reports", label: "Reports", icon: "chart", roles: [...LEADERS, "accounts"] },
+  { page: "checks", label: "Please check", icon: "check", roles: LEADERS, any: ["watch"] },
   { page: "team", label: "Team", icon: "shieldPlain", roles: LEADERS },
 ];
 
@@ -242,6 +244,7 @@ const dated = (value: unknown, text: string, options: Intl.DateTimeFormatOptions
 const day = (value: unknown) => dated(value, String(value), { day: "numeric", month: "short", year: "numeric" });
 const month = (value: unknown) => dated(value, `${String(value).slice(0, 7)}-01`, { month: "long", year: "numeric" });
 const percent = (value: unknown) => (typeof value === "number" ? `${figure(value)}%` : "none");
+const limit = (value: unknown) => (typeof value === "number" ? percent(value) : "no limit");
 const items = (details: Record<string, unknown>) =>
   (Array.isArray(details.items) ? details.items : []) as { name?: unknown; from?: unknown; to?: unknown }[];
 
@@ -272,6 +275,14 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: `${actor} joined`, sub: role(details.role) };
     case "member.role_changed":
       return { title: `${actor} changed the job of ${name}`, sub: `${role(details.from)} to ${role(details.to)}` };
+    case "member.limit":
+      return { title: `${actor} changed the discount limit of ${name}`, sub: `${limit(details.from)} to ${limit(details.to)}` };
+    case "check.seen":
+      return { title: `${actor} checked sale ${String(details.no)}`, sub: "" };
+    case "ask.allowed":
+      return { title: `${actor} allowed ${name} a lower price`, sub: `${percent(details.percent)} less` };
+    case "ask.refused":
+      return { title: `${actor} did not allow ${name} a lower price`, sub: `${percent(details.percent)} less` };
     case "member.removed":
       return { title: `${actor} removed ${name}`, sub: role(details.role) };
     case "product.created":

@@ -15,6 +15,8 @@ import { hasPlaces } from "@/lib/businessPlaces";
 import { hasVariants } from "@/lib/businessStyles";
 import { monthLabel } from "@/lib/businessStaff";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
+import { AskView } from "./AskView";
+import { CheckDetails } from "./checksPage";
 import { CustomerDetails, CustomerForm, LedgerView } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
 import ImportSteps from "./ImportSteps";
@@ -118,6 +120,10 @@ function titleOf(dialog: BusinessDialogState | null): string {
       return "New sale";
     case "sale":
       return `Sale ${dialog.no}`;
+    case "check":
+      return `Check sale ${dialog.check.no}`;
+    case "ask":
+      return "OK for a lower price";
     case "return":
       return `Goods back from sale ${dialog.sale.no}`;
     case "cancel":
@@ -151,7 +157,7 @@ function titleOf(dialog: BusinessDialogState | null): string {
 }
 
 /** dialogs with a table */
-const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form", "style", "style-form", "style-stock", "style-count", "style-history", "set-form"];
+const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "ask", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form", "style", "style-form", "style-stock", "style-count", "style-history", "set-form"];
 
 /** Every form of the business pages, and the short line after saving. */
 export default function BusinessDialogs({ business, overInput }: { business: MyBusiness; overInput: boolean }) {
@@ -183,6 +189,8 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
     const { kind, sections } = business.shop;
     content = <SaleForm variants={hasVariants(business)} person={dialog.person} shopKind={kind} customers={sections.includes("customers")} currency={currency} busy={busy} setBusy={setBusy} />;
   } else if (dialog?.kind === "sale") content = <SaleDetails key={dialog.no} no={dialog.no} leader={leads(business)} variants={hasVariants(business)} currency={currency} />;
+  else if (dialog?.kind === "check") content = <CheckDetails key={dialog.check.no} check={dialog.check} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "ask") content = <AskView key={dialog.id} id={dialog.id} currency={currency} />;
   else if (dialog?.kind === "return") content = <ReturnForm variants={hasVariants(business)} currency={currency} sale={dialog.sale} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "cancel") content = <CancelForm sale={dialog.sale} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "customer") content = <CustomerDetails person={dialog.person} role={business.me.role} orders={takesOrders(business)} currency={currency} />;

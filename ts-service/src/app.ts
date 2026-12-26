@@ -58,6 +58,9 @@ import { ConnectorService } from "./connectors/service.js";
 import { BusinessStore } from "./business/store.js";
 import { businessRoutes } from "./routes/business.js";
 import type { BusinessDeps } from "./routes/businessDoor.js";
+import { noticeRunRoute } from "./routes/businessNotices.js";
+import { ring, type Push } from "./business/notices.js";
+import { webPush } from "./business/push.js";
 import { chatsRoutes } from "./routes/chats.js";
 import { connectorsRoutes } from "./routes/connectors.js";
 import { mcpConnectorsRoutes } from "./routes/mcpConnectors.js";
@@ -102,7 +105,7 @@ export type BuildAppOptions = {
   /** Injected dYna Business store for tests (docs/dYna-Business-Workspace-Plan.md). */
   business?: BusinessStore;
   /** Injected file store and scripted model of the business chat for tests. */
-  businessWork?: Pick<BusinessDeps, "model"> & { files: ReturnType<BusinessDeps["files"]> };
+  businessWork?: Pick<BusinessDeps, "model"> & { files: ReturnType<BusinessDeps["files"]>; push?: Push; pushKey?: string };
 };
 
 /** Usage rows are written on the side; the call must stay alive until they are saved. */
@@ -392,9 +395,24 @@ export async function buildApp(
     deps: () => ({ service: options.mcp ?? defaults().mcp, repo: injectedTasks?.repo ?? defaults().repo }),
   });
 
+  const businessStore = () => options.business ?? defaults().business;
+  const push = options.businessWork?.push ?? (config.push === undefined ? null
+    : webPush({ ...config.push, contact: config.corsOrigins.find((origin) => origin.startsWith("https://")) ?? "https://dyna-ai.vercel.app" }));
+  const ringNow = async () => {
+    if (push === null) return;
+    try {
+      await ring(businessStore(), push);
+    } catch (error) {
+      app.log.error({ reason: error instanceof Error ? error.message : "unknown" }, "sending notifications failed");
+    }
+  };
+  await app.register(noticeRunRoute, { deps: { ring: ringNow } });
   await app.register(businessRoutes, {
     deps: {
-      store: () => options.business ?? defaults().business,
+      store: businessStore,
+      push,
+      pushKey: options.businessWork?.pushKey ?? config.push?.publicKey ?? null,
+      ring: ringNow,
       files: () => options.businessWork?.files ?? defaults().storage,
       model: options.businessWork?.model ?? config.openaiModel,
       keepAlive: (work) => (options.business === undefined ? defaults().shared?.keepAlive(work) : undefined),

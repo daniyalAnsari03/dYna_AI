@@ -52,6 +52,8 @@ export type Sale = {
   price_kind: "retail" | "wholesale" | null;
   /** the sale whose goods came back when this one was made */
   exchange_of?: number;
+  /** who allowed it above the limit of the seller */
+  approver?: string | null;
   returns: number[];
   person: Customer | null;
   subtotal: number;

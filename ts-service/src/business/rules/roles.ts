@@ -17,6 +17,7 @@ export const SECTIONS = [
   "products", "stock", "variants", "purchases", "suppliers", "warehouse",
   "cash", "expenses", "tax",
   "expiry", "salary",
+  "watch",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
 

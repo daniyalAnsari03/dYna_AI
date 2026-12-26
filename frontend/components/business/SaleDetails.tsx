@@ -66,6 +66,7 @@ export default function SaleDetails({ no, leader, variants = false, currency }: 
     ...(sale.cancel_reason !== null ? [["Cancelled", sale.cancel_reason] as [string, string]] : []),
     ...(sale.note !== null ? [["Note", sale.note] as [string, string]] : []),
     ["By", sale.by],
+    ...(sale.approver ? [["Lower price allowed by", sale.approver] as [string, string]] : []),
   ];
   const changeable = leader && !back && !sale.cancelled;
   return (

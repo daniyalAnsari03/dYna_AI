@@ -57,17 +57,23 @@ const WAITS: Record<string, readonly Choice[]> = {
 function Reports({ business }: { business: MyBusiness }) {
   const phone = useIsPhone();
   const reports = reportsOf(business);
-  const wanted = useSearchParams().get("report");
+  const params = useSearchParams();
+  const wanted = params.get("report");
   const [name, setName] = useState<ReportName>(() => reports.find((item) => item.key === wanted)?.key ?? reports[0]!.key);
   const [time, setTime] = useState<Time>("month");
   const [own, setOwn] = useState(() => daysFor("month"));
   const [group, setGroup] = useState<Partial<Record<ReportName, string>>>({});
-  const [dues, setDues] = useState("collect");
+  const [dues, setDues] = useState(params.get("dues") === "pay" ? "pay" : "collect");
   const [age, setAge] = useState("0");
   const [stock, setStock] = useState("value");
   const [wait, setWait] = useState<Record<string, string>>({ not_selling: "60", running_out: "14" });
   const [member, setMember] = useState("");
 
+  // a person chosen in one report does not empty another one
+  const pick = (next: ReportName) => {
+    setName(next);
+    setMember("");
+  };
   const days = time === "own" ? own : daysFor(time);
   const wrongDays = days.from === "" || days.to === "" || days.from > days.to;
   const groups = GROUPS[name] && [...GROUPS[name], ...(hasVariants(business) ? SIZED[name] ?? [] : [])];
@@ -76,7 +82,7 @@ function Reports({ business }: { business: MyBusiness }) {
   const query: ReportQuery =
     name === "dues" ? { kind: dues, days: age }
       : name === "stock" ? { kind: stock, days: wait[stock] ?? "60" }
-        : { ...days, ...(groups === undefined ? {} : { group: by }), ...(name === "changes" && member !== "" ? { member } : {}) };
+        : { ...days, ...(groups === undefined ? {} : { group: by }), ...((name === "changes" || name === "people") && member !== "" ? { member } : {}) };
 
   return (
     <>
@@ -84,14 +90,14 @@ function Reports({ business }: { business: MyBusiness }) {
       {!phone && (
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           {reports.map((item) => (
-            <button key={item.key} type="button" aria-pressed={item.key === name} onClick={() => setName(item.key)} className={`${TOGGLE} ${item.key === name ? "!bg-sel" : ""}`}>
+            <button key={item.key} type="button" aria-pressed={item.key === name} onClick={() => pick(item.key)} className={`${TOGGLE} ${item.key === name ? "!bg-sel" : ""}`}>
               {item.label}
             </button>
           ))}
         </div>
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-        {phone && <Filter label="Report" value={name} options={reports} onPick={setName} />}
+        {phone && <Filter label="Report" value={name} options={reports} onPick={pick} />}
         {timed && <Filter label="Time" value={time} options={TIMES} onPick={setTime} />}
         {groups !== undefined && <Filter label="Show by" value={by} options={groups} onPick={(key) => setGroup((now) => ({ ...now, [name]: key }))} />}
         {name === "dues" && (
@@ -167,6 +173,7 @@ const EMPTY: Record<ReportName, string> = {
   dues: "No money is pending here.",
   stock: "No product found.",
   money: "No money came in or went out in these days.",
+  people: "Nobody sold anything in these days.",
   changes: "No changes in these days.",
 };
 

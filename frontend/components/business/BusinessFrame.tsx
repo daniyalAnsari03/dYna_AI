@@ -13,6 +13,7 @@ import { useChat, useChatList } from "@/lib/businessChats";
 import { closeDialog, openDialog, type BusinessDialogState } from "@/lib/businessDialogs";
 import { loadBusiness, retryBusiness, useBusiness } from "@/lib/businessStore";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { Bell, BellWork } from "./Bell";
 import BusinessDialogs from "./BusinessDialogs";
 import { deleteState, SidebarChats } from "./chatPages";
 import Intro from "./Intro";
@@ -33,6 +34,9 @@ const LISTS: Record<string, { title: string; roles: readonly Role[]; add: Busine
   "/business/staff": { title: "Staff & salary", roles: ["owner", "manager"], add: { kind: "person-form", person: null } },
   "/business/tax": { title: "Tax (GST)", roles: [], add: { kind: "add" } },
   "/business/reports": { title: "Reports", roles: [], add: { kind: "add" } },
+  "/business/checks": { title: "Please check", roles: [], add: { kind: "add" } },
+  "/business/notices": { title: "Notifications", roles: [], add: { kind: "add" } },
+  "/business/notices/settings": { title: "Notification settings", roles: [], add: { kind: "add" } },
   "/business/customers": { title: "Customers", roles: ["owner", "manager", "salesman"], add: { kind: "customer-form", person: null } },
 };
 
@@ -102,6 +106,7 @@ function Shell({ business, pathname, children }: { business: MyBusiness; pathnam
           )}
         </>
       )}
+      <BellWork business={business} />
       <BusinessDialogs business={business} overInput={ownScroll(pathname)} />
     </>
   );
@@ -129,9 +134,12 @@ function Sidebar({ business, items, pathname }: { business: MyBusiness; items: N
       className="ui-side ui-side-edge z-20 flex h-full w-[260px] shrink-0 flex-col gap-0.5 px-2.5 pb-3 pt-4"
       style={{ background: "var(--side)" }}
     >
-      <Link href={HOME} className="ui-focus mb-3 ml-2 w-fit shrink-0 rounded">
-        <BusinessLogo size={24} />
-      </Link>
+      <div className="mb-3 ml-2 mr-1 flex shrink-0 items-center justify-between">
+        <Link href={HOME} className="ui-focus w-fit rounded">
+          <BusinessLogo size={24} />
+        </Link>
+        <Bell />
+      </div>
       {me.role === "owner" ? (
         <PopMenu
           label={`${shop.name}, menu`}
@@ -235,6 +243,7 @@ function PhoneShell({
             </>
           )}
         </div>
+        {!inChat && <Bell phone />}
         {list?.roles.includes(business.me.role) ? (
           <RoundButton icon="plus" label="Add" onClick={() => openDialog(list.add)} />
         ) : (

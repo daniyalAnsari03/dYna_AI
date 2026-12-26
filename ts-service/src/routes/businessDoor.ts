@@ -2,6 +2,7 @@ import type { Model } from "@openai/agents";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AuthenticatedUser } from "../auth.js";
+import type { Push } from "../business/notices.js";
 import type { Role } from "../business/rules/roles.js";
 import type { BusinessStore, Mine, ProblemCode, ShopDoor } from "../business/store.js";
 import type { FileStorage } from "../storage/fileStorage.js";
@@ -15,6 +16,12 @@ export type BusinessDeps = {
   model: string | Model;
   /** keeps a call alive on the host until the work is done, also without a reader */
   keepAlive: (work: Promise<unknown>) => void;
+  /** empty without keys: the bell works, nothing rings */
+  push: Push | null;
+  /** the public key that a browser needs to turn notifications on */
+  pushKey: string | null;
+  /** sends what may ring now; never throws */
+  ring: () => Promise<void>;
 };
 
 /** Plain text of one line: control characters could fake another line. */
@@ -41,6 +48,7 @@ export const STATUS: Record<ProblemCode, number> = {
   too_little: 409,
   unit_fixed: 409,
   card_differs: 409,
+  over_limit: 409,
 };
 
 export class Refused extends Error {

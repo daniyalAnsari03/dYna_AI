@@ -62,7 +62,7 @@ export const checkCount = (requestId: string, body: { method: Method; date: stri
 
 // ---------------------------------------------------------------- reports
 
-export type ReportName = "profit" | "sales" | "dues" | "stock" | "money" | "changes";
+export type ReportName = "profit" | "sales" | "dues" | "stock" | "money" | "people" | "changes";
 export type Report = {
   title: string;
   note: string;
@@ -86,6 +86,7 @@ export function reportsOf({ shop, me }: MyBusiness): { key: ReportName; label: s
     ...(on("customers", "suppliers") ? [{ key: "dues" as const, label: "Unpaid money" }] : []),
     ...(lead ? [{ key: "stock" as const, label: "Stock" }] : []),
     ...(on("cash") ? [{ key: "money" as const, label: "Money" }] : []),
+    ...(lead && on("watch") ? [{ key: "people" as const, label: "Each person" }] : []),
     ...(lead ? [{ key: "changes" as const, label: "Changes" }] : []),
   ];
 }

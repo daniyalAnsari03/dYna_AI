@@ -99,6 +99,13 @@ const styleCountSchema = z.strictObject({ request_id: requestId, items: cells(z.
 export const shownStyle = (style: Style) => ({ ...style, ...stylePrices(style) });
 
 /** The sentence is for the person at the form; `next` was only for the model. */
+/** Sales below the normal price and open questions, for whoever looks after them. */
+async function toCheck({ shop, mine }: Pick<Entry, "shop" | "mine">): Promise<{ checks?: number; asks?: number }> {
+  if (!HEADS.includes(mine.me.role) || !mine.shop.sections.includes("watch")) return {};
+  const [{ open }, { rows }] = await Promise.all([shop.checks({ state: "open", member: null, from: null, to: null, no: null, zone: "UTC", limit: 1, offset: 0 }), shop.asks()]);
+  return { checks: open, asks: rows.length };
+}
+
 export const refuse = (reply: FastifyReply, { problem, say }: Problem) =>
   reply.code(problem === "not_found" ? 404 : problem === "not_allowed" ? 403 : 409).send({ error: problem, say });
 
@@ -113,9 +120,9 @@ export function stockRoutes(app: FastifyInstance, door: Door): void {
   app.get("/business/overview", async (request) => {
     const { shop, mine } = await enter(request, ROLES);
     const { timezone } = parse(zoneSchema, request.query);
-    const [{ stock }, sold] = await Promise.all([shop.overview(), salesToday({ shop, mine }, dayIn(zoneOf(timezone, mine.shop.currency), new Date()))]);
-    if (stock === null) return { tiles: sold.tiles, attention: [], products: null, low: 0 };
-    return { tiles: [...sold.tiles, ...overviewTiles(stock, mine.shop.currency)], attention: attention(stock), products: stock.products, low: stock.low };
+    const [{ stock }, sold, watch] = await Promise.all([shop.overview(), salesToday({ shop, mine }, dayIn(zoneOf(timezone, mine.shop.currency), new Date())), toCheck({ shop, mine })]);
+    if (stock === null) return { tiles: sold.tiles, attention: [], products: null, low: 0, ...watch };
+    return { tiles: [...sold.tiles, ...overviewTiles(stock, mine.shop.currency)], attention: attention(stock), products: stock.products, low: stock.low, ...watch };
   });
 
   app.get("/business/products", async (request) => {

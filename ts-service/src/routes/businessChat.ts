@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { answerMessage, type ChatEvent, type Parts } from "../business/chat.js";
-import { Cards, shownCard } from "../business/drafts.js";
+import { Cards, shownCard, type Reader } from "../business/drafts.js";
 import { zoneOf } from "../business/rules/dates.js";
 import { ROLES, type Role } from "../business/rules/roles.js";
 import type { ChatMessage } from "../business/store.js";
@@ -31,11 +31,11 @@ const titleOf = (text: string, photo: boolean): string => {
 };
 
 /** A saved message as the page gets it; the ids of named products stay here. */
-const shownMessage = (message: ChatMessage) => {
+const shownMessage = (message: ChatMessage, mine: Reader) => {
   const parts = message.parts as Parts;
   return {
     id: message.id, seq: message.seq, role: message.role, text: message.text, status: message.status, created_at: message.created_at,
-    views: parts.views ?? [], files: parts.files ?? [], cards: message.cards.map(shownCard),
+    views: parts.views ?? [], files: parts.files ?? [], cards: message.cards.map((card) => shownCard(card, mine)),
   };
 };
 
@@ -49,10 +49,10 @@ export function chatRoutes(app: FastifyInstance, door: Door): void {
   });
 
   app.get("/business/chats/:id", async (request) => {
-    const { shop } = await enter(request, ROLES);
+    const { shop, mine } = await enter(request, ROLES);
     const { id } = parseId(idSchema, request.params);
     const chat = await shop.chat(id, 40, parse(readSchema, request.query).before ?? null);
-    return { ...chat, messages: chat.messages.map(shownMessage) };
+    return { ...chat, messages: chat.messages.map((message) => shownMessage(message, mine)) };
   });
 
   app.delete("/business/chats/:id", async (request) => {

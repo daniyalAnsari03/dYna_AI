@@ -4,8 +4,10 @@ import { useState, type ReactNode } from "react";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged } from "@/lib/businessChats";
 import { say } from "@/lib/businessDialogs";
+import { askFor, canAsk, mustWait } from "@/lib/businessWatch";
 import { allowCard, denyCard, type ShownCard } from "@/lib/businessWork";
 import { CardContent } from "./BusinessCard";
+import { OkLine, useAnswer } from "./OkParts";
 import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
 import { halfWritten } from "./variantParts";
 
@@ -13,10 +15,12 @@ import { halfWritten } from "./variantParts";
  * A form in two steps: the server works out the card with its figures and
  * warnings, the person looks at it and presses Save. Nothing is saved before.
  */
-export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: ShownCard) => void) {
-  const [card, setCard] = useState<ShownCard | null>(null);
+export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: ShownCard) => void, first: ShownCard | null = null) {
+  const [card, setCard] = useState<ShownCard | null>(first);
   const [renewed, setRenewed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useAnswer(card, setCard);
 
   const work = async (task: () => Promise<void>) => {
     setBusy(true);
@@ -51,34 +55,49 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
         setRenewed(true);
         return;
       }
+      if (decision.outcome === "needs_ok" || decision.card.ok) return setCard(decision.card);
       if (decision.card.state !== "saved") return setError("This card is closed. Go back and try again.");
       stockChanged();
       say(decision.card.saved ?? "Saved");
       onSaved(decision.card);
     });
-  return { card, renewed, error, setError, check, back, save };
+  const ask = () =>
+    work(async () => {
+      if (card !== null) setCard((await askFor(card)).card);
+    });
+  return { card, renewed, error, setError, check, back, save, ask };
 }
 
 export type Checked = ReturnType<typeof useChecked>;
 
 /** The card with Back and Save, in the place of the form. */
 export function CheckedCard({ checked, busy, saveLabel = "Save" }: { checked: Checked; busy: boolean; saveLabel?: string }) {
-  const { card, renewed, error, back, save } = checked;
+  const { card, renewed, error, back, save, ask } = checked;
   if (card === null) return null;
+  const { ok } = card;
   return (
     <>
       {renewed && <p className="leading-[1.5] text-text-secondary">Some numbers changed. Please check and save again.</p>}
       <div className={`${BOX} shrink-0 pt-3`}>
         <CardContent card={card.card} />
       </div>
+      {ok && <OkLine ok={ok} />}
       <ErrorLine>{error}</ErrorLine>
       <div className="flex shrink-0 justify-end gap-2.5">
         <button type="button" disabled={busy} onClick={back} className={`${GHOST_BTN} max-lg:flex-1`}>
           Back
         </button>
-        <button type="button" data-autofocus disabled={busy} onClick={() => void save()} className={`${MAIN_BTN} max-lg:flex-1`}>
-          {busy ? "Saving…" : saveLabel}
-        </button>
+        {canAsk(ok) ? (
+          <button type="button" data-autofocus disabled={busy} onClick={() => void ask()} className={`${MAIN_BTN} max-lg:flex-1`}>
+            {busy ? "Asking…" : ok?.state === "late" ? "Ask again" : "Ask for OK"}
+          </button>
+        ) : (
+          ok?.state !== "refused" && (
+            <button type="button" data-autofocus disabled={busy || mustWait(ok)} onClick={() => void save()} className={`${MAIN_BTN} max-lg:flex-1`}>
+              {busy ? "Saving…" : mustWait(ok) ? "Waiting…" : saveLabel}
+            </button>
+          )
+        )}
       </div>
     </>
   );

@@ -1,6 +1,6 @@
 import { assistant, MaxTurnsExceededError, run as runAgent, system, user, type AgentInputItem, type Model } from "@openai/agents";
 import { buildAgents, type Facts } from "./agents.js";
-import { shownCard, Cards, type Files, type ShownCard } from "./drafts.js";
+import { Cards, type Files, type ShownCard } from "./drafts.js";
 import { KnownFigures } from "./figures.js";
 import { isProblem } from "./problems.js";
 import type { Run } from "./registry.js";
@@ -64,13 +64,13 @@ const READ_PHOTO = "Check by the app: you answered without calling any tool. Whe
 const NOT_SURE = "I am not sure about the numbers, so I did not write them. Please ask again.";
 
 const partsOf = (message: ChatMessage): Parts => message.parts as Parts;
-const about = (card: ShownCard) => (card.card.name === null ? card.card.title : `${card.card.title} ${card.card.name}`);
+const about = (card: Pick<ShownCard, "card">) => (card.card.name === null ? card.card.title : `${card.card.title} ${card.card.name}`);
 
 /** The screen of an earlier answer in words: cards and tables are not in its text. */
 function screenNote(message: ChatMessage): string {
   const notes = [
     ...(partsOf(message).views ?? []).map((view) => `${view.type} "${view.title}"`),
-    ...message.cards.map((draft) => `card "${about(shownCard(draft))}" (${draft.state === "open" ? "waiting for Allow, not saved" : draft.state})`),
+    ...message.cards.map((draft) => `card "${about(draft)}" (${draft.state === "open" ? "waiting for Allow, not saved" : draft.state})`),
   ];
   return notes.length === 0 ? "" : `[on the screen: ${notes.join("; ")}]`;
 }
@@ -196,6 +196,8 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     };
     const newPhoto = (partsOf(messages.filter((message) => message.role === "user").at(-1)!).files ?? []).some((file) => photos.has(file.id));
     known.add([run.today, now.getUTCFullYear()]);
+    // the facts name the own limit and the ten minutes of an OK
+    if (mine.shop.sections.includes("watch")) known.add([mine.me.discount_limit ?? null, 10]);
     known.add(facts.files.map((file) => [file.rows, file.columns, file.first_rows]));
     for (const message of recent) known.add(message.text);
 

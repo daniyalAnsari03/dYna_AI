@@ -26,6 +26,12 @@ const PICKED: Record<Kind, string> = {
   both: "Picked for retail and wholesale.",
 };
 
+/** Two questions that say more than the name of a section. */
+const ASKED: readonly { key: Section; title: string; sub: string }[] = [
+  { key: "variants", title: "Do your products have sizes or colours?", sub: "Like clothes, shoes, or cloth by gaz and metre" },
+  { key: "watch", title: "Do other people sell in your shop?", sub: "You see when they sell below the normal price, and you can set how much discount each person may give" },
+];
+
 /** The three setup steps. The business is made at the end of the second one. */
 export default function Setup() {
   const router = useRouter();
@@ -119,21 +125,24 @@ export default function Setup() {
       {step === 2 && (
         <>
           <div className={`${BOX} shrink-0`}>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={form.sections.includes("variants")}
-              onClick={() => choose(toggleSection(form.sections, "variants"))}
-              className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left outline-none hover:bg-card-strip focus-visible:bg-card-strip max-lg:px-4 max-lg:py-[13px]"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">Do your products have sizes or colours?</span>
-                <span className="mt-0.5 block text-[12.5px] leading-[1.4] text-text-secondary max-lg:text-[13.5px]">Like clothes, shoes, or cloth by gaz and metre</span>
-              </span>
-              <Switch on={form.sections.includes("variants")} size="md" />
-            </button>
+            {ASKED.map(({ key, title: question, sub: example }) => (
+              <button
+                key={key}
+                type="button"
+                role="switch"
+                aria-checked={form.sections.includes(key)}
+                onClick={() => choose(toggleSection(form.sections, key))}
+                className="flex w-full items-center gap-3 border-t border-row-line px-3.5 py-2.5 text-left outline-none first:border-t-0 hover:bg-card-strip focus-visible:bg-card-strip max-lg:px-4 max-lg:py-[13px]"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{question}</span>
+                  <span className="mt-0.5 block text-[12.5px] leading-[1.4] text-text-secondary max-lg:text-[13.5px]">{example}</span>
+                </span>
+                <Switch on={form.sections.includes(key)} size="md" />
+              </button>
+            ))}
           </div>
-          <SectionSwitches sections={form.sections} without="variants" onChange={choose} />
+          <SectionSwitches sections={form.sections} without={ASKED.map((item) => item.key)} onChange={choose} />
         </>
       )}
       {step === 3 && state.status === "ready" && <TeamStep me={state.business.me} />}

@@ -7,6 +7,7 @@ import type { Customer, Sale } from "./businessSales";
 import type { Person, Salary, TaxReport } from "./businessStaff";
 import type { GoodsSet } from "./businessSets";
 import type { Style } from "./businessStyles";
+import type { Check } from "./businessWatch";
 import type { Product } from "./businessWork";
 
 /** The one dialog of the business pages; every page and the phone's "+" open it here. */
@@ -28,6 +29,10 @@ export type BusinessDialogState =
   | { kind: "exchange"; sale: Sale }
   | { kind: "new-sale"; person: Customer | null }
   | { kind: "sale"; no: number }
+  /** a sale below the normal price */
+  | { kind: "check"; check: Check }
+  /** somebody asks for an OK */
+  | { kind: "ask"; id: string }
   | { kind: "return"; sale: Sale }
   | { kind: "cancel"; sale: Sale }
   | { kind: "customer"; person: Customer }

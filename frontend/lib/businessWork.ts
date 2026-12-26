@@ -1,5 +1,6 @@
 import { authHeaders, refreshSessionToken, tsRequest } from "./api";
 import { ApiError, NetworkError } from "./errors";
+import type { NeedsOk } from "./businessWatch";
 
 /** Chats, cards, products and stock of dYna Business: the shapes and the calls. */
 
@@ -17,7 +18,7 @@ export type Card = {
   warnings: string[];
 };
 export type CardState = "open" | "saved" | "denied" | "replaced" | "expired";
-export type ShownCard = { id: string; kind: string; card: Card; hash: string; state: CardState; saved: string | null };
+export type ShownCard = { id: string; kind: string; card: Card; hash: string; state: CardState; saved: string | null; /** above the discount limit */ ok?: NeedsOk | null };
 export type Mark = "low" | "out" | "expired" | null;
 export type Tile = { label: string; value: string; note: string | null };
 /** say: the whole sentence, for sizes that are finished */
@@ -66,7 +67,7 @@ export type ChatEvent =
   | { type: "done"; status: "done" | "failed" };
 
 export type Decision =
-  | { outcome: "saved" | "closed" | "renewed"; card: ShownCard }
+  | { outcome: "saved" | "closed" | "renewed" | "needs_ok"; card: ShownCard }
   | { outcome: "failed"; say: string };
 
 export const send = <T>(path: string, method: string, body?: unknown) =>
@@ -241,7 +242,7 @@ export type Product = {
 };
 export const unitsOf = (product: Pick<Product, "base_unit" | "units">): Unit[] => [{ name: product.base_unit, contains: 1 }, ...product.units];
 export type ProductList = { total: number; rows: Product[]; categories: string[] };
-export type OverviewData = { tiles: Tile[]; attention: Attention[]; products: number | null; low: number };
+export type OverviewData = { tiles: Tile[]; attention: Attention[]; products: number | null; low: number; /** sales to look at, and questions that wait; only for who can answer */ checks?: number; asks?: number };
 export type ProductForm = {
   name: string;
   category: string | null;

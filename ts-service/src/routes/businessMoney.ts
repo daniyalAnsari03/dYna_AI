@@ -4,7 +4,7 @@ import { Cards } from "../business/drafts.js";
 import { METHODS, Money, type Inputs } from "../business/inputs.js";
 import { isProblem } from "../business/problems.js";
 import { usesSizes } from "../business/registry.js";
-import { cellsOf, cashReport, changesReport, duesReport, profitReport, reportTitle, salesReport, stockReport, type Made, type Report, type ReportDesk } from "../business/reports.js";
+import { cellsOf, cashReport, changesReport, duesReport, peopleReport, profitReport, reportTitle, salesReport, stockReport, type Made, type Report, type ReportDesk } from "../business/reports.js";
 import { REPORT_FORMATS, reportFile, type ReportFormat } from "../business/reportFile.js";
 import { whatText } from "../business/moneyViews.js";
 import { dayIn, isDay, zoneOf } from "../business/rules/dates.js";
@@ -46,6 +46,7 @@ const REPORTS = {
   dues: { roles: BOOKS, schema: z.object({ kind: z.enum(["collect", "pay"]).default("collect"), days: z.coerce.number().int().min(0).max(3650).default(0) }) },
   stock: { roles: HEADS, schema: z.object({ kind: z.enum(["value", "not_selling", "running_out"]).default("value"), days: z.coerce.number().int().min(1).max(365).default(60) }) },
   money: { roles: BOOKS, schema: z.object(days) },
+  people: { roles: HEADS, schema: z.object({ ...days, member: z.string().trim().min(1).max(80).optional() }) },
   changes: { roles: HEADS, schema: z.object({ ...days, member: z.string().trim().min(1).max(80).optional() }) },
 } as const;
 type ReportName = keyof typeof REPORTS;
@@ -68,6 +69,10 @@ async function made(name: ReportName, query: Record<string, unknown>, desk: Repo
     }
     case "stock": return stockReport(desk, parse(REPORTS.stock.schema, query));
     case "money": return cashReport(desk, inOrder(parse(REPORTS.money.schema, query)));
+    case "people": {
+      const input = inOrder(parse(REPORTS.people.schema, query));
+      return peopleReport(desk, { ...input, member: input.member ?? null });
+    }
     case "changes": {
       const input = inOrder(parse(REPORTS.changes.schema, query));
       return changesReport(desk, { ...input, member: input.member ?? null, limit: 500, offset: 0 });
@@ -151,7 +156,7 @@ export function moneyRoutes(app: FastifyInstance, door: Door): void {
     const { report, data } = await made(name, query, { shop, currency, today: dayIn(own, new Date()), zone: own });
     if (format !== undefined) return sendFile(reply, mine.shop, report, reportTitle(report), parse(z.enum(REPORT_FORMATS), format));
     const { title, note: about, tiles, total, chart, remarks } = report;
-    return { report: { title, note: about, tiles, total, chart, remarks, ...cellsOf(report, currency, false) }, ...(name === "changes" ? { team: data.team } : {}) };
+    return { report: { title, note: about, tiles, total, chart, remarks, ...cellsOf(report, currency, false) }, ...(name === "changes" || name === "people" ? { team: data.team } : {}) };
   });
 
   /** The file of a report of an own chat, from the figures that are kept with it. */

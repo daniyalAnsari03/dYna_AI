@@ -22,11 +22,13 @@ export type Shop = {
   sections: Section[];
   created_at: string;
 };
-export type Me = { user_id: string; name: string; email: string | null; role: Role };
+/** discount_limit: only while the shop watches the prices, never for the owner */
+export type Me = { user_id: string; name: string; email: string | null; role: Role; discount_limit?: number | null };
 /** The id of the shop stays in the backend. */
 export type Mine = { shop_id: string; shop: Shop; me: Me };
 
-export type Member = { user_id: string; name: string; email: string | null; role: Role; joined_at: string };
+/** discount_limit: percent off the normal price of a bill; null: no limit */
+export type Member = { user_id: string; name: string; email: string | null; role: Role; joined_at: string; discount_limit: number | null };
 export type Invite = { id: string; name: string; role: StaffRole; expires_at: string; expired: boolean };
 export type Team = { members: Member[]; invites: Invite[] };
 export type Change = {
@@ -121,6 +123,8 @@ export type Sale = {
   tax_rate: number | null; tax: number; tax_no: string | null;
   /** the sale whose goods came back when this one was made */
   exchange_of?: number;
+  /** who allowed it above the limit of the seller */
+  approver?: string | null;
   items: SaleItem[]; payments: { day: string; amount: number; method: string }[];
 };
 
@@ -302,8 +306,35 @@ export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type SavedResult = { product_id?: string; set_id?: string; style_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
   sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string;
   purchase_no?: number; of_purchase?: number; expense_no?: number; order_no?: number; gone?: boolean; to?: string; day?: string; month?: string; rate?: number | null };
+/** How far the bill of an open card is below the normal prices; null while nobody watches. */
+export type Watch = { cut: number; percent: number; limit: number | null; over: boolean };
+export type AskState = "waiting" | "late" | "allowed" | "refused";
+/** left: seconds until the question, or the yes to it, is over */
+export type Ask = {
+  id: string; state: AskState; cut: number; percent: number; limit: number; asked_at: string; until: string; left: number;
+  answer: "allowed" | "refused" | null; answered_at: string | null; by: string | null;
+};
 export type Draft = {
-  id: string; kind: DraftKind; card: Card; hash: string; state: DraftState; result: SavedResult | null;
+  id: string; kind: DraftKind; card: Card; hash: string; state: DraftState; result: SavedResult | null; watch?: Watch | null; ask?: Ask;
+};
+/** A question as its own person gets it, or as somebody who may answer it. */
+export type OpenAsk =
+  | { mine: true; draft: Draft; ask: Ask }
+  /** open: the card still waits; loss: how much below the buy price */
+  | { mine: false; ask: Ask; kind: DraftKind; card: Card; open: boolean; name: string; loss: number };
+export type AskRow = Ask & { name: string; person: string | null; total: string | null };
+/** A sale that the owner should look at. cut: below the normal price; loss: below the buy price. */
+export type Check = {
+  no: number; day: string; at: string; total: number; by: string; person: string | null; cut: number | null; percent: number | null; loss: number | null;
+  cancelled: boolean; approver: string | null; seen_by: string | null; seen_at: string | null; note: string | null;
+};
+export type CheckList = { open: number; total: number; cut: number; members: { user_id: string; name: string }[]; rows: Check[] };
+/** What one person sold, how far below the normal price, and what they asked for, in a range of days. */
+export type PersonRow = {
+  user_id: string; name: string; role: Role; gone: boolean; discount_limit: number | null;
+  bills: number; sales: number; returned: number; cancelled: number;
+  low_bills: number; cut: number; most_percent: number | null; loss_bills: number; loss: number; not_checked: number;
+  asked: number; allowed: number; refused: number; no_answer: number;
 };
 export type DraftDetails = Draft & { input: unknown; chat_id: string | null; message_id: string | null };
 export type NewDraft = {
@@ -325,7 +356,7 @@ export type Scope = { shopId: string; userId: string; role: Role };
 
 const PROBLEMS = [
   "not_found", "not_allowed", "has_business", "already_member", "link_invalid", "owner_fixed",
-  "busy", "already_sent", "changed", "name_taken", "too_little", "unit_fixed", "card_differs",
+  "busy", "already_sent", "changed", "name_taken", "too_little", "unit_fixed", "card_differs", "over_limit",
 ] as const;
 export type ProblemCode = (typeof PROBLEMS)[number];
 
@@ -351,6 +382,21 @@ export type RpcClient = {
     data: unknown;
     error: { code?: string; message: string } | null;
   }>;
+};
+
+export const NOTICE_KINDS = ["ask", "answer", "cheap_sale", "stock", "sale_undone", "joined", "summary", "udhaar_old", "supplier_due", "sale"] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+type NoticeRow = { id: string; kind: NoticeKind; details: Record<string, unknown>; at: string; read: boolean };
+export type NoticeSettings = {
+  /** what this job can be told at all */
+  kinds: NoticeKind[]; off: NoticeKind[]; quiet: boolean; quiet_from: string; quiet_to: string; ask_in_quiet: boolean; summary_at: string; zone: string;
+  /** how many phones and browsers ring */
+  devices: number;
+};
+type PushDevice = { endpoint: string; p256dh: string; auth: string };
+/** What may ring now for one person: one question, or several notes of one kind. */
+export type TakenNotices = {
+  user_id: string; kind: NoticeKind; currency: string; shop: string; devices: PushDevice[]; rows: { id: string; details: Record<string, unknown>; at: string }[];
 };
 
 export class BusinessStore {
@@ -391,6 +437,15 @@ export class BusinessStore {
     return this.call("biz_join", { p_user: user.userId, p_email: user.email, p_token_hash: tokenHash });
   }
 
+  /** Takes what may ring now, for all shops; only for sending. */
+  takeNotices(now: Date): Promise<TakenNotices[]> {
+    return this.call("biz_notices_take", { p_now: now.toISOString() });
+  }
+
+  noticesSent(ids: readonly string[], gone: readonly string[], now: Date): Promise<unknown> {
+    return this.call("biz_notices_sent", { p_ids: ids, p_gone: gone, p_now: now.toISOString() });
+  }
+
   forShop(scope: Scope) {
     const who = { p_shop: scope.shopId, p_user: scope.userId };
     return {
@@ -404,6 +459,8 @@ export class BusinessStore {
       cancelInvite: (id: string) => this.call<{ ok: true }>("biz_cancel_invite", { ...who, p_invite: id }),
       changeRole: (member: string, role: StaffRole) =>
         this.call<{ ok: true }>("biz_change_role", { ...who, p_member: member, p_role: role }),
+      setLimit: (member: string, limit: number | null) =>
+        this.call<{ ok: true }>("biz_set_limit", { ...who, p_member: member, p_limit: limit }),
       removeMember: (member: string) => this.call<{ ok: true }>("biz_remove_member", { ...who, p_member: member }),
       changes: (limit: number, offset: number) =>
         this.call<{ total: number; rows: Change[] }>("biz_change_list", { ...who, p_limit: limit, p_offset: offset }),
@@ -519,6 +576,8 @@ export class BusinessStore {
         this.call<{ total: number; members: string[]; rows: Change[] }>("biz_change_report", {
           ...who, p_from: list.from, p_to: list.to, p_zone: list.zone, p_member: list.member, p_limit: list.limit, p_offset: list.offset,
         }),
+      personReport: (list: { from: string; to: string; zone: string; member: string | null }) =>
+        this.call<{ members: string[]; rows: PersonRow[] }>("biz_person_report", { ...who, p_from: list.from, p_to: list.to, p_zone: list.zone, p_member: list.member }),
       /** a report of an own chat, exactly as it was shown there */
       chatReport: (chat: string, report: string) => this.call<Report>("biz_chat_report", { ...who, p_chat: chat, p_report: report }),
 
@@ -548,6 +607,26 @@ export class BusinessStore {
         }),
       draft: (id: string) => this.call<DraftDetails>("biz_draft_get", { ...who, p_draft: id }),
       denyDraft: (id: string) => this.call<Draft>("biz_draft_deny", { ...who, p_draft: id }),
+      checks: (list: { state: "open" | "seen" | "all"; member: string | null; from: string | null; to: string | null; no: number | null; zone: string; limit: number; offset: number }) =>
+        this.call<CheckList>("biz_check_list", {
+          ...who, p_state: list.state, p_member: list.member, p_from: list.from, p_to: list.to, p_zone: list.zone, p_no: list.no, p_limit: list.limit, p_offset: list.offset,
+        }),
+      /** first: this press closed it; otherwise somebody was faster */
+      closeCheck: (no: number, note: string | null) =>
+        this.call<{ first: boolean; seen_by: string; seen_at: string; note: string | null }>("biz_check_close", { ...who, p_no: no, p_note: note }),
+      notices: (limit: number, offset: number) =>
+        this.call<{ unread: number; total: number; rows: NoticeRow[] }>("biz_notice_list", { ...who, p_limit: limit, p_offset: offset }),
+      /** null: everything */
+      readNotice: (id: string | null) => this.call<{ ok: true }>("biz_notice_read", { ...who, p_notice: id }),
+      noticeSettings: (zone: string, changes: Partial<Omit<NoticeSettings, "kinds" | "zone" | "devices">>) =>
+        this.call<NoticeSettings>("biz_notice_set", { ...who, p_zone: zone, p_changes: changes }),
+      addDevice: (device: PushDevice) =>
+        this.call<{ new: boolean }>("biz_device_add", { ...who, p_endpoint: device.endpoint, p_p256dh: device.p256dh, p_auth: device.auth }),
+      removeDevice: (endpoint: string) => this.call<{ ok: true }>("biz_device_off", { ...who, p_endpoint: endpoint }),
+      askFor: (draft: string, hash: string) => this.call<Draft>("biz_ask", { ...who, p_draft: draft, p_hash: hash }),
+      asks: () => this.call<{ rows: AskRow[] }>("biz_ask_list", who),
+      openAsk: (id: string) => this.call<OpenAsk>("biz_ask_get", { ...who, p_ask: id }),
+      answerAsk: (id: string, allow: boolean) => this.call<OpenAsk>("biz_ask_answer", { ...who, p_ask: id, p_allow: allow }),
       saveDraft: (id: string, hash: string) => this.call<Draft>("biz_draft_save", { ...who, p_draft: id, p_hash: hash }),
     };
   }

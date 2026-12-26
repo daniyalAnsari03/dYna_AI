@@ -129,6 +129,7 @@ export const saleForModel = (sale: Sale) => ({
   })),
   ...(sale.tax_rate === null ? {} : { gst_percent: sale.tax_rate, gst_inside_the_total: sale.tax }),
   before_discount: sale.subtotal, bill_discount: sale.bill_discount, total: sale.total, returned_value: sale.returned, still_open: sale.open,
+  ...(sale.approver == null ? {} : { lower_price_allowed_by: sale.approver }),
   due_on: sale.due_on, note: sale.note, cancel_reason: sale.cancel_reason, returns: sale.returns, payments: sale.payments,
 });
 
