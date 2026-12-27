@@ -7,13 +7,15 @@ import { buys, leads, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { openDialog } from "@/lib/businessDialogs";
 import { isPhoto, PHOTO_TYPES, uploadPhoto, uploadSheet, type SentFile } from "@/lib/businessWork";
+import { inApp } from "@/lib/nativeApp";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { BOX, BusinessDialog, ErrorLine, IconBox, Row } from "./parts";
 
 const MOST_FILES = 3;
 
-type Action = "scan" | "purchase" | "product" | "import" | "attach";
+type Action = "shoot" | "scan" | "purchase" | "product" | "import" | "attach";
 const ACTIONS: readonly { id: Action; label: string; sub: string; icon: IconName }[] = [
+  { id: "shoot", label: "Take a photo of a bill", sub: "Open the camera", icon: "camera" },
   { id: "scan", label: "Photo of a bill", sub: "Take a photo or pick one", icon: "camera" },
   { id: "purchase", label: "New supplier bill", sub: "Goods that came in, with their prices", icon: "truck" },
   { id: "product", label: "New product", sub: "Name, price and stock", icon: "box" },
@@ -51,7 +53,12 @@ export default function BusinessInput({
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
-  const actions = ACTIONS.filter((action) => adds.includes(action.id));
+  const shooter = useRef<HTMLInputElement>(null);
+  // a phone browser offers the camera by itself; the Android app has to ask for it
+  const shoots = inApp() && adds.includes("scan");
+  const actions = ACTIONS.filter((action) => (action.id === "shoot" ? shoots : adds.includes(action.id))).map((action) =>
+    shoots && action.id === "scan" ? { ...action, label: "Pick a photo of a bill", sub: "From the photos on this phone", icon: "image" as const } : action,
+  );
   const next = useRef(0);
 
   useEffect(() => {
@@ -94,6 +101,7 @@ export default function BusinessInput({
   const act = (id: Action) => {
     if (id === "attach") picker.current?.click();
     else if (id === "scan") camera.current?.click();
+    else if (id === "shoot") shooter.current?.click();
     else if (id === "purchase") openDialog({ kind: "new-purchase", person: null });
     else openDialog(id === "import" ? { kind: "import" } : { kind: "form", product: null });
   };
@@ -124,6 +132,21 @@ export default function BusinessInput({
               }}
             />
           ),
+      )}
+      {shoots && (
+        <input
+          ref={shooter}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+          aria-label="Take a photo of a bill"
+          onChange={(event) => {
+            const taken = event.target.files?.[0];
+            if (taken !== undefined) void attach(taken);
+            event.target.value = "";
+          }}
+        />
       )}
       {error !== null && (
         <div className="mb-2 px-3">

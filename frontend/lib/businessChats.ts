@@ -48,6 +48,8 @@ const LOADING: OpenChat = { status: "loading", title: "", turns: [], more: false
 const CUT_OFF = "The answer stopped. Please send your message again.";
 const POLL_MS = 2500;
 const POLLS = 110;
+/** the most chats the server gives at once */
+const SEARCH_PART = 100;
 
 let chats = new Map<string, OpenChat>();
 let list: { total: number; rows: ChatRow[] } | null = null;
@@ -123,6 +125,16 @@ export async function loadChats(): Promise<void> {
     tell();
   } catch {
     // the list is a help, not the page: it comes back with the next chat
+  }
+}
+
+/** All chats of the person, for the search; the list in the sidebar holds only the newest. */
+export async function everyChat(): Promise<ChatRow[]> {
+  const rows: ChatRow[] = [];
+  for (;;) {
+    const part = await listChats(rows.length, SEARCH_PART);
+    rows.push(...part.rows);
+    if (part.rows.length < SEARCH_PART || rows.length >= part.total) return rows;
   }
 }
 

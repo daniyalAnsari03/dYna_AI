@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/ui/icons";
 import Skeleton from "@/components/ui/Skeleton";
+import { saveFile } from "@/lib/nativeApp";
 import { stepImage, openImages, type Gallery, type GalleryImage } from "@/lib/sidePanel";
 import { DeskHead, PanelNote, SheetHead, type PanelAction } from "./PanelParts";
 
@@ -24,14 +25,7 @@ export async function saveImage(image: GalleryImage): Promise<void> {
     const blob = await response.blob();
     if (!response.ok || !blob.type.startsWith("image/")) throw new Error("not an image");
     const ending = TYPES[blob.type] ?? blob.type.slice(6).replace(/[^a-z0-9]/g, "");
-    const address = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = address;
-    anchor.download = `${image.name.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "image"}.${ending}`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(address), 10_000);
+    await saveFile(blob, `${image.name.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "image"}.${ending}`);
   } catch {
     openInNewTab(image.url);
   }

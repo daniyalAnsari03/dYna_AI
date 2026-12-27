@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.dyna_ai",
+      "sha256_cert_fingerprints": ["1B:A3:63:38:E2:30:D5:90:86:53:01:48:AC:34:8C:60:9D:BB:21:7E:EA:80:54:CD:3B:D3:F9:85:FB:4C:D2:3B"]
+    }
+  }
+]

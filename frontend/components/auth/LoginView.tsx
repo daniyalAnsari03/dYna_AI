@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ApprovalPreview, ReorderPreview } from "@/components/home/SitePreviews";
 import { LogoText } from "@/components/ui/Logo";
 import ThemeSwitch from "@/components/ui/ThemeSwitch";
+import { firstPage, inApp, onLoginReturn, openLogin } from "@/lib/nativeApp";
 import {
   getSupabaseBrowserClient,
   isSupabaseConfigured,
@@ -56,6 +57,9 @@ export default function LoginView() {
   const busy = submitting || oauthLoading !== null;
   const createMode = mode === "signup";
 
+  // in the Android app the browser gives the Google or GitHub login back here
+  useEffect(() => onLoginReturn((path) => window.location.assign(path)), []);
+
   function switchMode() {
     setMode(createMode ? "signin" : "signup");
     setError(null);
@@ -69,14 +73,18 @@ export default function LoginView() {
     setNotice(null);
     setOauthLoading(provider);
     try {
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      const app = inApp();
+      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
           redirectTo: `${window.location.origin}/auth/callback`,
+          skipBrowserRedirect: app,
         },
       });
       if (oauthError) {
         setError(plainAuthError(oauthError.message));
+      } else if (app && data.url) {
+        await openLogin(data.url);
       }
     } finally {
       setOauthLoading(null);
@@ -114,7 +122,7 @@ export default function LoginView() {
           return;
         }
         if (data.session) {
-          router.replace("/new");
+          router.replace(firstPage());
           router.refresh();
           return;
         }
@@ -130,7 +138,7 @@ export default function LoginView() {
         setError(plainAuthError(signInError.message));
         return;
       }
-      router.replace("/new");
+      router.replace(firstPage());
       router.refresh();
     } finally {
       setSubmitting(false);

@@ -76,7 +76,7 @@ function useValues(userId: string | undefined): Values {
   return values;
 }
 
-function Row({
+export function SettingRow({
   icon,
   label,
   value,
@@ -95,6 +95,35 @@ function Row({
         <span className="ui-fade-in text-[15px] text-text-secondary">{value}</span>
       )}
     </button>
+  );
+}
+
+/** Name and email on top of the settings. */
+export function AccountCard({
+  user,
+  name,
+  email,
+  letter,
+}: Pick<ReturnType<typeof useAccount>, "user" | "name" | "email" | "letter">) {
+  return (
+    <div className="mx-3 mb-[18px] flex h-[68px] items-center gap-[13px] rounded-[22px] bg-m-card px-[13px]">
+      {user && (
+        <>
+          <span
+            aria-hidden="true"
+            className="grid size-[42px] shrink-0 place-items-center rounded-full bg-m-track text-[14px] font-semibold"
+          >
+            {letter}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate">{name}</span>
+            {name !== email && (
+              <span className="mt-[3px] block truncate text-[14px] text-text-secondary">{email}</span>
+            )}
+          </span>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -131,44 +160,27 @@ export default function PhoneSettings() {
       <h2 id="panel-title" className="mb-5 px-[17px] text-[27px] font-bold">
         Settings
       </h2>
-      <div className="mx-3 mb-[18px] flex h-[68px] items-center gap-[13px] rounded-[22px] bg-m-card px-[13px]">
-        {user && (
-          <>
-            <span
-              aria-hidden="true"
-              className="grid size-[42px] shrink-0 place-items-center rounded-full bg-m-track text-[14px] font-semibold"
-            >
-              {letter}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate">{name}</span>
-              {name !== email && (
-                <span className="mt-[3px] block truncate text-[14px] text-text-secondary">{email}</span>
-              )}
-            </span>
-          </>
-        )}
-      </div>
+      <AccountCard user={user} name={name} email={email} letter={letter} />
       <div className="m-group">
-        <Row icon="users" label="AI Employees" value={values.employees} onClick={() => openPanel("employees", null, "settings")} />
-        <Row icon="chart" label="Analytics" onClick={() => openPanel("analytics", null, "settings")} />
-        <Row icon="wallet" label="Cost Manager" value={values.costs} onClick={() => openPanel("costs", null, "settings")} />
+        <SettingRow icon="users" label="AI Employees" value={values.employees} onClick={() => openPanel("employees", null, "settings")} />
+        <SettingRow icon="chart" label="Analytics" onClick={() => openPanel("analytics", null, "settings")} />
+        <SettingRow icon="wallet" label="Cost Manager" value={values.costs} onClick={() => openPanel("costs", null, "settings")} />
         {marketplace && (
-          <Row icon={marketplace.icon} label={marketplace.label} onClick={() => go(marketplace.href)} />
+          <SettingRow icon={marketplace.icon} label={marketplace.label} onClick={() => go(marketplace.href)} />
         )}
       </div>
       <div className="m-group">
-        <Row icon="shield" label="Approval Center" value={values.approvals} onClick={() => openPanel("approvals", null, "settings")} />
-        <Row icon="plug" label="Connectors" value={values.connectors} onClick={() => go("/connectors")} />
+        <SettingRow icon="shield" label="Approval Center" value={values.approvals} onClick={() => openPanel("approvals", null, "settings")} />
+        <SettingRow icon="plug" label="Connectors" value={values.connectors} onClick={() => go("/connectors")} />
       </div>
       <div className="m-group">
-        <Row icon="brain" label="Memory" value={values.memory} onClick={() => openPanel("settings", "memory", "settings")} />
-        <Row icon="bookmark" label="Saved memories" value={values.saved} onClick={() => openPanel("settings", "saved-memories", "settings")} />
-        <Row icon="clock" label="Pending suggestions" value={values.pending} onClick={() => openPanel("settings", "pending-suggestions", "settings")} />
+        <SettingRow icon="brain" label="Memory" value={values.memory} onClick={() => openPanel("settings", "memory", "settings")} />
+        <SettingRow icon="bookmark" label="Saved memories" value={values.saved} onClick={() => openPanel("settings", "saved-memories", "settings")} />
+        <SettingRow icon="clock" label="Pending suggestions" value={values.pending} onClick={() => openPanel("settings", "pending-suggestions", "settings")} />
       </div>
       <div className="m-group !mb-0">
-        <Row icon="sun" label="Appearance" value={theme === "dark" ? "Dark" : "Light"} onClick={toggleTheme} />
-        <Row icon="logout" label="Log out" onClick={() => void logout()} />
+        <SettingRow icon="sun" label="Appearance" value={theme === "dark" ? "Dark" : "Light"} onClick={toggleTheme} />
+        <SettingRow icon="logout" label="Log out" onClick={() => void logout()} />
       </div>
     </MobilePage>
   );

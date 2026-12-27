@@ -1,6 +1,5 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   createContext,
@@ -19,7 +18,6 @@ import { ShowSidebarButton } from "@/components/chat/SidebarToggle";
 import { useTaskActions, type TaskActions } from "@/components/chat/useTaskActions";
 import { forgetTurns } from "@/components/chat/turnCache";
 import SearchDialog from "@/components/search/SearchDialog";
-import { EASE_OUT } from "@/components/ui/Modal";
 import { loadChatLocks, useChatLocks } from "@/lib/chatLocks";
 import { closePanel, usePanel } from "@/lib/panels";
 import { useSidebarVisibility } from "@/lib/sidebarVisibility";
@@ -27,6 +25,7 @@ import { getDisplayTasks, useTaskPreferences, type DisplayTask } from "@/lib/tas
 import type { TaskListItem } from "@/lib/types";
 import MobileSidebar from "./MobileSidebar";
 import PanelHost from "./PanelHost";
+import PhoneDrawer from "./PhoneDrawer";
 
 export type ShellData = {
   tasks: TaskListItem[];
@@ -99,21 +98,11 @@ export default function AppShell({
   onSelectTask,
   children,
 }: AppShellProps) {
-  const reducedMotion = useReducedMotion();
-  const out = reducedMotion ? 0.01 : 0.26;
   const sidebarVisible = useSidebarVisibility();
   const panel = usePanel();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const shell = useMemo<Shell>(() => ({ openDrawer: () => setDrawerOpen(true) }), []);
-
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDrawerOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const newTask = () => {
     setDrawerOpen(false);
@@ -152,42 +141,9 @@ export default function AppShell({
           </div>
         )}
 
-        <AnimatePresence>
-          {drawerOpen && (
-            <motion.div
-              className="fixed inset-0 z-40 lg:hidden"
-              // the panel and the dim inside carry the motion
-              initial={{ opacity: 1 }}
-              exit={{ opacity: 1, transition: { duration: out } }}
-            >
-              <motion.button
-                type="button"
-                aria-label="Close sidebar"
-                onClick={() => setDrawerOpen(false)}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { duration: reducedMotion ? 0.01 : 0.36, ease: EASE_OUT } }}
-                exit={{ opacity: 0, transition: { duration: out, ease: EASE_OUT } }}
-                className="absolute inset-0 bg-m-dim"
-              />
-              <motion.div
-                role="dialog"
-                aria-label="Recent tasks"
-                initial={reducedMotion ? { opacity: 0 } : { x: "-100%" }}
-                animate={{
-                  ...(reducedMotion ? { opacity: 1 } : { x: 0 }),
-                  transition: { duration: reducedMotion ? 0.01 : 0.36, ease: EASE_OUT },
-                }}
-                exit={{
-                  ...(reducedMotion ? { opacity: 0 } : { x: "-100%" }),
-                  transition: { duration: out, ease: EASE_OUT },
-                }}
-                className="relative h-full w-[min(344px,88vw)]"
-              >
-                <MobileSidebar {...recent} onNewTask={newTask} onClose={() => setDrawerOpen(false)} />
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <PhoneDrawer open={drawerOpen} label="Recent tasks" onClose={closeDrawer}>
+          <MobileSidebar {...recent} onNewTask={newTask} onClose={closeDrawer} />
+        </PhoneDrawer>
 
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden max-lg:[background:var(--m-page)]">
           <ShowSidebarButton />

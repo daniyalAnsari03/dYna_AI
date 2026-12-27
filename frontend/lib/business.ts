@@ -186,6 +186,15 @@ export function phoneNav(items: readonly NavItem[]): NavItem[] {
   return wanted.flatMap((href) => items.find((item) => item.href === href) ?? []).slice(0, 3);
 }
 
+/** Settings of the person: name, look and log out. */
+export const ACCOUNT = "/business/account";
+
+/** The chats whose name holds the words, in the order they came. */
+export function findChats<T extends { title: string }>(chats: readonly T[], query: string): T[] {
+  const needle = query.trim().toLowerCase();
+  return chats.filter((chat) => chat.title.toLowerCase().includes(needle));
+}
+
 /** One or two letters for the round picture: two words give one letter each. */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/u).filter(Boolean);

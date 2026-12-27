@@ -645,6 +645,15 @@ html {
     background: var(--m-page);
   }
 
+  /* the opening of the Android app */
+  .app-open {
+    background: var(--m-page);
+  }
+
+  [data-theme="light"] .app-open {
+    background: var(--m-sheet);
+  }
+
   /* the line height of the phone images */
   .m-text,
   .m-page {

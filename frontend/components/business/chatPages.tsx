@@ -6,11 +6,11 @@ import PromptBubble from "@/components/chat/PromptBubble";
 import StreamedText from "@/components/chat/StreamedText";
 import { ThinkingMark } from "@/components/chat/Thinking";
 import { useFollowReply } from "@/components/chat/useFollowReply";
-import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
+import { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
-import { buys, leads, whenText, type MyBusiness } from "@/lib/business";
+import { buys, leads, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { hasCash } from "@/lib/businessMoney";
 import { takesOrders } from "@/lib/businessOrders";
@@ -28,12 +28,11 @@ import {
   type Turn,
 } from "@/lib/businessChats";
 import { isPhoto, type ChatRow, type SentFile } from "@/lib/businessWork";
-import { useIsPhone } from "@/lib/useIsPhone";
 import BusinessCard from "./BusinessCard";
 import BusinessInput, { addsOf } from "./BusinessInput";
 import { DataView } from "./DataView";
 import InputPage from "./InputPage";
-import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN, Row, TITLE } from "./parts";
+import { ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";
 import { WithBusiness } from "./WithBusiness";
 
 const WIDTH = "max-w-[712px]";
@@ -76,7 +75,6 @@ export function firstQuestions(business: MyBusiness): string[] {
 }
 
 function NewChat({ business }: { business: MyBusiness }) {
-  const phone = useIsPhone();
   const start = useNewChat();
   return (
     <InputPage
@@ -96,44 +94,12 @@ function NewChat({ business }: { business: MyBusiness }) {
           </button>
         ))}
       </div>
-      {phone && <RecentChats />}
     </InputPage>
   );
 }
 
 export const CHIP =
   "ui-ghost !h-[32px] !rounded-[10px] !border-input-line !px-3 !py-0 !text-[13.5px] max-lg:!h-[38px] max-lg:!rounded-[19px] max-lg:!px-4 max-lg:!text-[14.5px]";
-
-/** On a phone the chats have no sidebar, so they are listed here. */
-function RecentChats() {
-  const list = useChatList();
-  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  useEffect(() => void loadChats(), []);
-  if (list === null || list.rows.length === 0) return null;
-  return (
-    <section aria-labelledby="recent-chats" className="mt-2 flex flex-col gap-2.5">
-      <h2 id="recent-chats" className="font-medium">
-        Recent chats
-      </h2>
-      <div className={BOX}>
-        {list.rows.map((chat) => (
-          <div key={chat.id} className="flex items-center border-t border-row-line first:border-t-0">
-            <Row href={`/business/chat/${chat.id}`} title={chat.title} sub={whenText(chat.updated_at)} />
-            <button
-              type="button"
-              aria-label={`Delete ${chat.title}`}
-              onClick={() => setConfirm(deleteState(chat))}
-              className="ui-focus mr-1.5 grid size-11 shrink-0 place-items-center rounded-full text-text-secondary"
-            >
-              <Icon name="trash" size={18} />
-            </button>
-          </div>
-        ))}
-      </div>
-      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
-    </section>
-  );
-}
 
 /** The chats in the sidebar of a computer. */
 export function SidebarChats({ openId, onDelete }: { openId: string | null; onDelete: (chat: ChatRow) => void }) {

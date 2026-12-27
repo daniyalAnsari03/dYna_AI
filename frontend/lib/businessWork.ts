@@ -1,3 +1,4 @@
+import { saveFile } from "./nativeApp";
 import { authHeaders, refreshSessionToken, tsRequest } from "./api";
 import { ApiError, NetworkError } from "./errors";
 import type { NeedsOk } from "./businessWatch";
@@ -301,15 +302,10 @@ export const downloadProducts = () =>
 /** A picture of the server as an address for an img; give it back with URL.revokeObjectURL. */
 export const readPicture = async (path: string) => URL.createObjectURL(await (await open(path, {})).blob());
 
-/** A file of the server, saved by the browser. */
+/** A file of the server, saved on the device. */
 export async function downloadFile(path: string, name: string): Promise<void> {
   const response = await open(path, {});
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  await saveFile(await response.blob(), name);
 }
 
 // ---------------------------------------------------------------- numbers on the screens

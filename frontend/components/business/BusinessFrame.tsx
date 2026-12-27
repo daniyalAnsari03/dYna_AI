@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
+import PhoneDrawer from "@/components/shell/PhoneDrawer";
 import Icon from "@/components/ui/icons";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
-import { businessNav, phoneNav, ROLE_LABEL, type MyBusiness, type NavItem, type Role } from "@/lib/business";
+import { ACCOUNT, businessNav, phoneNav, ROLE_LABEL, type MyBusiness, type NavItem, type Role } from "@/lib/business";
 import { useChat, useChatList } from "@/lib/businessChats";
 import { closeDialog, openDialog, type BusinessDialogState } from "@/lib/businessDialogs";
 import { loadBusiness, retryBusiness, useBusiness } from "@/lib/businessStore";
@@ -17,11 +18,13 @@ import { Bell, BellWork } from "./Bell";
 import BusinessDialogs from "./BusinessDialogs";
 import { deleteState, SidebarChats } from "./chatPages";
 import Intro from "./Intro";
+import { BusinessSidebar, ChatSearch } from "./PhoneMenu";
 import { Avatar, BOX, BusinessDialog, BusinessLogo, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
 const HOME = "/business";
 const SETUP = "/business/setup";
 const CHAT = "/business/chat";
+const SHOP_SETTINGS = "/business/settings";
 /** Pages that name themselves on a phone, with what their "+" opens and for whom. */
 const LISTS: Record<string, { title: string; roles: readonly Role[]; add: BusinessDialogState }> = {
   "/business/products": { title: "Products & stock", roles: ["owner", "manager"], add: { kind: "add" } },
@@ -207,14 +210,19 @@ function PhoneShell({
   children: ReactNode;
 }) {
   const router = useRouter();
-  // the page the sheet was opened on, so it is closed on the next page
+  // each holds the page it was opened on, so it is closed on the next page
   const [moreOn, setMoreOn] = useState<string | null>(null);
+  const [drawerOn, setDrawerOn] = useState<string | null>(null);
+  const [searchOn, setSearchOn] = useState<string | null>(null);
+  const closeDrawer = useCallback(() => setDrawerOn(null), []);
   const row = phoneNav(items);
   const rest = items.filter((item) => !row.includes(item));
   const more = moreOn === pathname;
   const openId = chatIn(pathname);
   const inChat = openId !== null || pathname === CHAT;
-  const elsewhere = !inChat && !row.some((item) => item.href === pathname);
+  // the page is one of those under the three dots
+  const elsewhere = rest.some((item) => item.href === pathname);
+  const account = pathname === ACCOUNT;
   const pill = (on: boolean) => ({
     color: on ? "var(--m-nav-on-text)" : "var(--m-nav)",
     background: on ? "var(--m-nav-on)" : undefined,
@@ -226,33 +234,39 @@ function PhoneShell({
   return (
     <div className="m-panel m-page absolute inset-0 overflow-hidden text-[15px]">
       <MobileBar>
-        {inChat ? (
-          <RoundButton icon="back" label="Back" onClick={() => router.push(openId === null ? HOME : CHAT)} />
+        {openId !== null || pathname === SHOP_SETTINGS ? (
+          <RoundButton icon="back" label="Back" onClick={() => router.push(openId !== null ? CHAT : ACCOUNT)} />
         ) : (
-          <RoundButton icon="menu" label="Menu" onClick={openMore} />
+          <RoundButton icon="menu" label="Open sidebar" onClick={() => setDrawerOn(pathname)} />
         )}
-        <div className="ml-1 min-w-0 flex-1">
-          {list !== undefined ? (
-            <p className="truncate font-semibold">{list.title}</p>
-          ) : (
-            <>
-              {inChat ? <ChatTitle id={openId} /> : <p className="truncate font-semibold">{business.shop.name}</p>}
-              <p className="mt-0.5 truncate text-[12.5px] text-text-secondary">
-                {inChat ? business.shop.name : ROLE_LABEL[business.me.role]}
-              </p>
-            </>
-          )}
-        </div>
-        {!inChat && <Bell phone />}
-        {list?.roles.includes(business.me.role) ? (
-          <RoundButton icon="plus" label="Add" onClick={() => openDialog(list.add)} />
-        ) : (
-          pathname !== CHAT && <RoundButton icon="compose" label="New chat" size={19} onClick={() => router.push(CHAT)} />
+        {!account && (
+          <>
+            <div className="ml-1 min-w-0 flex-1">
+              {list !== undefined ? (
+                <p className="truncate font-semibold">{list.title}</p>
+              ) : (
+                <>
+                  {inChat ? <ChatTitle id={openId} /> : <p className="truncate font-semibold">{business.shop.name}</p>}
+                  <p className="mt-0.5 truncate text-[12.5px] text-text-secondary">
+                    {inChat ? business.shop.name : ROLE_LABEL[business.me.role]}
+                  </p>
+                </>
+              )}
+            </div>
+            {!inChat && <Bell phone />}
+            {list?.roles.includes(business.me.role) ? (
+              <RoundButton icon="plus" label="Add" onClick={() => openDialog(list.add)} />
+            ) : (
+              pathname !== CHAT && <RoundButton icon="compose" label="New chat" size={19} onClick={() => router.push(CHAT)} />
+            )}
+          </>
         )}
       </MobileBar>
-      <main className="m-sheet">
+      <main className={account ? "absolute inset-x-0 bottom-0 top-[calc(var(--m-top)+44px)]" : "m-sheet"}>
         {ownScroll(pathname) ? (
           children
+        ) : account ? (
+          <div className="chat-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[100px] pt-3">{children}</div>
         ) : (
           <div
             className="chat-scrollbar flex h-full flex-col gap-3.5 overflow-y-auto overflow-x-hidden overscroll-contain px-[18px] pb-[100px] pt-[22px]"
@@ -283,7 +297,7 @@ function PhoneShell({
         </button>
       </nav>
       <BusinessDialog open={more} title="More" onClose={() => setMoreOn(null)}>
-        {(rest.length > 0 || business.me.role === "owner") && (
+        {rest.length > 0 && (
           <div className={`${BOX} shrink-0`}>
             {rest.map((item) => (
               <Row
@@ -294,20 +308,23 @@ function PhoneShell({
                 onClick={() => setMoreOn(null)}
               />
             ))}
-            {business.me.role === "owner" && (
-              <Row
-                href="/business/settings"
-                left={<IconBox name="gear" />}
-                title="Business settings"
-                onClick={() => setMoreOn(null)}
-              />
-            )}
           </div>
         )}
         <div className={`${BOX} shrink-0`}>
           <Row href="/new" left={<IconBox name="chevronLeft" />} title="Back to dYna" onClick={() => setMoreOn(null)} />
         </div>
       </BusinessDialog>
+      <PhoneDrawer open={drawerOn === pathname} label="Recent chats" onClose={closeDrawer}>
+        <BusinessSidebar
+          openId={openId}
+          onSearch={() => {
+            closeDrawer();
+            setSearchOn(pathname);
+          }}
+          onClose={closeDrawer}
+        />
+      </PhoneDrawer>
+      <ChatSearch open={searchOn === pathname} onClose={() => setSearchOn(null)} />
     </div>
   );
 }

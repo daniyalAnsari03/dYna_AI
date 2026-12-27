@@ -1,3 +1,4 @@
+import { inApp, saveFile } from "./nativeApp";
 import { getFileDownload } from "@/lib/api";
 import type { TaskFile } from "@/lib/types";
 
@@ -47,6 +48,11 @@ export async function openPdf(data: ArrayBuffer) {
 
 export async function downloadFile(file: TaskFile, resolve: typeof getFileDownload = getFileDownload): Promise<void> {
   const { url } = await resolve(file.id);
+  if (inApp()) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("file not available");
+    return saveFile(await response.blob(), file.name);
+  }
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = file.name;

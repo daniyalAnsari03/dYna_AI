@@ -1,0 +1,69 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useEffect, type ReactNode } from "react";
+import { EASE_OUT } from "@/components/ui/Modal";
+
+/** The drawer from the left of a phone; the page behind it is dimmed. */
+export default function PhoneDrawer({
+  open,
+  label,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const reducedMotion = useReducedMotion();
+  const out = reducedMotion ? 0.01 : 0.26;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="fixed inset-0 z-40 lg:hidden"
+          // the panel and the dim inside carry the motion
+          initial={{ opacity: 1 }}
+          exit={{ opacity: 1, transition: { duration: out } }}
+        >
+          <motion.button
+            type="button"
+            aria-label="Close sidebar"
+            onClick={onClose}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: reducedMotion ? 0.01 : 0.36, ease: EASE_OUT } }}
+            exit={{ opacity: 0, transition: { duration: out, ease: EASE_OUT } }}
+            className="absolute inset-0 bg-m-dim"
+          />
+          <motion.div
+            role="dialog"
+            aria-label={label}
+            initial={reducedMotion ? { opacity: 0 } : { x: "-100%" }}
+            animate={{
+              ...(reducedMotion ? { opacity: 1 } : { x: 0 }),
+              transition: { duration: reducedMotion ? 0.01 : 0.36, ease: EASE_OUT },
+            }}
+            exit={{
+              ...(reducedMotion ? { opacity: 0 } : { x: "-100%" }),
+              transition: { duration: out, ease: EASE_OUT },
+            }}
+            className="relative h-full w-[min(344px,88vw)]"
+          >
+            {children}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
+import { tellAppTheme } from "./nativeApp";
+
 export type Theme = "dark" | "light";
 
 export const THEME_STORAGE_KEY = "taskforce-theme";
@@ -23,6 +25,7 @@ export function readStoredTheme(): Theme {
 
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
+  tellAppTheme(theme);
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {

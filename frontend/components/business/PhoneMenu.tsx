@@ -1,0 +1,257 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { useAccount } from "@/components/auth/UserRow";
+import { matchName } from "@/components/search/SearchDialog";
+import { AccountCard, SettingRow } from "@/components/settings/PhoneSettings";
+import MobilePage, { RoundButton } from "@/components/shell/MobilePage";
+import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
+import Icon from "@/components/ui/icons";
+import { LogoText } from "@/components/ui/Logo";
+import Modal from "@/components/ui/Modal";
+import PopMenu from "@/components/ui/PopMenu";
+import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
+import { ACCOUNT, findChats } from "@/lib/business";
+import { businessErrorMessage } from "@/lib/businessApi";
+import { everyChat, loadChats, useChatList } from "@/lib/businessChats";
+import type { ChatRow } from "@/lib/businessWork";
+import { useTheme } from "@/lib/theme";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { deleteState } from "./chatPages";
+import { ErrorLine, GHOST_BTN } from "./parts";
+import { Leave, WithBusiness } from "./WithBusiness";
+
+const CHAT = "/business/chat";
+
+/** The phone drawer of Business: its chats, and Settings, Search and New chat at the bottom. */
+export function BusinessSidebar({
+  openId,
+  onSearch,
+  onClose,
+}: {
+  openId: string | null;
+  onSearch: () => void;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const list = useChatList();
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  useEffect(() => void loadChats(), []);
+  const go = (href: string) => {
+    onClose();
+    router.push(href);
+  };
+  const remove = (chat: ChatRow) =>
+    setConfirm(deleteState(chat, () => chat.id === openId && router.replace(CHAT)));
+
+  return (
+    <aside
+      className="m-text ui-side-edge flex h-full w-full flex-col px-6 pt-[calc(var(--m-top)+4px)] text-[16px]"
+      style={{ background: "var(--m-side)", boxShadow: "var(--m-side-shadow)" }}
+    >
+      <Link href="/new" aria-label="Open the dYna chat" className="ui-focus flex w-fit shrink-0 rounded">
+        <LogoText size={30} />
+      </Link>
+      <h2 className="shrink-0 pb-2 pt-6 text-[15px] text-text-secondary">Recent chats</h2>
+      <div className="chat-scrollbar m-side-list -mx-2.5 min-h-0 flex-1 overflow-y-auto px-2.5 pb-[104px]">
+        {list !== null && list.rows.length === 0 && <p className="py-2 text-text-secondary">No chats yet</p>}
+        {list?.rows.map((chat) => {
+          const on = chat.id === openId;
+          return (
+            <div key={chat.id} className={`-mx-2.5 flex h-12 items-center rounded-[14px] ${on ? "bg-side-on" : ""}`}>
+              <button
+                type="button"
+                aria-current={on ? "page" : undefined}
+                onClick={() => go(`${CHAT}/${chat.id}`)}
+                className="ui-focus h-full min-w-0 flex-1 truncate rounded-[14px] pl-2.5 text-left leading-[48px]"
+              >
+                {chat.title}
+              </button>
+              <PopMenu
+                label={`Actions for ${chat.title}`}
+                width={150}
+                triggerClassName="ui-focus grid size-11 shrink-0 place-items-center rounded-full text-text-secondary"
+                items={[{ label: "Delete", icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => remove(chat) }]}
+              >
+                <Icon name="dots" size={18} strokeWidth={2} />
+              </PopMenu>
+            </div>
+          );
+        })}
+      </div>
+      <div className="absolute inset-x-4 bottom-9 flex items-center gap-[9px]">
+        <button
+          type="button"
+          aria-label="Settings"
+          onClick={() => go(ACCOUNT)}
+          className="ui-focus m-round"
+          style={{ background: "var(--m-side-round)" }}
+        >
+          <Icon name="gear" size={21} />
+        </button>
+        <button
+          type="button"
+          onClick={onSearch}
+          className="ui-focus h-11 min-w-0 flex-1 rounded-[22px] pl-[18px] text-left text-text-secondary"
+          style={{ background: "var(--m-side-round)" }}
+        >
+          Search
+        </button>
+        <button type="button" aria-label="New chat" onClick={() => go(CHAT)} className="ui-focus m-round is-main">
+          <Icon name="compose" size={20} />
+        </button>
+      </div>
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+    </aside>
+  );
+}
+
+/** Search in the chats of Business; the dYna chats are never in it. */
+export function ChatSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      label="Search your business chats"
+      initialFocus="input"
+      mobile="page"
+      className="flex h-full max-h-none w-full flex-col overflow-hidden rounded-none border-0"
+    >
+      <SearchPage onClose={onClose} />
+    </Modal>
+  );
+}
+
+function SearchPage({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const [chats, setChats] = useState<ChatRow[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const [query, setQuery] = useState("");
+  const needle = query.trim();
+  const found = useMemo(() => findChats(chats ?? [], query), [chats, query]);
+
+  useEffect(() => {
+    let here = true;
+    everyChat().then(
+      (rows) => here && setChats(rows),
+      (reason: unknown) => here && setProblem(businessErrorMessage(reason)),
+    );
+    return () => {
+      here = false;
+    };
+  }, [round]);
+
+  const open = (chat: ChatRow | undefined) => {
+    if (chat === undefined) return;
+    onClose();
+    router.push(`${CHAT}/${chat.id}`);
+  };
+
+  return (
+    <MobilePage
+      sheet
+      bar={
+        <>
+          <RoundButton icon="back" label="Back" onClick={onClose} />
+          <label className="ml-px flex h-11 min-w-0 flex-1 items-center gap-3.5 rounded-[22px] bg-m-round px-[15px]">
+            <Icon name="search" size={20} className="text-text-secondary" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") open(found[0]);
+              }}
+              placeholder="Search"
+              aria-label="Search your business chats"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-secondary placeholder:opacity-100"
+            />
+          </label>
+        </>
+      }
+    >
+      <div className="px-6 pt-[18px]">
+        {problem !== null ? (
+          <div className="flex flex-col items-start gap-3">
+            <ErrorLine>{problem}</ErrorLine>
+            <button
+              type="button"
+              className={GHOST_BTN}
+              onClick={() => {
+                setProblem(null);
+                setRound((now) => now + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : chats === null ? (
+          <DelayedSkeleton>
+            {[46, 34, 52, 40].map((width) => (
+              <div key={width} className="flex h-[43px] items-center">
+                <Skeleton className="h-3.5" style={{ width: `${width}%` }} />
+              </div>
+            ))}
+          </DelayedSkeleton>
+        ) : (
+          <>
+            <p aria-live="polite" className="mb-2 text-[15px] font-medium text-text-secondary">
+              {needle !== ""
+                ? `${found.length} ${found.length === 1 ? "result" : "results"}`
+                : found.length === 0
+                  ? "No chats yet"
+                  : "Recent chats"}
+            </p>
+            {found.map((chat) => (
+              <button
+                key={chat.id}
+                type="button"
+                onClick={() => open(chat)}
+                className="ui-focus flex h-[43px] w-full items-center gap-[17px] rounded-lg text-left text-[15.5px] active:opacity-75"
+              >
+                <Icon name="chat" size={17} className="text-text-secondary" />
+                <span className="min-w-0 flex-1 truncate">{matchName(chat.title, needle)}</span>
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+    </MobilePage>
+  );
+}
+
+/** Settings of the person, on a phone; a computer has them in the dYna sidebar. */
+export function AccountPage() {
+  const phone = useIsPhone();
+  return (
+    <WithBusiness>
+      {(business) => (phone ? <Account owner={business.me.role === "owner"} /> : <Leave />)}
+    </WithBusiness>
+  );
+}
+
+function Account({ owner }: { owner: boolean }) {
+  const router = useRouter();
+  const account = useAccount();
+  const { theme, toggleTheme } = useTheme();
+  return (
+    <div className="text-[16px]">
+      <h1 className="mb-5 px-[17px] text-[27px] font-bold">Settings</h1>
+      <AccountCard {...account} />
+      {owner && (
+        <div className="m-group">
+          <SettingRow icon="shop" label="Business settings" onClick={() => router.push("/business/settings")} />
+        </div>
+      )}
+      <div className="m-group !mb-0">
+        <SettingRow icon="sun" label="Appearance" value={theme === "dark" ? "Dark" : "Light"} onClick={toggleTheme} />
+        <SettingRow icon="logout" label="Log out" onClick={() => void account.logout()} />
+      </div>
+    </div>
+  );
+}
