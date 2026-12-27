@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the page colours of the website, dark and light -->
+    <color name="app_dark">#0B0B0B</color>
+    <color name="app_light">#F6ECD8</color>
+</resources>

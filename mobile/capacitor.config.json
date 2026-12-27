@@ -1,0 +1,11 @@
+{
+  "appId": "app.vercel.dyna_ai",
+  "appName": "dYna AI",
+  "webDir": "www",
+  "backgroundColor": "#0b0b0b",
+  "server": {
+    "url": "https://dyna-ai.vercel.app",
+    "appStartPath": "/start",
+    "errorPath": "error.html"
+  }
+}

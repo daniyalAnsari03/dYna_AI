@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">dYna AI</string>
+    <string name="title_activity_main">dYna AI</string>
+    <string name="package_name">app.vercel.dyna_ai</string>
+    <string name="custom_url_scheme">app.vercel.dyna_ai</string>
+</resources>

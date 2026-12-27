@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Y of dYna, the same drawing as LogoShape of the website. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="288" android:viewportHeight="288">
+    <group android:translateX="144.0" android:translateY="144.0" android:scaleX="1.1" android:scaleY="1.1">
+        <path android:pathData="M-40,-42 L0,0 L0,52" android:strokeColor="#D97757" android:strokeWidth="5" android:strokeLineCap="round" />
+        <path android:pathData="M40,-42 L0,0" android:strokeColor="#EDB29C" android:strokeWidth="5" android:strokeLineCap="round" />
+        <path android:pathData="M-8,0 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0" android:fillColor="#F0B9A3" />
+        <path android:pathData="M-52,-42 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0" android:fillColor="#D97757" />
+        <path android:pathData="M28,-42 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0" android:fillColor="#D97757" />
+        <path android:pathData="M-12,52 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0" android:fillColor="#D97757" />
+    </group>
+</vector>
