@@ -31,8 +31,8 @@ export const readNotice = (id: string | null) => send<unknown>("/business/notice
 export const noticeSettings = (changes: NoticeChanges = {}) => send<NoticeSettings>("/business/notices/settings", "PUT", { timezone: zone(), ...changes });
 
 export const KIND: Record<NoticeKind, { icon: IconName; label: string; sub?: string; watch?: true }> = {
-  ask: { icon: "hand", label: "Somebody asks for an OK", sub: "Every question rings on its own", watch: true },
-  answer: { icon: "hand", label: "Answer to my question", sub: "Allowed, not allowed, or time over", watch: true },
+  ask: { icon: "hand", label: "Somebody asks for an OK", sub: "Every question rings on its own" },
+  answer: { icon: "hand", label: "Answer to my question", sub: "Allowed, not allowed, or time over" },
   cheap_sale: { icon: "check", label: "Sale below the normal price", watch: true },
   stock: { icon: "box", label: "Stock is low or finished" },
   sale_undone: { icon: "sale", label: "Sale cancelled or goods back" },
@@ -42,7 +42,7 @@ export const KIND: Record<NoticeKind, { icon: IconName; label: string; sub?: str
   supplier_due: { icon: "truck", label: "Supplier payment is old", sub: "After 30 days" },
   sale: { icon: "sale", label: "Every sale" },
 };
-/** Questions and cheap sales only exist while the price check is on. */
+/** Cheap sales only exist while the price check is on; questions can also be about udhaar. */
 export const kindsOf = ({ kinds }: Pick<NoticeSettings, "kinds">, sections: readonly Section[]) =>
   kinds.filter((kind) => KIND[kind].watch !== true || sections.includes("watch"));
 

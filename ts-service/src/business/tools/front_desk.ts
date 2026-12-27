@@ -17,7 +17,7 @@ export const getOverview = defineTool({
   description:
     "Gives the key figures of the shop at this moment: today's sales, what customers owe, what the shop owes its suppliers, the profit and the expenses of this month, the cash in the drawer, the open orders and how many of them are due, how many products there are, how many are low or out of stock, the value of the stock at buy price, and the products that need attention first. " +
     "Use it for open questions such as 'how is business today' or 'what needs my attention', and for one figure of today such as 'how much did we sell today', then with show none. " +
-    "Do not use it for one product (find_product) or for the full list of low products (the stock specialist). " +
+    "Do not use it for one product (find_product), for the full list of low products (the stock specialist), when somebody wants to see the sales themselves (the sales specialist), or for the profit of a period and for who or what sold most (the reports specialist): those need their rows. " +
     "Nothing has to be called first. " +
     "It returns only what this person's role may see. Cash that was never counted is not known, which is not the same as zero.",
   input: {},

@@ -101,7 +101,12 @@ export const shownStyle = (style: Style) => ({ ...style, ...stylePrices(style) }
 /** The sentence is for the person at the form; `next` was only for the model. */
 /** Sales below the normal price and open questions, for whoever looks after them. */
 async function toCheck({ shop, mine }: Pick<Entry, "shop" | "mine">): Promise<{ checks?: number; asks?: number }> {
-  if (!HEADS.includes(mine.me.role) || !mine.shop.sections.includes("watch")) return {};
+  if (!HEADS.includes(mine.me.role)) return {};
+  // without the price check only udhaar above a limit can wait for an OK
+  if (!mine.shop.sections.includes("watch")) {
+    const { rows } = await shop.asks();
+    return rows.length === 0 ? {} : { asks: rows.length };
+  }
   const [{ open }, { rows }] = await Promise.all([shop.checks({ state: "open", member: null, from: null, to: null, no: null, zone: "UTC", limit: 1, offset: 0 }), shop.asks()]);
   return { checks: open, asks: rows.length };
 }

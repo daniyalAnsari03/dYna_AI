@@ -60,7 +60,7 @@ export const getSalesReport = defineTool({
     example: { say: "which size sells best this month?", input: { from: "2026-01-01", to: "2026-01-31", group_by: "size", order: "high", limit: 10 } },
   },
   show: ["none", "table", "chart", "dashboard"], roles: BOOKS, sections: ["sales"], step: 5,
-  example: { say: "what sells best this month?", input: { from: "2026-01-01", to: "2026-01-31", group_by: "product", order: "high", limit: 10 } },
+  example: { say: "what sells best this month?", input: { from: "2026-01-01", to: "2026-01-31", group_by: "product", order: "high", limit: 10 }, show: "table" },
   busy: "Adding up the sales",
   run: async ({ from, to, group_by, order, limit }, run, show) =>
     (wrong(from, to) ? WRONG_DAYS : answer(await salesReport(desk(run), { from, to, group: group_by, order, limit }), run, show)),
@@ -70,8 +70,8 @@ export const getDuesReport = defineTool({
   name: "get_dues_report", does: "read", agents: ["reports"], short: "show who owes us and whom we owe, by age",
   description:
     "Shows who owes money to the shop, or to whom the shop owes, by the age of the debt: up to 30, 31 to 60 and more than 60 days. " +
-    "Use it for 'who is late' and 'what do we have to pay'. " +
-    "Do not use it for the ledger of one person (the sales or purchase specialist). " +
+    "Use it when the age of the debt matters: 'who is late', 'whose udhaar is older than a month'. " +
+    "Do not use it for the ledger of one person or for the plain list of who owes (the sales or purchase specialist). " +
     "Nothing has to be called first. " +
     "It returns the people with amount, age and the date of their last payment. Look at the last payment before you call somebody late.",
   input: {
@@ -91,7 +91,7 @@ export const getStockReport = defineTool({
     "Use it for 'how much money is in the stock' and 'what should we order'. " +
     "Do not use it for a plain list of low products (the stock specialist). " +
     "Nothing has to be called first. " +
-    "running_out uses the faster of the last 7 and 28 days and does not count days without stock. A product with too little history is named as such, not guessed.",
+    "running_out uses the faster of the last 7 and 28 days and does not count days without stock. A product with too little history is named as such, not guessed. not_selling also names goods that were never sold.",
   input: {
     kind: z.enum(["value", "not_selling", "running_out"]).describe("Which of the three questions."),
     days: z.number().int().min(1).max(365).describe("not_selling: no sale in this many days, 60 when nothing was said; running_out: empty within this many days, 14 when nothing was said; value: send 1."),
@@ -112,7 +112,7 @@ export const getCashReport = defineTool({
     "It returns each kind with its sum, and the opening and closing balance.",
   input: { ...range },
   show: ["none", "table", "chart"], roles: BOOKS, sections: ["cash"], step: 5,
-  example: { say: "where did the money go this month?", input: { from: "2026-01-01", to: "2026-01-31" } },
+  example: { say: "where did the money go this month?", input: { from: "2026-01-01", to: "2026-01-31" }, show: "table" },
   busy: "Adding up the cash",
   run: async ({ from, to }, run, show) => (wrong(from, to) ? WRONG_DAYS : answer(await cashReport(desk(run), { from, to }), run, show)),
 });
@@ -143,7 +143,7 @@ export const getPersonReport = defineTool({
     "It returns one row per person with the biggest reduction first, the names of the team and a report_id for a file. A manager does not get the own row. Bills count on their day, cancelled bills only in cancelled_bills.",
   input: { ...range, member: z.string().max(80).nullable().describe("Name of one person of the team as the person said it; null for everybody.") },
   show: ["none", "table", "chart", "dashboard"], roles: HEADS, sections: ["watch"], step: 7,
-  example: { say: "show me the record of each salesman this month", input: { from: "2026-01-01", to: "2026-01-31", member: null } },
+  example: { say: "show me the record of each salesman this month", input: { from: "2026-01-01", to: "2026-01-31", member: null }, show: "table" },
   busy: "Reading each person's record",
   run: async ({ from, to, member }, run, show) =>
   {
@@ -177,6 +177,9 @@ export const listChecks = defineTool({
   async run({ state, from, to, member, limit, offset }, run, show) {
     if ((from !== null && !isDay(from)) || (to !== null && !isDay(to)) || (from !== null && to !== null && from > to)) return WRONG_DAYS;
     const { currency } = run.mine.shop;
+    if (run.mine.me.role === "manager" && member !== null && member.trim().toLowerCase() === run.mine.me.name.toLowerCase()) {
+      return problem("not_allowed", "A manager does not see the own low prices here.", "Say that the owner can see them. Do not say that there are none.");
+    }
     const about = { state, from, to, no: null, zone: run.zone, limit, offset };
     const [asks, first] = await Promise.all([run.shop.asks(), run.shop.checks({ ...about, member: null })]);
     let found = first;
@@ -190,7 +193,9 @@ export const listChecks = defineTool({
       found = await run.shop.checks({ ...about, member: fits[0]!.user_id });
     }
     const { rows } = found;
-    const waiting = asks.rows.map((ask) => ({ who: ask.name, customer: ask.person ?? "without a name", bill: ask.total, below_normal_price: ask.cut, percent: ask.percent, their_limit_percent: ask.limit, minutes_left: Math.ceil(ask.left / 60) }));
+    const waiting = asks.rows.map((ask) => ({ who: ask.name, customer: ask.person ?? "without a name", bill: ask.total,
+      ...(ask.limit === null ? {} : { below_normal_price: ask.cut, percent: ask.percent, their_limit_percent: ask.limit }),
+      ...(ask.owed === null ? {} : { customer_will_owe: ask.owed, udhaar_limit_of_the_customer: ask.credit_limit }), minutes_left: Math.ceil(ask.left / 60) }));
     const view = {
       type: "table" as const, title: state === "open" ? "To check" : "Sales below the normal price", note: from === null || to === null ? null : daysOf(from, to),
       columns: [{ label: "Sale", number: true }, { label: "Day", number: false }, { label: "Sold by", number: false }, { label: "Total", number: true }, { label: "Less", number: true }, { label: "Percent", number: true }, { label: "Below buy price", number: true }, { label: "State", number: false }],
@@ -201,6 +206,10 @@ export const listChecks = defineTool({
     return {
       data: {
         total_count: found.total, complete: offset + rows.length >= found.total, below_normal_price_together: found.cut, not_checked_yet_in_all: found.open,
+        // the owner decides the prices, so these sales are never checked
+        not_in_this_list: run.mine.me.role === "manager"
+          ? "your own sales and those you allowed, which only the owner sees, and sales made by the owner, which are not checked; say both when the answer is that nobody sold cheap"
+          : "sales made by the owner are not checked; say so when the answer is that nobody sold cheap",
         ...(found.total === 0 ? { nothing_recorded: "no sale below the normal price for this question" } : {}),
         rows: rows.map((row) => ({
           sale_no: row.no, day: row.day, at: moment(run.zone, new Date(row.at)), sold_by: row.by, customer: row.person ?? "without a name", total: row.total,

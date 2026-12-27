@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Day, Id } from "../inputs.js";
 import { METHOD_NAMES } from "../cards.js";
 import { balanceTable, cashTable, expenseTable, whatText } from "../moneyViews.js";
+import { wasCounted } from "../mentions.js";
 import { defineTool } from "../registry.js";
 import { cashEnds } from "../reports.js";
 import { problem } from "../problems.js";
@@ -69,7 +70,7 @@ export const getBalances = defineTool({
     "It returns one row per account and the total.",
   input: {},
   show: ["none", "table"], roles: BOOKS, sections: ["cash"], step: 5,
-  example: { say: "how much is in the bank?", input: {} },
+  example: { say: "how much is in the bank?", input: {}, show: "none" },
   busy: "Reading the balances",
   async run(_input, run, show) {
     const all = await run.shop.balances();
@@ -123,7 +124,7 @@ export const prepareExpense = defineTool({
     "Nothing has to be called first. " +
     "It returns the balance of the account after it.",
   input: {
-    category: z.string().min(1).max(40).describe("The kind in one or two English words: rent, electricity, tea, transport."),
+    category: z.string().min(1).max(40).describe("The kind in one or two English words: rent, electricity, tea, transport. Take the same word for the same kind every time, or its total is split."),
     amount, method: method.describe("Where the money came from; cash when nothing was said."), date: day, note,
   },
   roles: BOOKS, sections: ["expenses"], step: 5,
@@ -141,7 +142,7 @@ export const prepareExpenseCancel = defineTool({
   description:
     `Prepares a card that cancels one expense that was entered wrong. It stays in the record and the money goes back. ${NOTHING_SAVED}` +
     "Use it for a mistake. " +
-    "Do not use it to change an amount: cancel the wrong one and enter the right one. " +
+    "For a wrong amount, prepare this card and also the card of the right expense (prepare_expense) in the same answer. Do not use it for an expense that was right. " +
     "Call list_expenses first to get the number. " +
     "It returns the balance after it.",
   input: { expense_no: z.number().int().positive().describe("The number of the expense from list_expenses."), reason: z.string().min(1).max(200).describe("Why, in the person's words.") },
@@ -198,7 +199,9 @@ export const prepareDayClosing = defineTool({
   example: { say: "close the day, 48200 counted", input: { date: "2026-01-15", counted: 48200, note: null } },
   busy: "Making the card",
   card: "day_closing",
-  toInput: (input) => ({ ...input, method: "cash" }),
+  // the skill asks for a counted number; without it no card may look as if somebody had counted
+  toInput: (input, run) => (wasCounted(run.heard, input.counted) ? { ...input, method: "cash" as const }
+    : problem("not_counted", "Nobody said how much cash was counted.", "Make no card. Ask how much cash is in the drawer now, and do not name the amount that the record expects.")),
 });
 
 export const listAttendance = defineTool({
@@ -294,7 +297,7 @@ export const prepareSalary = defineTool({
     `Prepares a card that pays the salary of one person for one month. The app takes off advances and absences. ${NOTHING_SAVED}` +
     "Use it at the end of the month, or when the person says that a salary was paid. " +
     "Do not calculate the salary yourself, and do not write attendance for days that were worked: a day without an entry counts as worked. " +
-    "Call list_attendance first and ask once about days without an entry. " +
+    "Call list_attendance first. Days without an entry are no reason to ask: the card names them, and the person sees it before Allow. " +
     "It returns the salary, what was taken off and what is paid.",
   input: {
     employee_id: Id.describe("The person from list_attendance."), month,
@@ -318,7 +321,7 @@ export const getGstSummary = defineTool({
     "It returns the totals and names bills without tax details.",
   input: { month },
   show: ["none", "table"], roles: BOOKS, sections: ["tax"], step: 7,
-  example: { say: "GST of January", input: { month: "2026-01" } },
+  example: { say: "GST of January", input: { month: "2026-01" }, show: "table" },
   busy: "Reading the GST",
   async run({ month: wanted }, run, show) {
     if (!isMonth(wanted)) return problem("wrong_dates", "This month does not exist.", "Work the month out again from today's date in the facts.");

@@ -16,7 +16,7 @@ export type NeedsOk = {
   say: string;
 };
 export type Ask = {
-  id: string; state: AskState; cut: number; percent: number; limit: number; asked_at: string; until: string; left: number;
+  id: string; state: AskState; cut: number; percent: number; limit: number | null; owed: number | null; credit_limit: number | null; asked_at: string; until: string; left: number;
   answer: "allowed" | "refused" | null; answered_at: string | null; by: string | null;
 };
 export type AskRow = Ask & { name: string; person: string | null; total: string | null };

@@ -3,6 +3,7 @@ import type { PurchaseCancelInput, PurchaseInput, PurchaseReturnInput, SupplierI
 import { problem, type Problem } from "./problems.js";
 import { isDay, shortDay } from "./rules/dates.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundCost, roundMoney, roundQty } from "./rules/money.js";
+import { rateOf, valueOf } from "./rules/per.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { clean, moved, NO_DAY, orNull, spread, squash } from "./salesWork.js";
 import { stylePrices } from "./styleWork.js";
@@ -158,7 +159,6 @@ function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonl
   }
   const said = squash(item.unit).slice(0, 30);
   const count = roundQty(item.qty);
-  const price = roundMoney(item.cost);
   let line: Pick<Line, "key" | "product" | "fresh" | "name" | "unit" | "base" | "base_unit">;
   if (item.new_product === null) {
     const product = found.get(item.product_id!);
@@ -191,8 +191,13 @@ function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonl
     };
   }
   if (count <= 0 || line.base <= 0 || line.base > MAX_QTY) return problem("wrong_quantity", "This quantity is too small or too large.", "Ask for the quantity again.");
+  // "2 thaan at 350 a gaz", or one amount for the whole line
+  const value = item.cost_per === null || item.cost_per === undefined ? null
+    : valueOf(item.cost, item.cost_per, line.base, line.product ?? { base_unit: line.base_unit, units: line.fresh?.units ?? [] });
+  if (value === null && item.cost_per !== null && item.cost_per !== undefined) return problem("unknown_unit", `${line.name} is not kept in ${squash(item.cost_per).slice(0, 30)}.`, "Ask what the price is for.");
+  const { price, rounding } = value === null ? { price: roundMoney(item.cost), rounding: 0 } : rateOf(value, count);
   const full = roundMoney(count * price);
-  const discount = roundMoney(item.discount ?? 0);
+  const discount = roundMoney((item.discount ?? 0) + rounding);
   if (discount > full) return problem("wrong_discount", `The discount on ${line.name} is more than its price.`, "Read this line of the bill again, or ask.");
   if (item.expiry !== null && !isDay(item.expiry)) {
     return problem("wrong_dates", `The expiry date of ${line.name} does not exist.`, "Read it again, or send null and say that it could not be read.");

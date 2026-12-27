@@ -6,7 +6,7 @@ import { roundQty } from "../rules/money.js";
 import { partText, sameWord, tidyColour, tidySize, unique } from "../rules/variants.js";
 import { setColours, setParts, setsLeft, setText } from "../setWork.js";
 import type { GoodsSet, Product, Style } from "../store.js";
-import { maybeMoney, productId, qty, unit } from "./fields.js";
+import { maybeMoney, per, productId, qty, unit } from "./fields.js";
 
 /** What several tools need for sizes, colours and sets. Not in a file of tools: there, everything that is exported is a tool. */
 
@@ -71,7 +71,8 @@ const setForModel = (set: GoodsSet) => ({
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\bsets?\b/gu, " ").replace(/\s+/g, " ").trim();
 /** Sets with this name, and sets that hold one of these products. */
 export async function setsFor(run: Run, query: string, found: readonly Product[]) {
-  if (!usesSizes(run.mine)) return [];
+  // accounts sees no sets, and no supplier bill has one; asking would refuse the whole search
+  if (!usesSizes(run.mine) || run.mine.me.role === "accounts") return [];
   const words = plain(query);
   const ids = new Set(found.flatMap((row) => [row.id, ...(row.style_id === undefined ? [] : [row.style_id])]));
   const named = (set: GoodsSet) => {
@@ -90,7 +91,8 @@ export const soldSets = z.array(z.object({
 })).max(30).nullable().describe("Full sets that go out, each for the price of a set; null without one. Never write the products of the set into items as well.");
 export const itemsBesideSets = (what: string) => z.array(z.object({
   product_id: productId, qty, unit,
-  price: maybeMoney("Price for one of the unit above, when the person said one; null takes the saved price."),
+  price: maybeMoney("The price the person said, as it was said; null when none was said, then the app takes the saved price."),
+  price_per: per("this price"),
   discount: maybeMoney("Discount on this line as an amount of money; null when none was said."),
 })).max(100).describe(`One entry per product, size and colour that ${what}; an empty list when only full sets are meant.`);
 export const SELL_SIZES = "Every size and colour is a line of its own with its own product_id from sizes_and_colours. A full set goes into sets, not into items.";

@@ -4,7 +4,7 @@ import { defineTool } from "../registry.js";
 import { isDay } from "../rules/dates.js";
 import { checkBill as checked } from "../billCheck.js";
 import { purchaseTable, SUPPLIER_WORDS, supplierLedgerTable } from "../views.js";
-import { BOOKS, HEADS, maybeMoney, method, money, note, page, personId, productId, qty, range, unit } from "./fields.js";
+import { BOOKS, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, unit } from "./fields.js";
 import { colourWord, sizeWord } from "./goods.js";
 import { daysOf, WRONG_DAYS } from "./reading.js";
 import { remember, supplierForModel } from "./shared.js";
@@ -69,7 +69,7 @@ export const listPurchases = defineTool({
     ...page,
   },
   show: ["none", "table"], roles: BOOKS, sections: ["purchases"], step: 4,
-  example: { say: "which supplier bills are unpaid?", input: { from: "2026-01-01", to: "2026-01-31", person_id: null, state: "unpaid", limit: 50, offset: 0 } },
+  example: { say: "which supplier bills are unpaid?", input: { from: "2000-01-01", to: "2026-01-15", person_id: null, state: "unpaid", limit: 50, offset: 0 } },
   busy: "Reading the supplier bills",
   async run({ from, to, person_id, state, limit, offset }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
@@ -100,13 +100,13 @@ export const getSupplierLedger = defineTool({
   name: "get_supplier_ledger", does: "read", agents: ["purchase"], short: "show what we owe a supplier",
   description:
     "Shows the ledger of one supplier: every bill, return and payment of the range, with the balance we owe after each. " +
-    "Use it for 'how much do we owe this supplier'. " +
+    "Use it for 'show the account of this supplier' and 'how did this balance come about'; the balance alone is in the answer of find_person. " +
     "Do not use it for customers (the sales specialist). " +
     "Call find_person first. " +
     "It returns the opening balance, the rows and the closing balance; never add up yourself.",
   input: { person_id: personId, ...range },
   show: ["none", "table"], roles: BOOKS, sections: ["suppliers"], step: 4,
-  example: { say: "how much do we owe Example Wholesale?", input: { person_id: S, from: "2026-01-01", to: "2026-01-31" } },
+  example: { say: "show the account of Example Wholesale for this month", input: { person_id: S, from: "2026-01-01", to: "2026-01-31" } },
   busy: "Reading the ledger",
   async run({ person_id, from, to }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
@@ -126,7 +126,8 @@ export const getSupplierLedger = defineTool({
 const purchaseLine = {
   product_id: Id.nullable().describe("The product from find_product; null when it is a new product."),
   qty, unit,
-  cost: money("Buy price for one of the unit above, before the discount of the line."),
+  cost: money("The buy price as it was said or written, before the discount of the line."),
+  cost_per: per("this buy price"),
   discount: maybeMoney("Discount of this line as an amount of money; null when there is none."),
   expiry: Day.nullable().describe("Expiry date of these goods; null when none is written."),
 };
@@ -163,7 +164,7 @@ export const preparePurchase = defineTool({
     say: "24 blue mugs came from Example Wholesale at 320, not paid yet",
     input: {
       person_id: S, bill_no: null, date: "2026-01-15",
-      items: [{ product_id: P, new_product: null, qty: 24, unit: "piece", cost: 320, discount: null, expiry: null }],
+      items: [{ product_id: P, new_product: null, qty: 24, unit: "piece", cost: 320, cost_per: null, discount: null, expiry: null }],
       extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
     },
   },
@@ -184,7 +185,7 @@ export const preparePurchase = defineTool({
       say: "6 example suits in green, size L, came from Example Wholesale at 1200, on credit",
       input: {
         person_id: S, bill_no: null, date: "2026-01-15",
-        items: [{ product_id: null, new_product: { name: "Example suit", category: null, retail: null, wholesale: null, size: "L", colour: "Green" }, qty: 6, unit: "piece", cost: 1200, discount: null, expiry: null }],
+        items: [{ product_id: null, new_product: { name: "Example suit", category: null, retail: null, wholesale: null, size: "L", colour: "Green" }, qty: 6, unit: "piece", cost: 1200, cost_per: null, discount: null, expiry: null }],
         extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
       },
     },
@@ -239,7 +240,7 @@ export const prepareSupplier = defineTool({
     person_id: Id.nullable().describe("null for a new supplier; for a change the person_id from find_person."),
     name: z.string().min(1).max(80).describe("Name of the firm or person as it was said."),
     phone: z.string().max(30).nullable().describe("Phone number; null when none was said."),
-    opening_balance: maybeMoney("What we owed before the app was used; null when none was said."),
+    opening_balance: maybeMoney("What we owed a new supplier before the app was used; null when none was said, and always null for a change."),
   },
   roles: BOOKS, sections: ["suppliers"], step: 4,
   example: { say: "add supplier Example Wholesale, we owe 20 thousand", input: { person_id: null, name: "Example Wholesale", phone: null, opening_balance: 20000 } },
@@ -252,8 +253,8 @@ export const prepareSupplierPayment = defineTool({
   name: "prepare_supplier_payment", does: "prepare", agents: ["purchase"], short: "record money paid to a supplier",
   description:
     `Prepares a card for money that the shop paid to a supplier on the balance. ${NOTHING_SAVED}` +
-    "Use it when money goes out without new goods. " +
-    "Do not use it for the money paid together with a bill; that is the field paid of prepare_purchase. " +
+    "Use it when money goes out without new goods: the shop gave it to the supplier. " +
+    "Do not use it for the money paid together with a bill (the field paid of prepare_purchase) or for money that a customer gave us (the sales specialist). " +
     "Call find_person first. " +
     "It returns what we owe before and after.",
   input: {

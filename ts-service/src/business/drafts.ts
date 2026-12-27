@@ -26,6 +26,8 @@ export type Place = {
   answerId: string | null;
   /** the open card that this one corrects */
   replaces?: string | null;
+  /** looks for the same card on the screen, before this one is made: stops it, or gives a warning for it */
+  twin?: (card: Card, payload: unknown) => Problem | string | null | Promise<Problem | string | null>;
   /** given by a form, so that a second press finds the first result */
   id?: string;
 };
@@ -56,7 +58,7 @@ const REFUSED: Partial<Record<string, Problem>> = {
   too_little: problem("too_little", "There is not enough stock for this.", "Read the stock again."),
   changed: problem("changed", "The numbers changed.", "Read them again and prepare a new card."),
   card_differs: problem("card_differs", "This card is old.", "Load the page again."),
-  over_limit: problem("over_limit", "This is above your discount limit.", "Say that the owner or a manager has to allow it."),
+  over_limit: problem("over_limit", "This is above the limit.", "Say that the owner or a manager has to allow it."),
 };
 
 export class Cards {
@@ -92,6 +94,9 @@ export class Cards {
     const result = await workOut(kind, input, this.desk, extra);
     if (isProblem(result)) return result;
     const { payload, card, facts } = result;
+    const twin = await place.twin?.(card, payload) ?? null;
+    if (typeof twin === "string") card.warnings.push(twin);
+    else if (twin !== null) return twin;
     const hash = cardHash(kind, payload, card);
     try {
       const draft = await this.shop.addDraft({

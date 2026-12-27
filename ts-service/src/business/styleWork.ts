@@ -1,7 +1,8 @@
 import { change, emptyCard, orDash, type Card, type Cell } from "./cards.js";
 import type { AdjustInput, StyleInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
-import { MAX_QTY, money, qty, roundCost, roundMoney, roundQty, roundUnit } from "./rules/money.js";
+import { MAX_QTY, money, qty, roundMoney, roundQty, roundUnit } from "./rules/money.js";
+import { costPerBase } from "./rules/per.js";
 import { findUnit, unitKey } from "./rules/units.js";
 import { MAX_CELLS, MAX_COLOURS, MAX_SIZES, partText, sameWord, tidyColour, tidySize, unique, variantName } from "./rules/variants.js";
 import { warnElsewhere } from "./placeWork.js";
@@ -79,7 +80,7 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
   if (name === "" || baseUnit === "") return problem("missing_name", "A product needs a name and a unit.", "Ask for the missing one.");
   const sizes = unique((input.sizes ?? old?.sizes ?? []).map((size) => tidySize(size, words.sizes)));
   const colours = unique((input.colours ?? old?.colours ?? []).map((colour) => tidyColour(colour, words.colours)));
-  if (sizes.length === 0 && colours.length === 0) return problem("no_sizes", "Choose at least one size or one colour.", "Ask which sizes and colours there are, or use prepare_product for a product without them.");
+  if (sizes.length === 0 && colours.length === 0) return problem("no_sizes", "Choose at least one size or one colour.", "When the person named no size and no colour, call prepare_product with the same values now; do not ask. Ask only when they said that it comes in sizes or colours without naming them.");
   if (sizes.some((size) => size.length > 12) || colours.some((colour) => colour.length > 24)) {
     return problem("long_word", "A size can have 12 letters, a colour 24.", "Ask for a shorter word.");
   }
@@ -137,7 +138,6 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
   if (input.opening !== null) {
     const unit = findUnit({ base_unit: baseUnit, units }, input.opening.unit);
     if (unit === null) return unknownUnit({ name, base_unit: baseUnit, units }, input.opening.unit);
-    cost = input.opening.cost === null ? null : roundCost(input.opening.cost / unit.contains);
     const put = (at: number, amount: number) => {
       const base = roundQty(amount * unit.contains);
       if (base > MAX_QTY) return false;
@@ -154,6 +154,12 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
       if (named.has(at)) return problem("twice", `${partText({ size, colour })} is written twice.`, "Send every size and colour once.");
       named.add(at);
       if (!put(at, cell.qty)) return problem("wrong_quantity", "This quantity is too large.", "Ask for the quantity again.");
+    }
+    if (input.opening.cost !== null) {
+      const all = roundQty([...opening.values()].reduce((sum, amount) => sum + amount, 0));
+      cost = costPerBase(input.opening.cost, input.opening.cost_per, unit.contains, all, { base_unit: baseUnit, units });
+      if (cost === null) return all === 0 ? problem("wrong_quantity", "There is no quantity for this price.", "Ask how many there are of each size and colour.")
+        : unknownUnit({ name, base_unit: baseUnit, units }, input.opening.cost_per ?? "");
     }
   }
 
@@ -236,7 +242,7 @@ const labelOf = (row: Product) => partText({ colour: row.colour ?? null, size: r
 export async function styleStock(input: AdjustInput & { items: NonNullable<AdjustInput["items"]> }, desk: Desk): Promise<WorkedOut | Problem> {
   const found = new Map((await desk.shop.products([...new Set(input.items.map((item) => item.product_id))])).map((row) => [row.id, row]));
   const comes = input.reason === "received" || input.reason === "found";
-  const parts: { row: Product; base: number; after: number; cost: number | null; text: string }[] = [];
+  const parts: { row: Product; base: number; after: number; holds: number; cost: number | null; text: string }[] = [];
   for (const item of input.items) {
     const row = found.get(item.product_id);
     if (row === undefined) return NO_PRODUCT;
@@ -250,7 +256,15 @@ export async function styleStock(input: AdjustInput & { items: NonNullable<Adjus
       return problem("too_little", `Only ${qty(Math.max(row.stock, 0))} ${row.base_unit} of ${row.name} are in stock, ${qty(base)} cannot go out.`,
         "Tell the person the stock and ask for the right quantity, or offer a stock count.");
     }
-    parts.push({ row, base, after, cost: input.reason === "received" && input.cost !== null ? roundCost(input.cost / unit.contains) : null, text: amountText(Math.abs(item.change), unit.name, base, row.base_unit) });
+    parts.push({ row, base, after, holds: unit.contains, cost: null, text: amountText(Math.abs(item.change), unit.name, base, row.base_unit) });
+  }
+  if (input.reason === "received" && input.cost !== null) {
+    // one amount for everything is shared by the quantity, so the same units are needed
+    const all = roundQty(parts.reduce((sum, part) => sum + part.base, 0));
+    for (const part of parts) {
+      part.cost = costPerBase(input.cost, input.cost_per, part.holds, all, part.row);
+      if (part.cost === null) return unknownUnit(part.row, input.cost_per ?? "");
+    }
   }
   const [first] = parts;
   if (first === undefined) return problem("empty", "Write how many came or went.", "Ask for the sizes and colours.");

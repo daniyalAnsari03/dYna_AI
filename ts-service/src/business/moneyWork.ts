@@ -54,11 +54,14 @@ export async function expense(input: ExpenseInput, desk: Desk): Promise<WorkedOu
   if (note !== null) card.lines.push({ label: "Note", value: note });
   card.total = { label: "Amount", value: money(amount, currency) };
   const twin = that.rows.find((row) => !row.cancelled && row.amount === amount);
+  const same = that.rows.filter((row) => !row.cancelled && row.category.toLowerCase() === category.toLowerCase());
   if (twin !== undefined) card.warnings.push(`Maybe saved before: expense ${twin.no} of ${shortDay(twin.day)} has the same type and amount.`);
   return {
     payload: { category, amount, account_id: account.id, balance: account.balance, date: input.date, note },
     card,
-    facts: { kind: category, amount, ...facts, other_kinds_in_use: that.used.filter((kind) => kind !== category).slice(0, 20) },
+    facts: { kind: category, amount, ...facts,
+      ...(same.length === 0 ? {} : { saved_before_on_this_day: same.slice(0, 5).map((row) => ({ expense_no: row.no, amount: row.amount })), if_this_corrects_one: "when the person corrects the amount of one of these, call prepare_expense_cancel for it now too; otherwise both count" }),
+      other_kinds_in_use: that.used.filter((kind) => kind !== category).slice(0, 20) },
   };
 }
 

@@ -96,10 +96,11 @@ export function shares(total: number, weights: readonly number[]): number[] {
 }
 
 /** Every set of a bill as ordinary lines, each with its share of the price. */
-export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Which, desk: Desk): Promise<{ items: SaleInput["items"]; warnings: string[] } | Problem> {
+export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Which, desk: Desk): Promise<{ items: SaleInput["items"]; warnings: string[]; at_retail: string[] } | Problem> {
   const items: SaleInput["items"] = [];
   const warnings: string[] = [];
-  if (asked.length === 0) return { items, warnings };
+  const at_retail: string[] = [];
+  if (asked.length === 0) return { items, warnings, at_retail };
   const sets = new Map((await desk.shop.sets()).map((set) => [set.id, set]));
   for (const [at, wanted] of asked.entries()) {
     const set = sets.get(wanted.set_id);
@@ -114,7 +115,9 @@ export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Whi
     const parts = setParts(set, colour)!;
     const count = roundQty(wanted.qty);
     if (count <= 0 || !Number.isInteger(count)) return problem("wrong_quantity", "Write how many full sets it is.", "Ask how many sets it is.");
-    const price = wanted.price ?? set[which];
+    const onlyRetail = wanted.price === null && which === "wholesale" && set.wholesale === null && set.retail !== null;
+    if (onlyRetail) at_retail.push(set.name);
+    const price = wanted.price ?? (onlyRetail ? set.retail : set[which]);
     if (price === null) return problem("no_price", `${set.name} has no ${which} price.`, "Ask for the price of one set.");
     const total = roundMoney(roundMoney(price) * count);
     if (total > MAX_MONEY) return problem("wrong_quantity", "This bill is too large.", "Ask for the quantity and price again.");
@@ -132,7 +135,7 @@ export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Whi
       });
     });
   }
-  return { items, warnings };
+  return { items, warnings, at_retail };
 }
 
 /** A set for the owner's list: new, changed, or taken off. */

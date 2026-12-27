@@ -99,7 +99,7 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     }
   }
   const made = await sale({
-    person_id: old.person.id, price_kind: old.price_kind, bill_discount: null, paid: input.paid, method: input.method, due_on: null, date: input.date, note: old.note,
+    person_id: old.person.id, price_kind: old.price_kind, bill_discount: null, paid: input.paid, paid_percent: input.paid_percent ?? null, method: input.method, due_on: null, date: input.date, note: old.note,
     items: old.items.map(({ product_id, qty: count, unit, price, discount, net, set }) => ({ product_id, qty: count, unit, price, discount, ...(set === undefined ? {} : { as_set: { ...set, total: net } }) })),
   }, desk);
   if ("problem" in made) return made;
@@ -183,9 +183,17 @@ export async function rateList(input: RateListInput, desk: Desk): Promise<Worked
     if (left.length > 0) card.lines.push({ label: "No longer for", value: few(left) });
     const kept = [...items].filter(([product, item]) => before.get(product)?.price === item.price).length;
     if (kept > 0) card.lines.push({ label: "Prices that stay", value: qty(kept) });
+    if (!input.full && added.length < people.size) card.lines.push({ label: "This list is for", value: few([...people.values()]) });
   }
   for (const person of added) {
     if (person.rate_list) card.warnings.push(`${person.name} has the prices of ${person.rate_list.name} now. Those stop. Only this list is used.`);
+  }
+  if (old !== null && !input.full) {
+    // a list is shared: what this card also does for people and prices that nobody named
+    const others = [...known].filter(([person]) => !input.person_ids.includes(person)).map(([, person]) => person);
+    if (changes.length > 0 && others.length > 0) card.warnings.push(`This list is shared. The new price is also for ${few(others)}.`);
+    const stay = [...items].filter(([product, item]) => before.get(product)?.price === item.price).map(([, item]) => `${item.name} ${show(item.price)}`);
+    if (added.length > 0 && stay.length > 0) card.warnings.push(`${few(added.map((person) => person.name))} will also get the other prices of this list: ${few(stay)}.`);
   }
   if (changed.length > 0) {
     card.table = {

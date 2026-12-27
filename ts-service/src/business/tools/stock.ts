@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { Id, REASONS } from "../inputs.js";
 import { problem } from "../problems.js";
+import { wasCounted } from "../mentions.js";
 import { defineTool, usesSizes } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { categoryTable, goodsTable, historyTable, productTable, REASONS as REASON_TEXT, styleHistoryTable } from "../views.js";
 import { ALL_SIZES, colourWord, eachSize, goodsForModel, isStyle, sizeWord, styleChange, styleId } from "./goods.js";
 import { expiryTable, placeTable } from "../staffViews.js";
 import { countByCategory, PLACES, sees, SOON, sorted } from "./reading.js";
-import { HEADS, maybeMoney, note, page, productId, qty, range, SELLERS, unit } from "./fields.js";
+import { HEADS, maybeMoney, note, page, per, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { forModel, remember } from "./shared.js";
 
 /** the most the database gives in one answer */
@@ -192,7 +193,8 @@ export const prepareProduct = defineTool({
     opening: z.object({
       qty: qty.describe("How many are in the shop now, in the unit beside it."),
       unit: unit.describe("The unit of this quantity: the base unit or one of units."),
-      cost: maybeMoney("Buy price for one of this unit; null when the person did not say it. Never guess it from the selling price."),
+      cost: maybeMoney("The buy price as it was said; null when the person did not say it. Never guess it from the selling price."),
+      cost_per: per("this buy price"),
     }).nullable().describe("The stock that is there now; only for a new product, null when none was said."),
     retail: maybeMoney("Selling price per base unit to walk-in customers; only for a new product, otherwise null."),
     wholesale: maybeMoney("Selling price per base unit to shops; only for a new product, otherwise null."),
@@ -204,12 +206,12 @@ export const prepareProduct = defineTool({
     say: "add Blue Mug, 40 pieces bought at 320, sell at 450, wholesale 400",
     input: {
       product_id: null, name: "Blue Mug", category: null, base_unit: "piece", units: null, nicknames: null, low_stock_at: null,
-      opening: { qty: 40, unit: "piece", cost: 320 }, retail: 450, wholesale: 400,
+      opening: { qty: 40, unit: "piece", cost: 320, cost_per: null }, retail: 450, wholesale: 400,
     },
   },
   busy: "Making the card",
   card: "product",
-  sizes: { text: "Do not use it for a product that comes in sizes or colours, new or changed; that is prepare_style." },
+  sizes: { text: "Do not use it for a product that comes in sizes or colours, new or changed; that is prepare_sized_product. When the person named no size and no colour, use this tool, also for cloth from a roll." },
   toInput: (input) => (input.product_id !== null && (input.retail !== null || input.wholesale !== null)
     ? problem("wrong_tool", "Prices of a product that exists are changed with prepare_price_change.", "Call prepare_price_change for the price; leave retail and wholesale null here.")
     : input),
@@ -222,7 +224,7 @@ export const preparePriceChange = defineTool({
   short: "change retail or wholesale prices",
   description:
     "Prepares one card with new selling prices for one or more products. Nothing is saved until the person presses Allow. " +
-    "Use it whenever a retail or wholesale price of an existing product changes; put all products of one message on one card. " +
+    "Use it whenever a retail or wholesale price of an existing product changes or is set for the first time, also when somebody says what it will be sold for from now on; put all products of one message on one card. " +
     "Do not use it for the buy price, which comes with the goods, or for a new product (prepare_product). " +
     "Call find_product first for every product. " +
     "Prices are per base unit. For 'raise by 10 percent' use by_percent and leave the prices null; the app calculates. " +
@@ -266,11 +268,11 @@ export const prepareStockAdjustment = defineTool({
   name: "prepare_stock_adjustment",
   does: "prepare",
   agents: ["stock"],
-  short: "record goods that came in, or were damaged, lost, found, used or expired",
+  short: "record goods that came in without a supplier bill, or were damaged, lost, found, used or expired",
   description:
     "Prepares a card for stock of one product that changed: goods came in, or were found, damaged, lost, used in the shop or expired. Nothing is saved until the person presses Allow. " +
     "Use it when the person says how many came or went. " +
-    "Do not use it when they say how many are there after counting; that is prepare_stock_count. " +
+    "Do not use it when they say how many are there after counting (prepare_stock_count), and not when a supplier is named or money is owed for the goods: that is a supplier bill (the purchase specialist). " +
     "Call find_product first. " +
     "It returns the stock before and after. Goods cannot go out below zero.",
   input: {
@@ -278,13 +280,14 @@ export const prepareStockAdjustment = defineTool({
     change: z.number().positive().max(1_000_000).describe("How many came or went, always above zero; the reason says in which direction."),
     unit,
     reason: z.enum(REASONS).describe("received = goods came in from outside; found = turned up again; damaged = broken; lost = missing or stolen; own_use = used in the shop or taken home; expired = past its date. Ask when it is not clear why stock went down."),
-    cost: maybeMoney("Buy price for one of the unit above; only with received, null when it was not said."),
+    cost: maybeMoney("The buy price as it was said; only with received, null when it was not said."),
+    cost_per: per("this buy price"),
     note,
   },
   roles: HEADS,
   sections: ["stock"],
   step: 2,
-  example: { say: "3 blue mugs broke", input: { product_id: "00000000-0000-4000-8000-000000000001", change: 3, unit: "piece", reason: "damaged", cost: null, note: null } },
+  example: { say: "3 blue mugs broke", input: { product_id: "00000000-0000-4000-8000-000000000001", change: 3, unit: "piece", reason: "damaged", cost: null, cost_per: null, note: null } },
   busy: "Making the card",
   card: "adjust",
   toInput: (input) => {
@@ -298,7 +301,7 @@ export const prepareStockAdjustment = defineTool({
         .describe("More sizes and colours of the same product with the same reason and buy price; null when it is only one."),
     },
     example: { say: "the blue suit in M and L got damaged, one each", input: {
-      product_id: "00000000-0000-4000-8000-000000000001", change: 1, unit: "piece", reason: "damaged", cost: null, note: null,
+      product_id: "00000000-0000-4000-8000-000000000001", change: 1, unit: "piece", reason: "damaged", cost: null, cost_per: null, note: null,
       others: [{ product_id: "00000000-0000-4000-8000-000000000002", change: 1, unit: "piece" }],
     } },
   },
@@ -329,6 +332,8 @@ export const prepareStockCount = defineTool({
   example: { say: "I counted 38 blue mugs", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", counted: 38, unit: "piece" }] } },
   busy: "Making the card",
   card: "count",
+  toInput: (input, run) => (input.items.every((item) => item.counted !== 0 || wasCounted(run.heard, 0)) ? input
+    : problem("not_counted", "Nobody said that a count was zero.", "Leave out products that were not counted. When no number was said at all, ask for it.")),
 });
 
 export const prepareProductArchive = defineTool({
@@ -350,18 +355,18 @@ export const prepareProductArchive = defineTool({
   busy: "Making the card",
   card: "archive",
   toInput: async (input, run) => ((await isStyle(run, input.product_id)) === null ? input : { ...input, style: true }),
-  sizes: { text: "For a product in sizes and colours send its style_id as product_id: all of it goes off the list. For one size or colour of it use take_off of prepare_style, for a set remove of prepare_set." },
+  sizes: { text: "For a product in sizes and colours send its style_id as product_id: all of it goes off the list. For one size or colour of it use take_off of prepare_sized_product, for a set remove of prepare_set." },
 });
 
 const part = { size: sizeWord.nullable().describe("The size; null when the product has no sizes."), colour: colourWord.nullable().describe("The colour; null when the product has no colours.") };
 
-export const prepareStyle = defineTool({
-  name: "prepare_style",
+export const prepareSizedProduct = defineTool({
+  name: "prepare_sized_product",
   does: "prepare",
   agents: ["stock"],
   short: "add a product with its sizes and colours, or give a product new sizes, colours or other details",
   description:
-    "Prepares one card for a product that comes in sizes, in colours or in both; cloth from a roll with its colours too. Nothing is saved until the person presses Allow. " +
+    "Prepares one card for a product that comes in sizes, in colours or in both; cloth from a roll only when its colours were named. Nothing is saved until the person presses Allow. " +
     "Use it for a new one with all its sizes, colours and stock on ONE card, and to add or take off a size or a colour later, or to change name, category, units or low stock mark. " +
     "Do not use it for goods that came in for a product that is there (prepare_stock_adjustment, or a supplier bill), for new prices alone (prepare_price_change) or for a product without sizes and colours (prepare_product). " +
     "Call find_product first: for a change to get the style_id, for a new one to be sure that it is not there already. " +
@@ -394,7 +399,8 @@ export const prepareStyle = defineTool({
       cells: z.array(z.object({ ...part, qty: z.number().min(0).max(1_000_000).describe("How many of this size and colour are there.") })).max(200)
         .describe("One entry per size and colour with a number of its own; empty when each says it all. It wins over each."),
       unit: unit.describe("The unit of these numbers: the base unit or one of units."),
-      cost: maybeMoney("Buy price for one of this unit; null when it was not said."),
+      cost: maybeMoney("The buy price as it was said; null when it was not said."),
+      cost_per: per("this buy price"),
     }).nullable().describe("The stock that is there now; only for a new product, null when none was said."),
   },
   roles: HEADS,
@@ -404,7 +410,7 @@ export const prepareStyle = defineTool({
     say: "new kurta, black and white, S to XL, 5 of each, sells at 1800",
     input: {
       style_id: null, name: "Kurta", category: null, base_unit: "piece", units: null, sizes: ["S", "M", "L", "XL"], colours: ["Black", "White"], take_off: null,
-      retail: 1800, wholesale: null, size_prices: null, low_stock_at: null, opening: { each: 5, cells: [], unit: "piece", cost: null },
+      retail: 1800, wholesale: null, size_prices: null, low_stock_at: null, opening: { each: 5, cells: [], unit: "piece", cost: null, cost_per: null },
     },
   },
   busy: "Making the card",

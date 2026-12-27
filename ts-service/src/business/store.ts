@@ -307,11 +307,22 @@ export type SavedResult = { product_id?: string; set_id?: string; style_id?: str
   sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string;
   purchase_no?: number; of_purchase?: number; expense_no?: number; order_no?: number; gone?: boolean; to?: string; day?: string; month?: string; rate?: number | null };
 /** How far the bill of an open card is below the normal prices; null while nobody watches. */
-export type Watch = { cut: number; percent: number; limit: number | null; over: boolean };
+export type Watch = {
+  cut: number; percent: number; limit: number | null; over: boolean;
+  /** the price alone is above the limit of this person */
+  price_over: boolean;
+  /** what the customer would owe, when that is above the udhaar limit and this person may not decide it */
+  credit: { owed: number; limit: number } | null;
+};
 export type AskState = "waiting" | "late" | "allowed" | "refused";
 /** left: seconds until the question, or the yes to it, is over */
 export type Ask = {
-  id: string; state: AskState; cut: number; percent: number; limit: number; asked_at: string; until: string; left: number;
+  id: string; state: AskState; cut: number; percent: number;
+  /** the discount limit; null when the price is no reason to ask */
+  limit: number | null;
+  /** what the customer would owe, and the udhaar limit; null when udhaar is no reason to ask */
+  owed: number | null; credit_limit: number | null;
+  asked_at: string; until: string; left: number;
   answer: "allowed" | "refused" | null; answered_at: string | null; by: string | null;
 };
 export type Draft = {

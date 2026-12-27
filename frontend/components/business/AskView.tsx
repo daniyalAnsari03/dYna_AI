@@ -65,7 +65,8 @@ function Question({ found, currency }: { found: Extract<OpenAsk, { mine: false }
     <>
       <div className="flex shrink-0 items-start gap-3">
         <p className="min-w-0 flex-1 leading-[1.5] [overflow-wrap:anywhere]">
-          {name} wants to sell {cash(ask.cut, currency)} ({percentText(ask.percent)}) below the normal price. The limit is {percentText(ask.limit)}.
+          {ask.limit !== null && `${name} wants to sell ${cash(ask.cut, currency)} (${percentText(ask.percent)}) below the normal price. The limit is ${percentText(ask.limit)}. `}
+          {ask.owed !== null && ask.credit_limit !== null && `${ask.limit === null ? `${name} wants to sell on credit. ` : ""}${card.name ?? "The customer"} will owe ${cash(ask.owed, currency)}. The udhaar limit is ${cash(ask.credit_limit, currency)}.`}
           {loss > 0 && <span className="mt-1 block font-medium text-bad">This is {cash(loss, currency)} below the buy price.</span>}
         </p>
         {end === null && <TimeLeft key={ask.until} seconds={ask.left} />}

@@ -3,12 +3,17 @@ import { buildAgents, type Facts } from "./agents.js";
 import { Cards, type Files, type ShownCard } from "./drafts.js";
 import { KnownFigures } from "./figures.js";
 import { isProblem } from "./problems.js";
-import type { Run } from "./registry.js";
+import { speechNow, speechOf } from "./rules/speech.js";
+import { claimsCard, ownCalls, passesOn, pricedInstead, saysCannot, withoutClaims } from "./guard.js";
+import { Mentions } from "./mentions.js";
+import { allowed, type Run } from "./registry.js";
 import { reportTitle, type Report } from "./reports.js";
 import { dayIn } from "./rules/dates.js";
 import { BusinessProblem, type ChatMessage, type Mine, type ShopDoor } from "./store.js";
 import type { Card } from "./cards.js";
-import { PLACES, sees, STAFF } from "./tools/reading.js";
+import { Twins } from "./twins.js";
+import { TOOLS } from "./tools/index.js";
+import { BUYING, PLACES, sees, STAFF } from "./tools/reading.js";
 import { wantedViews, type View } from "./views.js";
 
 /**
@@ -58,8 +63,16 @@ const TOO_LONG = "This took too long. Nothing was saved. Send it again in small 
 const NO_ANSWER = "I did not understand. Please say it another way.";
 /** Pictures of one chat that the model gets again with every message. */
 const MAX_PHOTOS = 4;
-/** A specialist that answers without reading anything is sent back once. */
-const READ_FIRST = "Check by the app: you answered without calling any tool. Facts about this shop come only from tools, and a sentence like \"I am checking\" is not an answer. Call the right tool now, then answer from what it returns. If a tool says it did not work, say that in one sentence.";
+/** An answer that the calls of the run do not support is sent back, at most this often. */
+const SEND_BACK = 2;
+const READ_FIRST = "Check by the app: you answered without calling any tool. Facts about this shop come only from tools, and a sentence like \"I am checking\" is not an answer. What was looked up before you took over stays valid: use its ids and do the next step now, for a change the card. Only when one thing is missing that no tool can tell you, ask the person for it in one short question.";
+const NO_CARD = "Check by the app: your answer says that a card is ready or that something was saved, but no card was made in this answer. The person would look for it and lose the entry. Call the prepare tool for this work now, or hand over to the agent that has it. When something is missing, ask for it. When you mean an older card that is still open, say which one.";
+const NO_TEAM = "Check by the app: your answer sends the person to somebody else in this chat. There is nobody behind you: you are the one who does this work, with your tools. Do it now; when it needs another agent, hand over yourself. When this role may not do it, name the role that may.";
+const leftOut = (names: readonly string[]) => `Check by the app: the message names ${names.map((name) => JSON.stringify(name)).join(", ")}, which is on no card of this answer and not in your text. When the person wanted something done for it, do that now with the card tool, or say plainly that it is not on the card. When it was only mentioned in passing, write your answer again as it was.`;
+const NOT_PRICE = "Check by the app: the person asked how many there are, and your answer gives only a price. Answer with the quantity: in_stock of exactly this product, size and colour from the tool answer. Leave the price out.";
+const canDo = (tools: readonly string[]) => `Check by the app: your answer says that something cannot be done, but you did not try any card tool. You have these: ${tools.join(", ")}. When one of them does what the person asked, call it now. When the person asked for something that none of them does, or this role may not do, write your answer again as it was.`;
+/** Only when the model kept saying it; better than a person who waits for a card. */
+const CARD_MISSING = "No card was made. Please send it once more.";
 const READ_PHOTO = "Check by the app: you answered without calling any tool. When the photo is a readable supplier bill, read it line by line and call check_bill now. When it cannot be read or is something else, say in one or two sentences what it is and what you need.";
 const NOT_SURE = "I am not sure about the numbers, so I did not write them. Please ask again.";
 
@@ -133,7 +146,6 @@ export async function answerMessage(work: ChatWork): Promise<void> {
   const cardIds: string[] = [];
   const made: Card[] = [];
   const known = new KnownFigures();
-  let calls = 0;
   const named = new Map<string, string>();
   const reports: Report[] = [];
   const usage = { model: typeof work.model === "string" ? work.model : "test", requests: 0, input_tokens: 0, output_tokens: 0, agent: "front_desk" };
@@ -158,13 +170,17 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       named.delete(id);
       named.set(id, name);
     }
-    const openCards = messages.flatMap((message) => message.cards).filter((draft) => draft.state === "open")
-      .map((draft) => ({ id: draft.id, title: draft.card.title, about: draft.card.name }));
+    const stored = messages.flatMap((message) => message.cards);
+    const waiting = stored.filter((draft) => draft.state === "open");
+    const openCards = waiting.map((draft) => ({ id: draft.id, title: draft.card.title, about: draft.card.name }));
     const run: Run = {
       mine, shop, cards, zone: work.zone, today: dayIn(work.zone, now), now, chatId, answerId, known, named,
       said: messages.filter((message) => message.role === "user").at(-1)?.text ?? "",
+      heard: messages.filter((message) => message.role === "user").map((message) => message.text),
+      twins: new Twins(waiting),
+      mentions: undefined as unknown as Mentions,
+      made: () => made.map((card) => about({ card })),
       busy: (label) => {
-        calls += 1;
         emit({ type: "step", label });
       },
       drawn: (view) => {
@@ -188,16 +204,18 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       sees(mine, ...STAFF) ? shop.staff({ employee: null, from: run.today, to: run.today, today: run.today })
         .then(({ rows }) => rows.filter((row) => row.left_on === null || row.left_on >= run.today).slice(0, 40).map(({ id, name }) => ({ id, name }))) : [],
     ]);
+    run.mentions = new Mentions(run.said, shop, sees(mine, ...BUYING), staff.map(({ name }) => name));
     const facts: Facts = {
       openCards, named, files, places, staff, photos: [...photos].map(([file_id, { name }]) => ({ file_id, name })),
       reports: messages.flatMap((message) => partsOf(message).reports ?? []).slice(-8).map((report) => ({ report_id: report.id, title: reportTitle(report) })),
+      speech: speechNow(messages.filter((message) => message.role === "user").reverse().map((message) => message.text)),
       earlier: older.length === 0 && !chat.more ? null
         : `${chat.more ? "(the oldest are left out) " : ""}${older.filter((message) => message.role === "user").map((message) => JSON.stringify(shorten(message.text))).join(", ")}`,
     };
     const newPhoto = (partsOf(messages.filter((message) => message.role === "user").at(-1)!).files ?? []).some((file) => photos.has(file.id));
     known.add([run.today, now.getUTCFullYear()]);
     // the facts name the own limit and the ten minutes of an OK
-    if (mine.shop.sections.includes("watch")) known.add([mine.me.discount_limit ?? null, 10]);
+    known.add([mine.me.discount_limit ?? null, 10]);
     known.add(facts.files.map((file) => [file.rows, file.columns, file.first_rows]));
     for (const message of recent) known.add(message.text);
 
@@ -210,12 +228,43 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     };
     let result = await runAgent(buildAgents(run, facts, work.model), recent.map((message) => toItem(message, photos)), { maxTurns: MAX_TURNS, signal });
     count(result);
-    const specialist = result.lastAgent;
-    if (specialist !== undefined && specialist.name !== "front_desk" && calls === 0 && views.length === 0 && cardIds.length === 0) {
-      // the specialist is there to read or prepare something; talk alone cannot be right
-      const again = await runAgent(specialist, [...result.history, system(newPhoto ? READ_PHOTO : READ_FIRST)], { maxTurns: MAX_TURNS, signal });
-      count(again);
-      result = again;
+    /** Which part of the answer the run does not support; null when it is fine. */
+    const wrong = async (): Promise<string | null> => {
+      const agent = result.lastAgent;
+      const answer = result.finalOutput ?? "";
+      if (agent !== undefined && cardIds.length > 0 && !askedLeft) {
+        const names = await run.mentions.unsaid(answer);
+        if (names.length > 0) return leftOut(names);
+      }
+      if (agent === undefined || cardIds.length > 0) return null;
+      const own = ownCalls(result.newItems);
+      if (agent.name !== "front_desk" && own.length === 0 && !back) return newPhoto ? READ_PHOTO : READ_FIRST;
+      if (!askedCount && own.includes("find_product") && pricedInstead(run.said, answer)) return NOT_PRICE;
+      if (!askedTeam && passesOn(answer)) return NO_TEAM;
+      // an older card may be meant, so there it is asked only once
+      if ((stored.length === 0 || !askedCard) && claimsCard(answer)) return NO_CARD;
+      const tools = agent.tools.map((item) => item.name).filter((name) => name.startsWith("prepare_") && canUse.has(name));
+      return tools.length > 0 && !triedCard && !own.some((name) => name.startsWith("prepare_")) && saysCannot(answer) ? canDo(tools) : null;
+    };
+    const canUse = new Set(TOOLS.filter((item) => allowed(item, mine)).map((item) => item.name));
+    /** sent back before, and sent back for "cannot": each only once */
+    let back = false;
+    let triedCard = false;
+    let askedCard = false;
+    let askedTeam = false;
+    let askedCount = false;
+    let askedLeft = false;
+    for (let turn = 0; turn < SEND_BACK; turn += 1) {
+      const why = await wrong();
+      if (why === null || result.lastAgent === undefined) break;
+      if (cardIds.length > 0) askedLeft = true;
+      else if (why === NO_CARD) askedCard = true;
+      else if (why === NOT_PRICE) askedCount = true;
+      else if (why === NO_TEAM) askedTeam = true;
+      else if (why !== READ_FIRST && why !== READ_PHOTO) triedCard = true;
+      back = true;
+      result = await runAgent(result.lastAgent, [...result.history, system(why)], { maxTurns: MAX_TURNS, signal });
+      count(result);
     }
     signal.throwIfAborted();
     let text = cleanText(result.finalOutput ?? "", views.length > 0);
@@ -231,6 +280,22 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       text = known.onlyKnown(cleanText(again.finalOutput ?? "", views.length > 0));
       if (text === "" && views.length === 0 && cardIds.length === 0) text = NOT_SURE;
     }
+    // after a handoff the model sometimes answers in the language of its examples
+    const hindi = /[\u0900-\u097F]/;
+    const [asked, heard] = [facts.speech, hindi.test(text) && !hindi.test(run.said) ? "Hindi" : speechOf(text)];
+    if (asked !== null && heard !== null && heard !== asked && text.length <= 400 && !/["“”]/.test(text) && !/english|urdu/i.test(run.said) && result.lastAgent !== undefined) {
+      const again = await runAgent(result.lastAgent.clone({ tools: [], handoffs: [] }), [...result.history, system(
+        `Check by the app: the newest message is in ${asked}, but your last answer is not. Write the same answer in ${asked}, with the same content and figures. Do not mention this check.`,
+      )], { maxTurns: 1, signal }).catch(() => null);
+      signal.throwIfAborted();
+      if (again !== null) {
+        count(again);
+        text = known.onlyKnown(cleanText(again.finalOutput ?? "", views.length > 0)) || text;
+      }
+    }
+    // "saved" can be true for a card that was allowed before
+    const [noCard, noneSaved] = [cardIds.length === 0 && waiting.length === 0, stored.length === 0];
+    if (noCard && claimsCard(text, noneSaved)) text = [withoutClaims(text, noneSaved), CARD_MISSING].filter((part) => part !== "").join("\n\n");
     if (text === "" && views.length === 0 && cardIds.length === 0) text = NO_ANSWER;
     await finish(text, "done");
   } catch (error) {

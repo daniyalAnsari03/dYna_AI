@@ -166,7 +166,7 @@ const NAV: readonly NavRule[] = [
   { page: "orders", label: "Orders & price offers", icon: "file", roles: [...LEADERS, "salesman"], any: ["orders", "quotations"] },
   { page: "orders", label: "Areas", icon: "users", roles: LEADERS, any: ["salesmen"], none: ["orders", "quotations"] },
   { page: "reports", label: "Reports", icon: "chart", roles: [...LEADERS, "accounts"] },
-  { page: "checks", label: "Please check", icon: "check", roles: LEADERS, any: ["watch"] },
+  { page: "checks", label: "Please check", icon: "check", roles: LEADERS, any: ["watch", "sales"] },
   { page: "team", label: "Team", icon: "shieldPlain", roles: LEADERS },
 ];
 

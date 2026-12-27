@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { qty as amount } from "../rules/money.js";
 import { weOwe, type Customer, type Product, type Style } from "../store.js";
-import { defineTool, type Run } from "../registry.js";
+import { defineTool, type Answer, type Run, type Show } from "../registry.js";
 import { lengthUnit } from "../rules/units.js";
 import { gridTable } from "../styleWork.js";
 import { goodsTable, peopleTable, supplierTable, type View } from "../views.js";
-import { ALL } from "./fields.js";
+import { ALL, BOOKS } from "./fields.js";
 import { setsFor } from "./goods.js";
 import { liesIn } from "./reading.js";
 
@@ -83,7 +83,7 @@ export const findProduct = defineTool({
     "Use it for every product a person names: to answer a question about its stock or price, and always before a tool that needs a product_id. " +
     "Do not use it to show a whole list or a category; list_products does that. " +
     "Nothing has to be called first. Search with the bare name in Latin letters, without amounts, units or prices. A number can belong to the name: 'mug 5 ke 3 piece' is 3 pieces of the product 'mug 5'; if nothing is found, try once more with a shorter or differently spelled name. " +
-    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1, and lies_in with the quantity in each place when the shop has several places. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
+    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1, and lies_in with the quantity in each place when the shop has several places. in_stock answers how many there are, the prices answer what it costs. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
   input: {
     query: z.string().min(1).max(100).describe("The name as the person said it, without amounts and units: from '5 dozen blue mugs' take 'blue mug', from '3 piece of mug 5' take 'mug 5'."),
     limit: z.number().int().min(1).max(10).describe("How many matches to get. Take 5; more only when the person wants to choose."),
@@ -129,6 +129,26 @@ export const findProduct = defineTool({
   },
 });
 
+/** In both lists. A role that may not see suppliers gets the customers only, and is told so. */
+async function eitherPerson(query: string, run: Run, show: Show): Promise<Answer> {
+  const suppliers = BOOKS.includes(run.mine.me.role) && run.mine.shop.sections.includes("suppliers");
+  const [customers, sellers] = await Promise.all([
+    run.shop.findPeople("customer", query, 5), suppliers ? run.shop.findPeople("supplier", query, 5) : { rows: [] },
+  ]);
+  const rows = [
+    ...customers.rows.map((row) => ({ is: "customer", row, seen: personForModel(row) })), ...sellers.rows.map((row) => ({ is: "supplier", row, seen: supplierForModel(row) })),
+  ].sort((a, b) => b.row.match - a.row.match).slice(0, 6);
+  const checked = `${suppliers ? "all customers and all suppliers" : "all customers"} of the shop for "${query}"`;
+  // says nothing about whether such a supplier is there
+  const hidden = !suppliers && run.mine.shop.sections.includes("suppliers") ? { not_looked_in: "suppliers: this role does not see them; the owner, a manager or accounts does. Say that, not only that nothing was found." } : {};
+  if (rows.length === 0) return { data: { rows: [], checked, ...hidden } };
+  remember(run, rows.filter(({ row }) => row.match >= 0.8).map(({ is, row }) => ({ id: row.id, name: `${row.name} (${is})` })).reverse());
+  return {
+    data: { checked, rows: rows.map(({ is, row, seen }) => ({ is, ...seen, match: row.match })), total_count: rows.length },
+    ...(show === "table" && customers.rows.length > 0 ? { view: peopleTable("Customers", customers.rows, customers.rows.length, run.mine.shop.currency) } : {}),
+  };
+}
+
 export const findPerson = defineTool({
   name: "find_person",
   does: "read",
@@ -137,12 +157,12 @@ export const findPerson = defineTool({
   description:
     "Finds customers or suppliers by name or phone number, also when the name is misspelled. " +
     "Use it for every person or firm that is named, and always before a tool that needs a person_id. " +
-    "Do not use it for staff of the shop, and do not use it for a whole list of people who owe money; the dues report does that. " +
+    "Do not use it for staff of the shop, and do not use it for a whole list of people who owe money; list_sales and list_purchases with unpaid do that. " +
     "Nothing has to be called first. " +
-    "It returns the matches with person_id, phone and the balance: balance_owed is what a customer owes the shop, we_owe is what the shop owes a supplier. Two people with the same name are two rows: ask which one, with the area or the phone, and never choose yourself.",
+    "It returns the matches with person_id, phone and the balance: balance_owed is what a customer owes the shop, we_owe is what the shop owes a supplier. One row that is clearly the name is the person, also when it is spelled a little differently. Two people with the same name are two rows: ask which one, with the area or the phone, and never choose yourself.",
   input: {
     query: z.string().min(1).max(100).describe("The name or the phone number as the person said it, without titles such as sahib or bhai."),
-    kind: z.enum(["customer", "supplier"]).describe("customer buys from the shop, supplier sells to the shop."),
+    kind: z.enum(["customer", "supplier", "either"]).describe("customer buys from the shop, supplier sells to the shop. either looks in both lists and says for each row which one it is: take it whenever the message does not make it certain, such as 'he paid' with only a name."),
   },
   show: ["none", "table"],
   roles: ALL,
@@ -152,6 +172,7 @@ export const findPerson = defineTool({
   busy: "Finding the name",
   async run({ query, kind }, run, show) {
     const longer = numberedName(query, run.said);
+    if (kind === "either") return eitherPerson(query, run, show);
     const [found, numbered] = await Promise.all([
       run.shop.findPeople(kind, query, 5), longer === null ? { rows: [] } : run.shop.findPeople(kind, longer, 1),
     ]);

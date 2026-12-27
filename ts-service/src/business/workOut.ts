@@ -1,8 +1,9 @@
 import { change, emptyCard, orDash, type Card } from "./cards.js";
 import type { AdjustInput, ArchiveInput, CountInput, Inputs, PricesInput, ProductInput, Reason } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
-import { MAX_QTY, money, priceRange, qty, roundCost, roundMoney, roundQty, roundUnit, signed } from "./rules/money.js";
+import { MAX_QTY, money, priceRange, qty, roundMoney, roundQty, roundUnit, signed } from "./rules/money.js";
 import { bySize, manyName } from "./rules/variants.js";
+import { costPerBase } from "./rules/per.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { dayClosing, expense, expenseCancel, moneyMove, ownerMoney } from "./moneyWork.js";
 import { purchase, purchaseCancel, purchaseReturn, supplier, supplierPayment } from "./purchaseWork.js";
@@ -31,7 +32,7 @@ export type WorkedOut = {
   facts: Record<string, unknown>;
 };
 export type Desk = {
-  shop: Pick<ShopDoor, "products" | "styles" | "styleWords" | "goods" | "sets" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale" | "purchase" | "purchaseTwice"
+  shop: Pick<ShopDoor, "products" | "styles" | "styleWords" | "goods" | "sets" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale" | "sales" | "purchase" | "purchaseTwice"
     | "balances" | "expenses" | "expense" | "cashBook" | "order" | "promised" | "rateLists" | "rateList" | "areas"
     | "places" | "productPlaces" | "staff" | "salarySheet" | "tax">;
   currency: string;
@@ -117,7 +118,10 @@ async function product(input: ProductInput, desk: Desk, extra: Extra): Promise<W
     if (unit === null) return unknownUnit({ name, base_unit: baseUnit, units }, input.opening.unit);
     const base = roundQty(input.opening.qty * unit.contains);
     if (base <= 0 || base > MAX_QTY) return problem("wrong_quantity", "This quantity is too small or too large.", "Ask for the quantity again.");
-    opening = { qty: base, cost: input.opening.cost === null ? null : roundCost(input.opening.cost / unit.contains) };
+    const { cost, cost_per } = input.opening;
+    const each = cost === null ? null : costPerBase(cost, cost_per, unit.contains, base, { base_unit: baseUnit, units });
+    if (cost !== null && each === null) return unknownUnit({ name, base_unit: baseUnit, units }, cost_per ?? "");
+    opening = { qty: base, cost: each };
     openingText = amountText(input.opening.qty, unit.name, base, baseUnit);
   }
 
@@ -239,7 +243,8 @@ async function adjust(input: AdjustInput, desk: Desk): Promise<WorkedOut | Probl
     return problem("too_little", `Only ${qty(Math.max(old.stock, 0))} ${old.base_unit} of ${old.name} are in stock, ${qty(base)} cannot go out.`,
       "Tell the person the stock and ask for the right quantity, or offer a stock count.");
   }
-  const cost = input.reason === "received" && input.cost !== null ? roundCost(input.cost / unit.contains) : null;
+  const cost = input.reason === "received" && input.cost !== null ? costPerBase(input.cost, input.cost_per, unit.contains, base, old) : null;
+  if (cost === null && input.reason === "received" && input.cost !== null) return unknownUnit(old, input.cost_per ?? "");
   const note = input.note === null ? null : squash(input.note).slice(0, 300) || null;
   const card = emptyCard("Save this stock change?", old.name);
   card.lines.push({ label: "Reason", value: REASON_TEXT[input.reason] });

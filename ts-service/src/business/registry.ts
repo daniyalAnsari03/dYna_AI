@@ -8,6 +8,8 @@ import { isProblem, problem, type Problem } from "./problems.js";
 import type { Role, Section } from "./rules/roles.js";
 import { BusinessProblem, type DraftKind, type Mine, type ShopDoor } from "./store.js";
 import type { Report } from "./reports.js";
+import type { Mentions } from "./mentions.js";
+import { Twins } from "./twins.js";
 import type { View } from "./views.js";
 
 /**
@@ -37,6 +39,8 @@ export type Run = {
   answerId: string;
   /** the message that is answered now, in the person's words */
   said: string;
+  /** what the person wrote in this chat, the newest last */
+  heard: readonly string[];
   known: KnownFigures;
   /** products that were named, for the next message of this chat */
   named: Map<string, string>;
@@ -48,6 +52,12 @@ export type Run = {
   /** a report that was made in this chat, also in an earlier answer */
   reportOf: (id: string) => Promise<Report | null>;
   carded: (card: ShownCard) => void;
+  /** the cards of this answer in words */
+  made: () => string[];
+  /** cards of this chat that still wait, to notice the same work prepared twice */
+  twins: Twins;
+  /** names and amounts of the message, looked for on the cards of this answer */
+  mentions: Mentions;
 };
 
 export type Answer = {
@@ -78,7 +88,7 @@ type Common<S extends z.ZodRawShape> = {
   sections: readonly Section[];
   step: Step;
   /** what a person says, and the exact input for it */
-  example: { say: string; input: z.input<z.ZodObject<S>> };
+  example: { say: string; input: z.input<z.ZodObject<S>>; /** how these words want it drawn; without it the richest way */ show?: Show };
   /** for the page while it works */
   busy: string;
   /** what comes to it in a shop that uses sizes and colours; a shop without them never sees it */
@@ -124,7 +134,7 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
   const parameters = z.object({ ...spec.input, ...extra });
   const { name, agents, short, description, does, roles, sections, step, busy, sizes } = spec;
   const exampleOf = ({ say, input }: { say: string; input: object }) => ({
-    say, input: { ...input, ...(does === "read" ? { show: name.startsWith("find_") ? "none" : (spec as Reads<S>).show.at(-1) } : { replaces_card: null }) },
+    say, input: { ...input, ...(does === "read" ? { show: spec.example.show ?? (name.startsWith("find_") ? "none" : (spec as Reads<S>).show.at(-1)) } : { replaces_card: null }) },
   });
   const example = exampleOf(spec.example);
   const sized: Face | null = sizes === undefined ? null : {
@@ -142,20 +152,33 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
       if (spec.card === undefined) throw new Error(`${name} is not built`);
       const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : await spec.toInput(input as never, run);
       if (isProblem(wanted)) return wanted;
-      const result = await run.cards.prepare(spec.card, wanted as never, {
-        chatId: run.chatId, answerId: run.answerId, replaces: (replaces_card as string | null) ?? null,
+      const { card: kind } = spec;
+      // only a card that is still open can be corrected; an older id is no reason to stop
+      const replaces = run.twins.isOpen(replaces_card) ? replaces_card as string : null;
+      const worked = run.mentions.begin();
+      const result = await run.cards.prepare(kind, wanted as never, {
+        chatId: run.chatId, answerId: run.answerId, replaces,
+        twin: async (card, payload) => {
+          worked(card);
+          const stopped = await run.mentions.check() ?? (replaces === null ? run.twins.check(kind, card, payload) : null);
+          if (stopped !== null && typeof stopped !== "string") run.mentions.undo(card);
+          return stopped;
+        },
+      }).finally(() => {
+        worked(null);
       });
       if (isProblem(result)) return result;
       const { draft, facts } = result;
       run.carded(draft);
+      run.twins.add(draft, replaces);
       return {
         data: {
           card_shown: true, saved: false, draft_id: draft.id, ...facts,
           lines: draft.card.lines, total: draft.card.total, warnings: draft.card.warnings,
-          ...(draft.ok === null ? {} : { above_the_discount_limit: draft.ok.say }),
+          ...(draft.ok === null ? {} : { needs_an_ok: draft.ok.say }),
           next: draft.ok === null
             ? "The card is on the screen and nothing is saved yet. Say in one short sentence what it is for. Do not repeat its figures."
-            : `The card is on the screen, but it cannot be saved yet: the price is below what this person may give. Say in one short sentence that this person now presses "Ask for OK" on the card, and that ${draft.ok.who} then allows it or not. The person you talk to presses that button, not ${draft.ok.who}. You cannot ask for it and cannot allow it.`,
+            : `The card is on the screen, but it cannot be saved yet, for the reason in needs_an_ok. Say in one or two short sentences what the reason is and that this person now presses "Ask for OK" on the card, and that ${draft.ok.who} then allows it or not. The person you talk to presses that button, not ${draft.ok.who}. You cannot ask for it and cannot allow it.`,
         },
       };
     },

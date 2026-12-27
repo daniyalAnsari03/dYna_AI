@@ -200,7 +200,7 @@ function SettingsView({ business }: { business: MyBusiness }) {
         <>
           <ThisDevice business={business} pushKey={now.push_key} />
           <Kinds settings={now} kinds={kindsOf(now, business.shop.sections)} change={change} />
-          <Times settings={now} asks={business.shop.sections.includes("watch") && now.kinds.some((kind) => kind === "ask" || kind === "answer")} change={change} />
+          <Times settings={now} asks={now.kinds.some((kind) => kind === "ask" || kind === "answer")} change={change} />
         </>
       )}
     </>

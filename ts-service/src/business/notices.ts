@@ -28,17 +28,22 @@ export function noticeText(kind: NoticeKind, d: Details, currency: string): Noti
   const cash = (value: unknown) => money(number(value), currency);
   const by = text(d.by) || "Somebody";
   const less = `${cash(d.cut)} (${qty(number(d.percent))}%)`;
+  // one question can have two reasons
+  const why = [
+    ...(typeof d.cut === "number" ? [`The price is ${less} below normal.`] : []),
+    ...(typeof d.owed === "number" ? [`${text(d.person) || "The customer"} will owe ${cash(d.owed)}, the udhaar limit is ${cash(d.credit_limit)}.`] : []),
+  ].join(" ");
   const make = (title: string, body: string, link = LISTS[kind]): NoticeText => ({ title, body, link });
   switch (kind) {
     case "ask": {
       const answered = text(d.answered_by) || "Somebody";
       return make(`${by} asks for your OK`, d.answer === "allowed" ? `${answered} allowed it.` : d.answer === "refused" ? `${answered} did not allow it.`
-        : `The price is ${less} below normal. Answer within 10 minutes.`, `/business/ask/${text(d.ask_id)}`);
+        : `${why} Answer within 10 minutes.`, `/business/ask/${text(d.ask_id)}`);
     }
     case "answer": {
       const link = `/business/ask/${text(d.ask_id)}`;
       if (d.answer === "allowed") return make(`${by} allowed it`, "Save the bill within 10 minutes.", link);
-      if (d.answer === "refused") return make(`${by} did not allow it`, `The price was ${less} below normal.`, link);
+      if (d.answer === "refused") return make(`${by} did not allow it`, why, link);
       return make("Nobody answered in 10 minutes", "You can ask again.", link);
     }
     case "cheap_sale": {

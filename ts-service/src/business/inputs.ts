@@ -11,6 +11,8 @@ export const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const REASONS = ["received", "found", "damaged", "lost", "own_use", "expired"] as const;
 export type Reason = (typeof REASONS)[number];
 
+/** What a price is for when it is not the unit beside the quantity: another unit, or "total" for all of it. */
+export type Per = string | null;
 export type ProductInput = {
   product_id: string | null;
   name: string;
@@ -19,7 +21,7 @@ export type ProductInput = {
   units: { name: string; contains: number }[] | null;
   nicknames: string[] | null;
   low_stock_at: number | null;
-  opening: { qty: number; unit: string; cost: number | null } | null;
+  opening: { qty: number; unit: string; cost: number | null; cost_per?: Per } | null;
   retail: number | null;
   wholesale: number | null;
 };
@@ -28,7 +30,7 @@ export type PricesInput = {
   by_percent: { percent: number; which: "retail" | "wholesale" | "both" } | null;
 };
 export type AdjustInput = {
-  product_id: string; change: number; unit: string; reason: Reason; cost: number | null; note: string | null;
+  product_id: string; change: number; unit: string; reason: Reason; cost: number | null; cost_per?: Per; note: string | null;
   /** several sizes and colours of one product on one card; the three fields above are then the first of them */
   items?: { product_id: string; change: number; unit: string }[];
 };
@@ -55,7 +57,7 @@ export type StyleInput = {
     /** the same amount for every size and colour that cells does not name */
     each: number | null;
     cells: { size: string | null; colour: string | null; qty: number }[];
-    unit: string; cost: number | null;
+    unit: string; cost: number | null; cost_per?: Per;
   } | null;
 };
 export type ImportInput = {
@@ -72,12 +74,16 @@ export type Method = (typeof METHODS)[number];
 export type CustomerInput = {
   person_id: string | null; name: string; phone: string | null; area: string | null;
   credit_limit: number | null; opening_balance: number | null; date: string;
+  /** take the udhaar limit away; without it a null limit means "as it is" */
+  no_limit?: boolean;
+  /** said, but not for this role to save: named on the card, never saved with it */
+  left_out?: { limit: number | null; opening: number | null };
 };
 export type SaleInput = {
   person_id: string | null;
   price_kind: "retail" | "wholesale";
   items: {
-    product_id: string; qty: number; unit: string; price: number | null; discount: number | null;
+    product_id: string; qty: number; unit: string; price: number | null; price_per?: Per; discount: number | null;
     /** made by the server only: this line is part of a set, with its share of the price */
     as_set?: { id: string; no: number; name: string; qty: number; price: number; total: number };
   }[];
@@ -86,6 +92,8 @@ export type SaleInput = {
   bill_discount: number | null;
   /** null: all of it */
   paid: number | null;
+  /** a share of the bill in place of paid: 50 for half */
+  paid_percent?: number | null;
   method: Method | null;
   due_on: string | null;
   date: string;
@@ -123,7 +131,7 @@ export type PurchaseInput = {
       /** with one of them, name is the whole product and this line is one size and colour of it, also when the product is there already */
       size?: string | null; colour?: string | null;
     } | null;
-    qty: number; unit: string; cost: number; discount: number | null; expiry: string | null;
+    qty: number; unit: string; cost: number; cost_per?: Per; discount: number | null; expiry: string | null;
   }[];
   extra_cost: number | null;
   tax: number | null;
@@ -147,6 +155,7 @@ export type OrderStatusInput = {
   order_no: number; status: "delivered" | "cancelled";
   /** null: all of it */
   paid: number | null;
+  paid_percent?: number | null;
   method: Method | null; date: string;
 };
 export type RateListInput = {

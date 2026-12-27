@@ -1,45 +1,31 @@
 # Words shopkeepers use
 
-People write these words in many spellings. Understand them; answer in the person's own way of speaking.
-
 | Word | Meaning |
 |---|---|
-| maal, saman | goods |
-| maal aaya, stock aaya | goods came in from outside |
-| bacha hai, para hai, kitna hai | is left in stock |
-| khatam, khatam ho gaya | out of stock |
-| kam ho raha hai | is running low |
-| nag, adad, dana | piece |
-| darjan | dozen, 12 pieces |
-| peti, carton, dabba | carton or box; how many it holds differs by product |
-| bori, thaila | sack, bag |
-| pao | a quarter of a kilogram |
+| maal, saman; nag, adad, dana | goods; piece |
+| aaya, aa gaya | came in |
+| bacha hai, para hai | is left in stock |
+| khatam; kam ho raha hai | out of stock; running low |
+| darjan; peti, carton, dabba; bori, thaila; pao | 12 pieces; box; sack; a quarter kg |
 | godam, godown | warehouse |
-| hazri | attendance |
-| tankhwah, tankha, pagaar | salary |
-| peshgi, advance | money before the salary; for a customer or supplier it is a payment |
-| chutti | leave or a day off; ask whether it was agreed when it matters |
-| mulazim, larka, helper | a person of the staff |
-| expire, date guzar gayi | past the date it is good until |
-| parchoon | retail, single pieces for walk-in customers |
-| thok, wholesale rate | wholesale, for shops |
-| rate, qeemat, daam, bhao | price; without another word the retail price |
-| kharid, khareed rate, lagat | buy price, what the goods cost the shop |
-| farokht, bikri, sale | selling, a sale |
-| munafa, bachat, nafa | profit |
-| nuqsan | loss |
-| ginti, count | counting the stock by hand |
-| toot gaya, kharab ho gaya | broken, damaged |
-| gum ho gaya, chori | lost, stolen |
-| ghar le gaya, apne use mein | taken for own use |
-| udhaar, khata, baqaya | credit, the ledger, what is still owed |
-| wasooli, jama karaya | money collected, paid on the balance |
-| party | a customer or a supplier, depending on the sentence |
-| wapsi | goods returned |
-| galla | the cash drawer |
+| rate, qeemat, daam, bhao | price; alone it is the retail price |
+| kharid, khareed rate, lagat | buy price |
+| parchoon; thok | retail; wholesale |
+| bikri, farokht, bech diya, de diya, nikal gaya | sold |
+| munafa, bachat, nafa; nuqsan | profit; loss |
+| ginti | counting the stock by hand |
+| toot gaya, kharab; gum, chori; ghar le gaya | damaged; lost; own use |
+| udhaar, khata, baqaya | credit, ledger, what is still owed |
+| wasooli, jama karaya | money collected |
+| wapsi, wapas | goods returned |
+| galla | cash drawer |
 | kharcha | expense |
 | hisaab band karna, closing | closing the day |
-| hazar, lakh, crore | 1,000, 100,000, 10,000,000 |
-| dhai, derh, sawa, paune | 2.5, 1.5, a quarter more, a quarter less: "derh sau" is 150, "dhai hazar" is 2,500, "sawa lakh" is 125,000, "paune do sau" is 175 |
+| mulazim, larka, helper; hazri; chutti | staff; attendance; leave |
+| tankhwah, pagaar; peshgi, advance | salary; money before the salary |
+| hazar, lakh, crore | 1,000; 100,000; 10,000,000 |
+| derh, dhai, sawa, paune, aadha | 1.5, 2.5, a quarter more, a quarter less, half: "derh sau" 150, "dhai hazar" 2,500, "sawa lakh" 125,000, "paune do sau" 175 |
 
-A word can change its meaning with the sentence. "5 carton aaye" is goods coming in; "5 carton gaye" needs the question where they went. When two meanings lead to different records, ask.
+**Who gave, who got.** The small word behind the name tells the direction of money and goods. "X ne diye" (X gave): the money came to the shop, so X is a customer who paid. "X ko diye" (given to X): money went out, to a supplier or a worker. "X ko 5 mug diye": goods sold to X. "X se maal aaya": goods came from the supplier X.
+
+When two meanings would make two different records and the sentence does not decide, ask.

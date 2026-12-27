@@ -4,7 +4,7 @@ import { problem } from "../problems.js";
 import { defineTool } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { LEDGER_WORDS, ledgerTable, ORDER_NAMES, orderTable, orderState, rateListTable, rateTable, saleTable, saleView } from "../views.js";
-import { ALL, BOOKS, HEADS, maybeMoney, method, money, note, page, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
+import { ALL, BOOKS, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { eachSize, itemsBesideSets, SELL_SIZES, ALL_SIZES, soldSets, withSets } from "./goods.js";
 import { daysOf, OFFERS, openOrder, openSale, ORDERS, saleForModel, sees, WRONG_DAYS } from "./reading.js";
 import { personForModel, remember } from "./shared.js";
@@ -15,13 +15,15 @@ const P = "00000000-0000-4000-8000-000000000001";
 const C = "00000000-0000-4000-8000-000000000006";
 const saleNo = z.number().int().positive().describe("The number of the sale as it is printed on the bill.");
 const orderNo = z.number().int().positive().describe("The number of the order.");
+const share = z.number().min(1).max(99).nullable().describe("Only when a share of the bill was paid and no amount was said: 50 for half. The app works out the money. Otherwise null.");
 const NOTHING_SAVED = "Nothing is saved until the person presses Allow. ";
 
 const saleItems = z.array(z.object({
   product_id: productId,
   qty,
   unit,
-  price: maybeMoney("Price for one of the unit above, when the person said one; null takes the saved price."),
+  price: maybeMoney("The price the person said, as it was said; null when none was said, then the app takes the saved price."),
+  price_per: per("this price"),
   discount: maybeMoney("Discount on this line as an amount of money; null when none was said."),
 })).min(1).max(100).describe("One entry per product that is sold.");
 const returned = z.array(z.object({ product_id: productId, qty, unit })).min(1).max(100).describe("One entry per product that comes back.");
@@ -31,7 +33,7 @@ export const listSales = defineTool({
   description:
     "Lists sales and returns of a range of days, for everybody or for one customer. " +
     "Use it for 'today's sales', 'which bills are unpaid' and 'who has to pay us'. An unpaid bill can be old: when no days were said, take from 2000-01-01 for unpaid ones. " +
-    "Do not use it for totals per product or month (the reports specialist) or for the balance of a customer (get_customer_ledger). " +
+    "Do not use it for totals per product or month (the reports specialist) or for the balance of one customer (find_person has it, get_customer_ledger shows how it came about). " +
     "Call find_person first when a customer is named. " +
     "It returns rows, total_count and complete; a cut list is not everything. For unpaid bills of everybody it also returns customers_who_owe (not to a salesman), with the whole balance of each: this answers who has to pay.",
   input: {
@@ -93,8 +95,8 @@ export const getCustomerLedger = defineTool({
   name: "get_customer_ledger", does: "read", agents: ["sales"], short: "show the ledger of a customer with the balance",
   description:
     "Shows the ledger of one customer: every sale, return and payment of the range, with the balance after each. " +
-    "Use it for 'what does this customer owe' and 'show the khata'. " +
-    "Do not use it for everybody who owes money; the reports specialist has the dues report. " +
+    "Use it for 'show the khata' and 'how did this balance come about'. " +
+    "Do not use it for the balance alone, which find_person returns, or for everybody who owes money (list_sales with unpaid). " +
     "Call find_person first. " +
     "It returns the opening balance, the rows and the closing balance; use these and never add up yourself.",
   input: { person_id: personId, ...range },
@@ -120,17 +122,18 @@ export const prepareSale = defineTool({
   name: "prepare_sale", does: "prepare", agents: ["sales"], short: "make a sale, for cash or on credit",
   description:
     `Prepares the card of a new sale. ${NOTHING_SAVED}` +
-    "Use it when goods leave the shop now. " +
-    "Do not use it for an order that is delivered later (prepare_order) or for a price offer (prepare_quotation). " +
+    "Use it when goods leave the shop now, also when they were in a price offer that the customer accepted. " +
+    "Do not use it when only a price for later is said and nothing left the shop (the stock specialist sets it), for an order that is delivered later (prepare_order) or for a price offer (prepare_quotation). " +
     "Call find_product for every product first, and find_person when a customer is named. " +
-    "Use the price the person said; null takes the saved price. Without a name and fully paid, person_id is null; on credit a customer is needed. " +
-    "It returns the total, the balance of the customer after it and warnings about stock and credit limit.",
+    "Without a name and fully paid, person_id is null; on credit a customer is needed. " +
+    "It returns the total, the balance of the customer after it, warnings about stock and credit limit, and needs_an_ok when the owner or a manager has to allow it: a low price, or credit above the limit of the customer when a salesman sells.",
   input: {
     person_id: Id.nullable().describe("The customer from find_person; null only for a fully paid sale without a name."),
     price_kind: z.enum(["retail", "wholesale"]).describe("Which saved price to take where price is null: wholesale for shops, retail for walk-in customers."),
     items: saleItems,
     bill_discount: maybeMoney("Discount on the whole bill as an amount of money; null when none was said."),
-    paid: maybeMoney("Money received now. null when the whole bill was paid, so that the app takes the total; 0 when all of it is on credit."),
+    paid: maybeMoney("Money received now. null when the whole bill was paid, so that the app takes the total, and when paid_percent is set; 0 when all of it is on credit."),
+    paid_percent: share,
     method: method.nullable().describe("How it was paid; null when paid is 0, cash when nothing was said."),
     due_on: Day.nullable().describe("The day the customer promised to pay; null when none was said."),
     date: Day.describe("Day of the sale; today unless the person said another day."),
@@ -140,8 +143,8 @@ export const prepareSale = defineTool({
   example: {
     say: "sold 5 blue mugs to Example Store, 1000 received, rest on credit",
     input: {
-      person_id: C, price_kind: "wholesale", items: [{ product_id: P, qty: 5, unit: "piece", price: null, discount: null }],
-      bill_discount: null, paid: 1000, method: "cash", due_on: null, date: "2026-01-15", note: null,
+      person_id: C, price_kind: "wholesale", items: [{ product_id: P, qty: 5, unit: "piece", price: null, price_per: null, discount: null }],
+      bill_discount: null, paid: 1000, paid_percent: null, method: "cash", due_on: null, date: "2026-01-15", note: null,
     },
   },
   busy: "Making the card",
@@ -153,7 +156,7 @@ export const prepareSale = defineTool({
       say: "1 set of the black example suit sold",
       input: {
         person_id: null, price_kind: "retail", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 1, price: null }],
-        bill_discount: null, paid: null, method: "cash", due_on: null, date: "2026-01-15", note: null,
+        bill_discount: null, paid: null, paid_percent: null, method: "cash", due_on: null, date: "2026-01-15", note: null,
       },
     },
   },
@@ -199,7 +202,7 @@ export const prepareExchange = defineTool({
     say: "the blue M of bill 1042 came back, give a black XL",
     input: {
       sale_no: 1042, back: [{ product_id: P, qty: 1, unit: "piece" }],
-      out: [{ product_id: "00000000-0000-4000-8000-000000000002", qty: 1, unit: "piece", price: null, discount: null }], sets: null,
+      out: [{ product_id: "00000000-0000-4000-8000-000000000002", qty: 1, unit: "piece", price: null, price_per: null, discount: null }], sets: null,
       settle: "money", method: "cash", note: null,
     },
   },
@@ -231,28 +234,37 @@ export const prepareCustomer = defineTool({
     "Use it for a new customer, a new phone number, area or credit limit. " +
     "Do not use it for a supplier (the purchase specialist) or for a payment (prepare_customer_payment). " +
     "Call find_person first, so that nobody is added twice. " +
-    "For a change send null for everything that stays. A salesman can add a customer, but not set a limit or an opening balance.",
+    "For a change send null for everything that stays; a limit goes away only with remove_credit_limit. A name is enough for a new customer. A salesman can add one too; a limit or old balance that was said is then left out, and the card says so. " +
+    "It returns the details before and after.",
   input: {
     person_id: Id.nullable().describe("null for a new customer; for a change the person_id from find_person."),
     name: z.string().min(1).max(80).describe("Name of the person or shop as it was said."),
     phone: z.string().max(30).nullable().describe("Phone number; null when none was said."),
     area: z.string().max(60).nullable().describe("Area or market; null when none was said."),
-    credit_limit: maybeMoney("The most this customer may owe; null when none was said. Null is no limit, 0 is no credit at all."),
-    opening_balance: maybeMoney("What the customer owed before the app was used; null when none was said."),
+    credit_limit: maybeMoney("The most this customer may owe; 0 means no credit at all. null when no limit was said: a new customer then has none, for a change it stays as it is."),
+    remove_credit_limit: z.boolean().describe("true only when the person wants no limit any more for a customer who has one; otherwise false."),
+    opening_balance: maybeMoney("What a new customer owed before the app was used; null when none was said, and always null for a change."),
   },
   roles: SELLERS, sections: ["customers"], step: 3,
-  example: { say: "add customer Example Store, limit 50 thousand", input: { person_id: null, name: "Example Store", phone: null, area: null, credit_limit: 50000, opening_balance: null } },
+  example: { say: "add customer Example Store, limit 50 thousand", input: { person_id: null, name: "Example Store", phone: null, area: null, credit_limit: 50000, remove_credit_limit: false, opening_balance: null } },
   busy: "Making the card",
   card: "customer",
-  toInput: (input, run) => ({ ...input, date: run.today }),
+  // the database refuses it too; said here, no card promises what cannot be saved
+  toInput: ({ remove_credit_limit, ...input }, run) => {
+    const whole = { ...input, no_limit: remove_credit_limit, date: run.today };
+    if (run.mine.me.role !== "salesman") return whole;
+    if (input.person_id !== null) return problem("not_allowed", "A salesman cannot change a customer or the udhaar limit.", "Say that the owner or a manager can do it.");
+    if (input.credit_limit === null && input.opening_balance === null) return whole;
+    return { ...whole, credit_limit: null, opening_balance: null, left_out: { limit: input.credit_limit, opening: input.opening_balance } };
+  },
 });
 
 export const prepareCustomerPayment = defineTool({
   name: "prepare_customer_payment", does: "prepare", agents: ["sales"], short: "record money received from a customer",
   description:
     `Prepares a card for money that a customer paid on the balance. ${NOTHING_SAVED}` +
-    "Use it when money comes in without new goods. " +
-    "Do not use it for the money paid at a sale; that is the field paid of prepare_sale. " +
+    "Use it when money comes in without new goods: the customer gave it to the shop. " +
+    "Do not use it for the money paid at a sale (the field paid of prepare_sale) or for money the shop gave to a supplier (the purchase specialist). " +
     "Call find_person first. " +
     "It returns the balance before and after.",
   input: {
@@ -309,11 +321,11 @@ const priceKind = z.enum(["retail", "wholesale"]).describe("Which saved price to
 export const listOrders = defineTool({
   name: "list_orders", does: "read", agents: ["sales"], short: "list orders or quotations",
   description:
-    "Lists orders with their day and state, or the quotations that were written. " +
+    "Lists orders with their day and state, or the quotations that were written. Also the first step when a customer accepted an offer: its products and prices are in the answer. " +
     "Use it for 'what has to be delivered', 'which orders are late' and 'show my quotations'. Open orders come with the earliest wanted day first. " +
     "Do not use it for sales; an order becomes a sale only when it is delivered. " +
     "Call find_person first when a customer is named. " +
-    "It returns rows with the first five goods of each, total_count, complete and due_today_or_late, the number of open orders whose day has come.",
+    "It returns rows with their goods (for up to three rows with product_id and the price of each, otherwise the first five by name), total_count, complete and due_today_or_late, the number of open orders whose day has come.",
   input: {
     kind: z.enum(["order", "quotation"]).describe("order for goods that are delivered later, quotation for price offers."),
     state: z.enum(["open", "delivered", "cancelled", "all"]).describe("open = still to be delivered. Take all for quotations; they have no state."),
@@ -326,6 +338,8 @@ export const listOrders = defineTool({
   async run({ kind, state, person_id, limit, offset }, run, show) {
     if (!sees(run.mine, ...(kind === "order" ? ORDERS : OFFERS))) return problem("not_allowed", `The shop does not use ${kind}s.`, "Say so plainly.");
     const { total, sum, due, rows } = await run.shop.orders({ kind, state: kind === "order" ? state : "all", person: person_id, today: run.today, limit, offset });
+    // the prices of one or a few papers, so that a sale can be made from them without asking again
+    const full = new Map(rows.length > 3 ? [] : (await Promise.all(rows.map((row) => run.shop.order(kind, row.no)))).map((order) => [order.no, order.items]));
     const checked = `${run.mine.me.role === "salesman" ? "only the own" : "all"} ${kind}s${kind === "order" ? `, state ${state}` : ""}`;
     if (rows.length === 0) return { data: { rows: [], checked, total_count: total } };
     const titles = { open: "Open orders", delivered: "Delivered orders", cancelled: "Cancelled orders", all: "Orders" };
@@ -334,7 +348,9 @@ export const listOrders = defineTool({
         checked, total_count: total, complete: offset + rows.length >= total, sum_of_all_rows_without_cancelled: sum, ...(kind === "order" ? { due_today_or_late: due } : {}),
         rows: rows.map((row) => ({
           [`${kind}_no`]: row.no, ...(kind === "order" ? { is: orderState(row).toLowerCase(), wanted_on: row.for_day } : { valid_until: row.for_day }),
-          written_on: row.day, customer: row.person ?? "none: no customer name is written on it", goods: row.items, goods_not_listed_here: Math.max(0, row.lines - row.items.length), total: row.total, written_by: row.by,
+          written_on: row.day, customer: row.person ?? "none: no customer name is written on it", ...(full.has(row.no)
+            ? { goods: full.get(row.no)!.map((item) => ({ product_id: item.product_id, name: item.name, qty: item.qty, unit: item.unit, price_per_unit: item.price, discount: item.discount, ...(item.set ? { part_of_set: item.set.name } : {}) })) }
+            : { goods: row.items, goods_not_listed_here: Math.max(0, row.lines - row.items.length) }), total: row.total, written_by: row.by,
         })),
       },
       ...(show === "table" ? { view: orderTable(kind === "order" ? titles[state] : "Price offers", kind, rows, total, run.mine.shop.currency, due > 0 ? `${due} due today or late` : null) } : {}),
@@ -358,7 +374,7 @@ export const prepareOrder = defineTool({
   roles: SELLERS, sections: ["orders"], step: 6,
   example: {
     say: "Example Store wants 2 cartons of blue mugs on Friday",
-    input: { person_id: C, price_kind: "wholesale", items: [{ product_id: P, qty: 2, unit: "carton", price: null, discount: null }], deliver_on: "2026-01-16", note: null },
+    input: { person_id: C, price_kind: "wholesale", items: [{ product_id: P, qty: 2, unit: "carton", price: null, price_per: null, discount: null }], deliver_on: "2026-01-16", note: null },
   },
   busy: "Making the card",
   card: "order",
@@ -383,11 +399,12 @@ export const prepareOrderStatus = defineTool({
   input: {
     order_no: orderNo,
     status: z.enum(["delivered", "cancelled"]).describe("What happened to the order."),
-    paid: maybeMoney("Money received at the delivery. null when the whole amount was paid, so that the app takes the total; 0 when all of it is on credit, and for a cancelled order. Ask when nothing was said about money."),
+    paid: maybeMoney("Money received at the delivery. null when the whole amount was paid, so that the app takes the total, and when paid_percent is set; 0 when it is paid later or on credit, and for a cancelled order. Ask when nothing was said about money."),
+    paid_percent: share,
     method: method.nullable().describe("How it was paid; null when nothing was paid, cash when only 'paid' was said."),
   },
   roles: HEADS, sections: ["orders"], step: 6,
-  example: { say: "order 77 is delivered, 3000 cash received", input: { order_no: 77, status: "delivered", paid: 3000, method: "cash" } },
+  example: { say: "order 77 is delivered, 3000 cash received", input: { order_no: 77, status: "delivered", paid: 3000, paid_percent: null, method: "cash" } },
   busy: "Making the card",
   card: "order_status",
   toInput: (input, run) => ({ ...input, date: run.today }),
@@ -410,7 +427,7 @@ export const prepareQuotation = defineTool({
   roles: SELLERS, sections: ["quotations"], step: 6,
   example: {
     say: "make an offer for 100 blue mugs",
-    input: { person_id: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, discount: null }], valid_until: null, note: null },
+    input: { person_id: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, price_per: null, discount: null }], valid_until: null, note: null },
   },
   busy: "Making the card",
   card: "quotation",
@@ -419,16 +436,16 @@ export const prepareQuotation = defineTool({
     text: SELL_SIZES, input: { items: itemsBesideSets("is offered"), sets: soldSets },
     example: {
       say: "make an offer for 100 blue mugs",
-      input: { person_id: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, discount: null }], sets: null, valid_until: null, note: null },
+      input: { person_id: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, price_per: null, discount: null }], sets: null, valid_until: null, note: null },
     },
   },
 });
 
-export const getRateList = defineTool({
-  name: "get_rate_list", does: "read", agents: ["sales"], short: "show the special prices of a customer or a group",
+export const getSpecialPrices = defineTool({
+  name: "get_special_prices", does: "read", agents: ["sales"], short: "show the special prices of a customer or a group",
   description:
     "Shows the special prices of one customer or one named price list, or the names of all price lists. " +
-    "Use it for 'what is his rate' and 'which price lists do we have', and before prepare_rate_list for a customer who may have special prices already. " +
+    "Use it for 'what is his rate' and 'which price lists do we have', and before prepare_special_prices for a customer who may have special prices already. " +
     "Do not use it for the normal prices (find_product). " +
     "Call find_person first when a customer is named; otherwise give the name of the list, or null in both fields for all lists. " +
     "It returns the products with their special price beside the normal ones, and who gets them.",
@@ -475,13 +492,13 @@ export const getRateList = defineTool({
   },
 });
 
-export const prepareRateList = defineTool({
-  name: "prepare_rate_list", does: "prepare", agents: ["sales"], short: "set special prices for customers",
+export const prepareSpecialPrices = defineTool({
+  name: "prepare_special_prices", does: "prepare", agents: ["sales"], short: "set special prices for customers",
   description:
     `Prepares a card with special prices for one customer or a group. Every later sale, order and quotation to them takes these prices. ${NOTHING_SAVED}` +
     "Use it when somebody always gets another price. A list with this name that exists gets these prices and customers added; the others in it stay. " +
     "Do not use it for a price of one sale (the field price of prepare_sale) or for the normal price (the stock specialist). It cannot take a price or a customer off a list; the page Orders & price offers does that. " +
-    "Call find_person and find_product first, and get_rate_list for a customer whose details show a price list already: use the name of that list. " +
+    "Call find_person and find_product first, and get_special_prices for a customer whose details show a price list already: use the name of that list. " +
     "It returns the special prices beside the normal ones and warns when one is below the buy price, or when a customer leaves another list.",
   input: {
     name: z.string().min(1).max(60).describe("Name of the list; the customer's name when it is for one."),

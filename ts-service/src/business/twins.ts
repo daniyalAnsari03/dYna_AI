@@ -1,0 +1,55 @@
+import type { Card } from "./cards.js";
+import type { ShownCard } from "./drafts.js";
+import { problem, type Problem } from "./problems.js";
+import type { DraftKind } from "./store.js";
+
+/**
+ * The same work on two cards: a correction that forgot the card it corrects, or
+ * one sale prepared twice. The first try is stopped with the question which of
+ * both it is; the second try makes the card, with a warning on it.
+ */
+
+type Open = Pick<ShownCard, "id" | "kind" | "card">;
+
+const productsOf = (card: Card): string[] => (card.table?.rows ?? []).map(([first]) => (typeof first === "string" ? first : "")).filter((name) => name !== "");
+/** Is it about the same person or product? */
+function sameSubject(a: Card, b: Card): boolean {
+  if (a.name !== null || b.name !== null) return a.name === b.name;
+  const names = new Set(productsOf(a));
+  return productsOf(b).some((name) => names.has(name));
+}
+
+export class Twins {
+  private readonly open: Open[];
+  /** made in this answer, with what they save */
+  private readonly own = new Map<string, string>();
+  private readonly asked = new Set<string>();
+  private wanted = "";
+
+  constructor(open: readonly Open[]) {
+    this.open = [...open];
+  }
+
+  isOpen(id: unknown): boolean {
+    return this.open.some((card) => card.id === id);
+  }
+
+  check(kind: DraftKind, card: Card, payload: unknown): Problem | string | null {
+    this.wanted = JSON.stringify(payload);
+    // two jobs in one message are normal; exactly the same one twice is not
+    const twin = [...this.open].reverse().find((item) => item.kind === kind
+      && (this.own.has(item.id) ? this.own.get(item.id) === this.wanted : sameSubject(item.card, card)));
+    if (twin === undefined) return null;
+    if (this.asked.has(twin.id)) return "Another card like this is still open. If both are the same, press Allow on only one of them.";
+    this.asked.add(twin.id);
+    return problem("open_card", `The card "${[twin.card.title, twin.card.name].filter((part) => part !== null).join(" ")}" is still open, with the id ${twin.id}. No new card was made.`,
+      "When the person corrects or repeats that card, call this tool again with its id in replaces_card. When it is a second, separate job, call it again exactly as before.");
+  }
+
+  add(card: Open, replaces: string | null): void {
+    const old = this.open.findIndex((item) => item.id === replaces);
+    if (old >= 0) this.open.splice(old, 1);
+    this.open.push(card);
+    this.own.set(card.id, this.wanted);
+  }
+}

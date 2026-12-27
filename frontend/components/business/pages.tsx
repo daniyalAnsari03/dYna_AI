@@ -114,7 +114,7 @@ function Overview({ business }: { business: MyBusiness }) {
               href="/business/checks"
               left={<IconBox name="hand" />}
               title={data.asks === 1 ? "1 person waits for your OK" : `${data.asks} people wait for your OK`}
-              sub="They want to sell below the normal price"
+              sub="They need your OK for a sale"
               right={<Pill tone="bad">10 minutes</Pill>}
             />
           )}

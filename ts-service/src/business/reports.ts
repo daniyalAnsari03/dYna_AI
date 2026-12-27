@@ -351,11 +351,15 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
   ];
   report.rows = found.rows.slice(0, KEPT).map((row) => [row.name, row.stock, row.base_unit, row.value, ...(idle ? [] : [share(row.value, found.value)]), row.last_sale]);
   report.total = found.total;
+  // goods that came into the shop during these days can be unsold too; they are no old stock yet
+  const fresh = idle ? (await shop.stockWorth("value", days, today, zone)).rows
+    .filter((row) => row.last_sale === null && !found.rows.some((old) => old.product_id === row.product_id)).map((row) => row.name) : [];
+  if (fresh.length > 0) report.remarks.push(`Not sold yet, but in the shop for less than ${plural(days, "day", "days")}: ${fresh.slice(0, 12).join(", ")}${fresh.length > 12 ? ` and ${fresh.length - 12} more` : ""}.`);
   if (found.unknown_products > 0) report.remarks.push(`${plural(found.unknown_products, "product has", "products have")} goods have no buy price. They are counted as 0.`);
   return {
     report,
     data: {
-      ...(idle ? { without_a_sale_for_days: days } : {}), products: found.products ?? found.total, value_at_buy_price: found.value, products_with_an_unknown_buy_price: found.unknown_products,
+      ...(idle ? { without_a_sale_for_days: days, never_sold_yet_but_newer_than_that: fresh.slice(0, FOR_MODEL) } : {}), products: found.products ?? found.total, value_at_buy_price: found.value, products_with_an_unknown_buy_price: found.unknown_products,
       rows: found.rows.slice(0, FOR_MODEL).map((row) => ({
         product_id: row.product_id, name: row.name, stock: row.stock, unit: row.base_unit, value: row.value, last_sale: row.last_sale ?? "never sold",
         ...(idle ? { days_without_a_sale: daysBetween(row.since, today) } : {}),

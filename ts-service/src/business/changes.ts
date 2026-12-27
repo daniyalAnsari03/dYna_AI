@@ -30,14 +30,17 @@ function counted({ difference }: Details, cash: Cash): string {
 }
 
 const named = (what: string): [string, (details: Details) => string[]] => [what, (d) => [text(d.name)]];
+/** An OK is about a low price, about udhaar above the limit of a customer, or both. */
+const asked = (d: Details, cash: Cash) => [text(d.name), ...(typeof d.percent === "number" ? [`${count(d.percent)}% less`] : []),
+  ...(typeof d.owed === "number" ? [`udhaar ${cash(d.owed)}, limit ${cash(d.credit_limit)}`] : [])];
 /** action: what happened, and how its details are written */
 const WORDS: Record<string, [string, (details: Details, cash: Cash) => string[]]> = {
   "shop.created": named("Created the business"),
   "shop.updated": ["Changed the business settings", (d) => [Object.keys(d).join(", ")]],
   "member.limit": ["Changed a discount limit", (d) => [text(d.name), `${typeof d.from === "number" ? `${count(d.from)}%` : "no limit"} to ${typeof d.to === "number" ? `${count(d.to)}%` : "no limit"}`]],
   "check.seen": ["Checked a sale", (d) => [`sale ${count(d.no)}`]],
-  "ask.allowed": ["Allowed a lower price", (d) => [text(d.name), `${count(d.percent)}% less`]],
-  "ask.refused": ["Did not allow a lower price", (d) => [text(d.name), `${count(d.percent)}% less`]],
+  "ask.allowed": ["Gave an OK", asked],
+  "ask.refused": ["Did not give an OK", asked],
   "invite.created": ["Added a person to the team", (d) => [text(d.name), role(d.role)]],
   "invite.renewed": named("Made a new team link"),
   "invite.cancelled": named("Cancelled a team link"),

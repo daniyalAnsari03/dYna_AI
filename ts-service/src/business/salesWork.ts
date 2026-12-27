@@ -2,6 +2,7 @@ import { emptyCard, orDash, type Card, type Cell } from "./cards.js";
 import type { CustomerInput, CustomerPaymentInput, SaleCancelInput, SaleInput, SaleReturnInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundMoney, roundQty } from "./rules/money.js";
+import { isTotal, rateOf, valueOf } from "./rules/per.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { warnTogether } from "./rules/variants.js";
 import { warnElsewhere } from "./placeWork.js";
@@ -62,6 +63,7 @@ export async function customer(input: CustomerInput, desk: Desk, extra: Extra): 
   }
   if (!isDay(input.date)) return NO_DAY;
   const keep = extra.full === true ? null : old;
+  if (input.no_limit === true && input.credit_limit !== null) return problem("two_limits", "There is a new limit, and also no limit.", "Send the limit, or remove_credit_limit, not both.");
   const name = squash(input.name).slice(0, 80);
   if (name === "") return problem("missing_name", "A customer needs a name.", "Ask for the name.");
   if (old !== null && input.opening_balance !== null) {
@@ -71,16 +73,21 @@ export async function customer(input: CustomerInput, desk: Desk, extra: Extra): 
     name,
     phone: clean(input.phone, 30) ?? keep?.phone ?? null,
     area: clean(input.area, 60) ?? keep?.area ?? null,
-    credit_limit: input.credit_limit === null ? (keep?.credit_limit ?? null) : roundMoney(input.credit_limit),
+    credit_limit: input.no_limit === true ? null : input.credit_limit === null ? (keep?.credit_limit ?? null) : roundMoney(input.credit_limit),
   };
   const card = emptyCard(old === null ? "Save this customer?" : "Save these changes?", old?.name ?? name);
+  const limitOf = (value: number | null) => (value === null ? "No limit" : money(value, currency));
   const rows: [string, string, string][] = [
     ["Name", old?.name ?? "—", name],
     ["Phone", old?.phone ?? "—", next.phone ?? "—"],
     ["Area", old?.area ?? "—", next.area ?? "—"],
-    ["Udhaar limit", orDash(old?.credit_limit, (v) => money(v, currency)), orDash(next.credit_limit, (v) => money(v, currency))],
+    ["Udhaar limit", old === null ? "—" : limitOf(old.credit_limit), old === null ? orDash(next.credit_limit, (v) => money(v, currency)) : limitOf(next.credit_limit)],
   ];
   const opening = input.opening_balance === null ? 0 : roundMoney(input.opening_balance);
+  if (input.left_out !== undefined) {
+    const parts = [...(input.left_out.limit === null ? [] : [`udhaar limit ${money(input.left_out.limit, currency)}`]), ...(input.left_out.opening === null ? [] : [`old udhaar ${money(input.left_out.opening, currency)}`])];
+    card.warnings.push(`Not on this card: ${parts.join(" and ")}. The owner or a manager can add it.`);
+  }
   if (old === null) {
     for (const [label, , value] of rows) if (label !== "Name" && value !== "—") card.lines.push({ label, value });
     if (opening !== 0) card.lines.push({ label: "Old udhaar", value: money(opening, currency) });
@@ -122,6 +129,7 @@ export async function priced(input: Pick<SaleInput, "items" | "sets" | "price_ki
 
   const lines: Line[] = [];
   const cheap = new Map<string, Product>();
+  const atRetail = new Set<string>(sets.at_retail);
   const leaving = new Map<string, number>();
   for (const item of items) {
     const product = found.get(item.product_id);
@@ -141,13 +149,25 @@ export async function priced(input: Pick<SaleInput, "items" | "sets" | "price_ki
     }
     const rate = item.price === null ? special.get(product.id) : undefined;
     if (rate !== undefined) rates = list!.name;
-    const saved = rate ?? product[input.price_kind];
+    // a product that has only one price is sold at it, and the card says so; the lower one is never taken by itself
+    const onlyRetail = rate === undefined && input.price_kind === "wholesale" && product.wholesale === null && product.retail !== null;
+    if (item.price === null && onlyRetail) atRetail.add(product.name);
+    const saved = rate ?? (onlyRetail ? product.retail : product[input.price_kind]);
     if (item.price === null && saved === null) {
-      return problem("no_price", `${product.name} has no ${input.price_kind} price.`, "Ask for the price of this sale.");
+      const other = product[input.price_kind === "retail" ? "wholesale" : "retail"];
+      return problem("no_price", `${product.name} has no ${input.price_kind} price.${other === null ? "" : ` The ${input.price_kind === "retail" ? "wholesale" : "retail"} price is ${money(other, desk.currency)}.`}`,
+        other === null ? "Ask for the price of this sale." : "Ask in one question whether the other price is right for this sale, and say it. Then send it in price.");
     }
-    const price = roundMoney(item.price ?? saved! * unit.contains);
+    // "2 thaan at 480 a gaz", or one amount for the whole line
+    const said = item.price === null || item.price_per === null || item.price_per === undefined ? null : { amount: item.price, per: item.price_per };
+    const value = said === null ? null : valueOf(said.amount, said.per, base, product);
+    if (said !== null && value === null) return problem("unknown_unit", `${product.name} is not sold by ${squash(said.per).slice(0, 30)}.`, `Its units are: ${unitNames(product).join(", ")}. Ask what the price is for.`);
+    const { price, rounding } = value === null ? { price: roundMoney(item.price ?? saved! * unit.contains), rounding: 0 } : rateOf(value, count);
+    if (said !== null) {
+      card.lines.push({ label: `Price of ${product.name}`, value: `${isTotal(said.per) ? `${money(value!, currency)} for ${qty(count)} ${unit.name} = ${money(price, currency)} per ${unit.name}` : `${money(said.amount, currency)} per ${squash(said.per)}`}${rounding === 0 ? "" : `, less ${money(rounding, currency)} rounding`}` });
+    }
     const full = roundMoney(count * price);
-    const discount = roundMoney(item.discount ?? 0);
+    const discount = roundMoney((item.discount ?? 0) + rounding);
     if (discount > full) return problem("wrong_discount", `The discount on ${product.name} is more than its price.`, "Ask for the discount again.");
     lines.push({ product, qty: count, unit: unit.name, base, price, discount, total: roundMoney(full - discount) });
     leaving.set(product.id, roundQty((leaving.get(product.id) ?? 0) + base));
@@ -156,6 +176,7 @@ export async function priced(input: Pick<SaleInput, "items" | "sets" | "price_ki
       cheap.set(product.id, product);
     }
   }
+  if (atRetail.size > 0) card.lines.push({ label: "Retail price used", value: `${[...atRetail].join(", ")}: no wholesale price is saved` });
   card.warnings.push(...sets.warnings, ...warnTogether([...cheap.values()],
     (item) => `${item.name}: this price is below the buy price ${money(item.cost!, currency)} per ${item.base_unit}.`,
     (name, parts) => `${name}: this price is below the buy price for ${parts}.`));
@@ -203,7 +224,8 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
   if (billDiscount > subtotal) return problem("wrong_discount", "The discount is more than the whole bill.", "Ask for the discount again.");
   const total = roundMoney(subtotal - billDiscount);
   if (total > MAX_MONEY) return problem("wrong_quantity", "This bill is too large.", "Ask for the quantities and prices again.");
-  const paid = input.paid === null ? total : roundMoney(input.paid);
+  const share = input.paid_percent ?? null;
+  const paid = share !== null ? roundMoney((total * share) / 100) : input.paid === null ? total : roundMoney(input.paid);
   if (paid > total) {
     return problem("paid_too_much", `The bill is ${money(total, currency)}, but ${money(paid, currency)} was paid.`,
       buyer === null ? "Ask how much was really kept; change that was given back is not counted." : "Record the bill as fully paid, and the rest with prepare_customer_payment if the customer leaves it as an advance.");
@@ -227,6 +249,12 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
     if (total > paid && buyer.credit_limit !== null && after > buyer.credit_limit) {
       card.warnings.push(`${buyer.name} will have ${money(after, currency)} udhaar. The limit is ${money(buyer.credit_limit, currency)}.`);
     }
+  }
+  if (buyer !== null) {
+    // written twice by mistake: named customers rarely buy for the same amount twice on one day
+    const { rows } = await desk.shop.sales({ from: input.date, to: input.date, person: buyer.id, state: "all", limit: 50, offset: 0 });
+    const twice = rows.find((row) => row.kind === "sale" && !row.cancelled && row.total === total);
+    if (twice !== undefined) card.warnings.push(`Maybe saved before: sale ${twice.no} of ${shortDay(twice.day)} to ${buyer.name} has the same total.`);
   }
   const note = clean(input.note, 300);
   if (note !== null) card.lines.push({ label: "Note", value: note });

@@ -21,7 +21,8 @@ import { Leave, WithBusiness } from "./WithBusiness";
 
 /** "Please check": sales below the normal price, and who waits for an OK. */
 
-export const watches = (business: MyBusiness) => leads(business) && business.shop.sections.includes("watch");
+/** Also without the price check: a question about udhaar above the limit is answered here. */
+export const watches = (business: MyBusiness) => leads(business);
 export const ChecksPage = () => <WithBusiness>{(business) => (watches(business) ? <Checks business={business} /> : <Leave />)}</WithBusiness>;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -75,7 +76,7 @@ function Checks({ business }: { business: MyBusiness }) {
               <Row
                 key={ask.id}
                 left={<IconBox name="hand" />}
-                title={`${ask.name}: ${cash(ask.cut, currency)} (${percentText(ask.percent)}) less`}
+                title={`${ask.name}: ${[ask.limit === null ? "" : `${cash(ask.cut, currency)} (${percentText(ask.percent)}) less`, ask.owed === null ? "" : `udhaar ${cash(ask.owed, currency)}`].filter(Boolean).join(", ")}`}
                 sub={[ask.person ?? "Without a name", ask.total === null ? "" : `total ${ask.total}`].filter(Boolean).join(", ")}
                 right={<span className="flex items-center gap-2 text-[13.5px]"><TimeLeft key={ask.until} seconds={ask.left} /><Chevron /></span>}
                 onClick={() => openDialog({ kind: "ask", id: ask.id })}
