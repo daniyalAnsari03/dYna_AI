@@ -3,28 +3,29 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import Icon from "@/components/ui/icons";
 import { businessErrorMessage } from "@/lib/businessApi";
-import { billFile } from "@/lib/businessSales";
+import { billFile, type Sale } from "@/lib/businessSales";
 import type { ShownCard } from "@/lib/businessWork";
 import { canShareFiles, saveFile, shareFile } from "@/lib/nativeApp";
 import { ErrorLine } from "./parts";
 
 const never = () => () => undefined;
 
-/** The bill of the sale that a card saved: the last row of the same card. No model, the server makes the PDF. */
-export function BillRow({ bill: { no, note, total, due } }: { bill: NonNullable<ShownCard["bill"]> }) {
+/** Share and Download of a bill: two round buttons, and the words under them. No model, the server makes the PDF. */
+export function useBillButtons({ no, kind }: Pick<Sale, "no" | "kind">) {
   const [busy, setBusy] = useState<"share" | "download" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [again, setAgain] = useState(false);
   const shares = useSyncExternalStore(never, canShareFiles, () => false);
   /** kept only for the second press; otherwise the bill is always made new */
   const ready = useRef<File | null>(null);
+  const name = kind === "return" ? `Return ${no}` : `Bill ${no}`;
 
   const press = async (what: "share" | "download") => {
     setBusy(what);
     setError(null);
     setAgain(false);
     try {
-      const file = ready.current ?? (await billFile(no));
+      const file = ready.current ?? (await billFile({ no, kind }));
       ready.current = null;
       if (what === "download") await saveFile(file, file.name);
       else if ((await shareFile(file)) === "again") {
@@ -38,11 +39,34 @@ export function BillRow({ bill: { no, note, total, due } }: { bill: NonNullable<
     }
   };
   const button = (what: "share" | "download", label: string) => (
-    <button type="button" disabled={busy !== null} aria-label={`${label} Bill ${no}`} title={label} aria-busy={busy === what} onClick={() => void press(what)} className="biz-download ui-focus hover:bg-card-strip disabled:opacity-60">
+    <button type="button" disabled={busy !== null} aria-label={`${label} ${name}`} title={label} aria-busy={busy === what} onClick={() => void press(what)} className="biz-download ui-focus hover:bg-card-strip disabled:opacity-60">
       <Icon name={what === "share" ? "forward" : "download"} strokeWidth={2} className={busy === what ? "animate-pulse" : undefined} />
     </button>
   );
 
+  return {
+    buttons: (
+      <div className="biz-pills">
+        {shares && button("share", "Share")}
+        {button("download", "Download")}
+      </div>
+    ),
+    foot: (again || error !== null) && (
+      <div className="biz-foot">
+        {again && (
+          <p role="status" className="text-[13px] leading-[1.45] text-text-secondary">
+            The bill is ready. Press Share again.
+          </p>
+        )}
+        <ErrorLine>{error}</ErrorLine>
+      </div>
+    ),
+  };
+}
+
+/** The bill of the sale that a card saved: the last row of the same card. */
+export function BillRow({ bill: { no, note, total, due } }: { bill: NonNullable<ShownCard["bill"]> }) {
+  const { buttons, foot } = useBillButtons({ no, kind: "sale" });
   return (
     <section aria-label={`Bill ${no}`} className="ui-fade-in border-t border-card-line">
       <div className="biz-head biz-bill">
@@ -57,21 +81,9 @@ export function BillRow({ bill: { no, note, total, due } }: { bill: NonNullable<
           <p className="biz-title">{total}</p>
           {due !== undefined && <p className={`biz-sub ${due === null ? "" : "!text-bad"}`}>{due === null ? "Paid" : `${due} due`}</p>}
         </div>
-        <div className="biz-pills">
-        {shares && button("share", "Share")}
-        {button("download", "Download")}
-        </div>
+        {buttons}
       </div>
-      {(again || error !== null) && (
-        <div className="biz-foot">
-          {again && (
-            <p role="status" className="text-[13px] leading-[1.45] text-text-secondary">
-              The bill is ready. Press Share again.
-            </p>
-          )}
-          <ErrorLine>{error}</ErrorLine>
-        </div>
-      )}
+      {foot}
     </section>
   );
 }

@@ -5,12 +5,12 @@ import Icon from "@/components/ui/icons";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { downloadChatReport } from "@/lib/businessMoney";
 import { downloadOrder } from "@/lib/businessOrders";
-import { downloadBill } from "@/lib/businessSales";
 import type { BillView, ReportView } from "@/lib/businessWork";
+import { useBillButtons } from "./BillRow";
 import { CardShell } from "./CardContent";
 import { ErrorLine } from "./parts";
 
-function wordsOf(view: BillView | ReportView): { mark: "PDF" | "XLS"; sub: string; run: () => Promise<void>; side: string | null; under: string | null; red: boolean } {
+function wordsOf(view: BillView | ReportView): { mark: "PDF" | "XLS"; sub: string; run: (() => Promise<void>) | null; side: string | null; under: string | null; red: boolean } {
   if (view.type === "report") {
     const excel = view.format === "excel";
     return {
@@ -22,11 +22,12 @@ function wordsOf(view: BillView | ReportView): { mark: "PDF" | "XLS"; sub: strin
       red: false,
     };
   }
-  const { no, paper, title, total, due, state } = view;
+  const { no, paper, total, due, state } = view;
   return {
     mark: "PDF",
     sub: view.note ?? "",
-    run: () => (paper !== undefined ? downloadOrder(paper, no) : downloadBill({ no, kind: title.startsWith("Return") ? "return" : "sale" })),
+    // the bill of a sale or a return has its own two buttons, Share and Download
+    run: paper !== undefined ? () => downloadOrder(paper, no) : null,
     side: total ?? null,
     under: due !== undefined ? `${due} due` : state === "paid" ? "Paid" : state === "cancelled" ? "Cancelled" : null,
     red: due !== undefined || state === "cancelled",
@@ -38,7 +39,9 @@ export function FileCard({ view }: { view: BillView | ReportView }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { mark, sub, run, side, under, red } = wordsOf(view);
+  const bill = useBillButtons({ no: view.type === "bill" ? view.no : 0, kind: view.title.startsWith("Return") ? "return" : "sale" });
   const save = async () => {
+    if (run === null) return;
     setBusy(true);
     setError(null);
     try {
@@ -52,7 +55,7 @@ export function FileCard({ view }: { view: BillView | ReportView }) {
   return (
     <section aria-label={view.title} className="ui-step-in min-w-0">
       <CardShell>
-        <div className="biz-head">
+        <div className={`biz-head ${run === null ? "biz-bill" : ""}`}>
           <span aria-hidden="true" className="biz-mark biz-file bg-btn text-btn-text">
             {mark}
           </span>
@@ -66,11 +69,16 @@ export function FileCard({ view }: { view: BillView | ReportView }) {
               {under !== null && <p className={`biz-sub ${red ? "!text-bad" : ""}`}>{under}</p>}
             </div>
           )}
-          <button type="button" disabled={busy} aria-label={`Download ${view.title}`} onClick={() => void save()} className="biz-download ui-focus hover:bg-card-strip disabled:opacity-60">
-            <Icon name="download" strokeWidth={2} />
-            <span>{busy ? "Making it…" : "Download"}</span>
-          </button>
+          {run === null ? (
+            bill.buttons
+          ) : (
+            <button type="button" disabled={busy} aria-label={`Download ${view.title}`} onClick={() => void save()} className="biz-download ui-focus hover:bg-card-strip disabled:opacity-60">
+              <Icon name="download" strokeWidth={2} />
+              <span>{busy ? "Making it…" : "Download"}</span>
+            </button>
+          )}
         </div>
+        {run === null && bill.foot}
         {error !== null && (
           <div className="biz-foot">
             <ErrorLine>{error}</ErrorLine>

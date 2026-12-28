@@ -113,11 +113,13 @@ export function listSales(query: { from: string; to: string; state: SaleState; o
   return tsRequest<Page<SaleRow> & { sum: number; open: number }>(`/business/sales?${params}`);
 }
 export const getSale = (no: number) => tsRequest<Sale>(`/business/sales/${no}`);
-export const downloadBill = ({ no, kind }: Pick<Sale, "no" | "kind">) =>
-  downloadFile(`/business/sales/${no}/bill`, `${kind === "return" ? "return" : "bill"}-${no}.pdf`);
+const billName = ({ no, kind }: Pick<Sale, "no" | "kind">) => `${kind === "return" ? "return" : "bill"}-${no}.pdf`;
+
+export const downloadBill = (sale: Pick<Sale, "no" | "kind">) => downloadFile(`/business/sales/${sale.no}/bill`, billName(sale));
 
 /** The bill as a file, for the share sheet. */
-export const billFile = async (no: number) => new File([await readFile(`/business/sales/${no}/bill`)], `bill-${no}.pdf`, { type: "application/pdf" });
+export const billFile = async (sale: Pick<Sale, "no" | "kind">) =>
+  new File([await readFile(`/business/sales/${sale.no}/bill`)], billName(sale), { type: "application/pdf" });
 
 export function listCustomers(query: { query: string; owing: boolean; offset: number; limit?: number }) {
   const params = new URLSearchParams({ query: query.query, owing: String(query.owing), limit: String(query.limit ?? 50), offset: String(query.offset) });
