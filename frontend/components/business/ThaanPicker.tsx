@@ -5,6 +5,7 @@ import { choosable, groupTitle, questionIn, readStock, stockWord, sum, type Choi
 import { useBusiness } from "@/lib/businessStore";
 import { amount, withChoices } from "@/lib/businessWork";
 import { isApiError } from "@/lib/errors";
+import { Named } from "./DataView";
 import { ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
 import { startOf, THAAN, THAANS } from "./StockTable";
 import { useLoaded } from "./useLoaded";
@@ -79,7 +80,7 @@ function Picker({ question, busy, onPick, onBack }: { question: StockQuestion; b
     <section aria-label={`Which thaan of ${name}`} className="flex flex-col gap-3.5">
       <div>
         <h3 className="font-semibold">From which thaan?</h3>
-        <p className="mt-0.5 leading-[1.5] text-text-secondary">{name}, {typeof count === "number" ? `${count} thaan` : `${amount(need)} ${unit}`}</p>
+        <p className="mt-0.5 leading-[1.5] text-text-secondary"><Named name={name}>{`${name}, ${typeof count === "number" ? `${count} thaan` : `${amount(need)} ${unit}`}`}</Named></p>
       </div>
       {groups.map(({ at, thaans, loose: rest }) => (
         <div key={at}>

@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
-import { across, cellKey, colourIn, holds, ownWord, same } from "@/lib/businessStyles";
+import { across, cellKey, holds, ownWord, same } from "@/lib/businessStyles";
 import { hueOf } from "@/lib/businessColours";
 import { amount } from "@/lib/businessWork";
 import { BOX } from "./parts";
@@ -17,17 +17,6 @@ export function Dot({ colour }: { colour: string | null | undefined }) {
   if (hue === undefined) return null;
   return <span aria-hidden="true" className="inline-block size-[13px] shrink-0 rounded-full border border-outline" style={{ background: hue }} />;
 }
-
-/** A product name with the box of its colour. */
-export const Named = ({ name }: { name: string }) => {
-  const colour = colourIn(name);
-  return colour === null ? <>{name}</> : (
-    <span className="inline-flex max-w-full items-center gap-2">
-      <Dot colour={colour} />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-    </span>
-  );
-};
 
 const CHIP = "ui-focus inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 max-lg:h-[40px] max-lg:rounded-[20px] max-lg:px-3.5";
 export function Chip({ on, dot, x = false, label, onClick, children }: { on: boolean; dot?: string; x?: boolean; label?: string; onClick: () => void; children: ReactNode }) {

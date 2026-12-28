@@ -1,6 +1,7 @@
 import { tsRequest } from "./api";
 import type { MyBusiness, Role } from "./business";
 import type { Customer, Method, Page, SaleItem } from "./businessSales";
+import { coloursIn, joined } from "./businessStyles";
 import { downloadFile, zone, send as sendWith, type ShownCard } from "./businessWork";
 
 /** Orders, quotations, price lists and areas of dYna Business: the shapes and the calls. */
@@ -84,6 +85,9 @@ export function goodsText({ items, lines }: Pick<OrderRow, "items" | "lines">, m
   const shown = items.slice(0, most).map((item) => `${item.qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} ${item.unit} ${item.name}`);
   return `${shown.join(", ")}${lines > shown.length ? ` and ${lines - shown.length} more` : ""}`;
 }
+
+/** The colours of the goods of an order, also of those that the text does not name. */
+export const goodsColours = ({ items }: Pick<OrderRow, "items">): string[] => joined(items.flatMap((item) => coloursIn(item.name)));
 
 /** The pill of an order: an open one also says when it is late. */
 export function orderPill({ kind, state, for_day }: Pick<OrderRow, "kind" | "state" | "for_day">, today: string): { text: string; bad: boolean } | null {

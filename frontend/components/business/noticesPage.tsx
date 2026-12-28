@@ -11,6 +11,7 @@ import {
   type DeviceState, type Notice, type NoticeChanges, type NoticeKind, type NoticeList, type NoticeSettings,
 } from "@/lib/businessNotices";
 import { NOTICES } from "./Bell";
+import { Named } from "./DataView";
 import { Empty, Head, Lines, More, TOGGLE, usePages } from "./listParts";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row, TITLE } from "./parts";
 import { FIELD, LABEL } from "./SetupFields";
@@ -21,6 +22,9 @@ import { WithBusiness } from "./WithBusiness";
 
 export const NoticesPage = () => <WithBusiness>{(business) => <Notices business={business} />}</WithBusiness>;
 export const NoticeSettingsPage = () => <WithBusiness>{(business) => <SettingsView business={business} />}</WithBusiness>;
+
+/** "Lawn, Red is low": the news of a product shows its colour. */
+const titleOf = ({ kind, title }: Notice) => (kind === "stock" ? <Named name={title.replace(/ is (low|finished)$/, "")}>{title}</Named> : title);
 
 function Notices({ business }: { business: MyBusiness }) {
   const router = useRouter();
@@ -81,8 +85,8 @@ function Notices({ business }: { business: MyBusiness }) {
                   <Row
                     key={row.id}
                     left={<IconBox name={KIND[row.kind].icon} />}
-                    title={isRead(row) ? row.title : <><span className="font-semibold">{row.title}</span><span className="sr-only">, new</span></>}
-                    sub={row.body}
+                    title={isRead(row) ? titleOf(row) : <><span className="font-semibold">{titleOf(row)}</span><span className="sr-only">, new</span></>}
+                    sub={row.kind === "stock" ? <Named name={row.body.replace(/\.$/, "")}>{row.body}</Named> : row.body}
                     right={
                       <span className="flex shrink-0 items-center gap-2 text-[12.5px] tabular-nums text-text-secondary">
                         {day === "Today" || day === "Yesterday" ? clockOf(row.at) : whenText(row.at)}

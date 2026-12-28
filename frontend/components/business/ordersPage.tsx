@@ -4,10 +4,11 @@ import { useState, type ReactNode } from "react";
 import { leads, type MyBusiness } from "@/lib/business";
 import { useStockVersion } from "@/lib/businessChats";
 import { openDialog, type BusinessDialogState } from "@/lib/businessDialogs";
-import { goodsText, hasAreas, listAreas, listOrders, listRates, quotes, takesOrders, type OrderKind, type OrderList, type OrderRow, type OrderState } from "@/lib/businessOrders";
+import { goodsColours, goodsText, hasAreas, listAreas, listOrders, listRates, quotes, takesOrders, type OrderKind, type OrderList, type OrderRow, type OrderState } from "@/lib/businessOrders";
 import { dayLabel } from "@/lib/businessSales";
 import { amount } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { Named } from "./DataView";
 import { Bar, Empty, Filter, Head, Lines, More, PressTable, Short, TOGGLE, usePages } from "./listParts";
 import { OrderPill } from "./OrderForms";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
@@ -106,7 +107,7 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
                   key={row.no}
                   left={<IconBox name={isOrder ? "truck" : "file"} />}
                   title={nameOf(row)}
-                  sub={`${row.no}, ${goodsText(row, 1)}${row.for_day === null ? "" : `, ${isOrder ? "for" : "until"} ${dayLabel(row.for_day)}`}`}
+                  sub={<Named name={goodsText(row, 1)} colours={goodsColours(row)}>{`${row.no}, ${goodsText(row, 1)}${row.for_day === null ? "" : `, ${isOrder ? "for" : "until"} ${dayLabel(row.for_day)}`}`}</Named>}
                   right={
                     <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
                       {amount(row.total)}
@@ -130,7 +131,7 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
                   row.no,
                   <span key="day" className="whitespace-nowrap">{dayLabel(row.day)}</span>,
                   nameOf(row),
-                  <span key="goods" className="text-text-secondary">{goodsText(row)}</span>,
+                  <span key="goods" className="text-text-secondary"><Named name={goodsText(row)} colours={goodsColours(row)} /></span>,
                   <span key="for" className="whitespace-nowrap">{row.for_day === null ? "—" : dayLabel(row.for_day)}</span>,
                   amount(row.total),
                   <OrderPill key="state" order={row} />,

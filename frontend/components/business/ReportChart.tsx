@@ -4,6 +4,7 @@ import { useState, type PointerEvent } from "react";
 import { smoothLine, tickStep } from "@/components/costs/DailyChart";
 import type { Chart } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { Named } from "./DataView";
 import { BOX } from "./parts";
 
 /**
@@ -136,7 +137,7 @@ function Bars({ chart }: { chart: Chart }) {
       <div className="grid grid-cols-[minmax(70px,30%)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 text-[13px]">
         {chart.points.map((point, index) => (
           <div key={index} className="contents">
-            <span className="line-clamp-2 leading-[1.3] [overflow-wrap:anywhere]">{point.label}</span>
+            <span className="line-clamp-2 leading-[1.3] [overflow-wrap:anywhere]"><Named name={point.label} /></span>
             <span className="relative h-[18px]">
               {low < 0 && <span className="absolute -inset-y-1 border-l border-input-line" style={{ left: `${zero}%` }} />}
               <span

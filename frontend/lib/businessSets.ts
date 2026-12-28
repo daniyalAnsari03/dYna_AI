@@ -46,6 +46,9 @@ export const addSet = (requestId: string, form: SetForm) => send<Saved>("/busine
 export const editSet = (requestId: string, { id, rev }: GoodsSet, form: SetForm) => send<Saved>(`/business/sets/${id}`, "PUT", { request_id: requestId, rev, ...form });
 export const archiveSet = (requestId: string, id: string) => send<Saved>(`/business/sets/${id}/archive`, "POST", { request_id: requestId });
 
+/** The colours of a set, each once: what it holds, and what a buyer can choose. */
+export const setColours = ({ items, can }: Pick<GoodsSet, "items" | "can">): string[] => joined([...items, ...can].flatMap(({ colour }) => colour ?? []));
+
 /** "Black 1, Blue 0" or "3" */
 export const canText = (can: readonly { colour: string | null; count: number }[]) =>
   can.length === 0 ? "0" : can.map(({ colour, count }) => (colour === null ? amount(count) : `${colour} ${amount(count)}`)).join(", ");

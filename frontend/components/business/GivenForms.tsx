@@ -6,10 +6,11 @@ import type { Kind } from "@/lib/business";
 import { closeDialog, openDialog } from "@/lib/businessDialogs";
 import { checkBack, checkGive, checkSold, givenText, givenUnits, moveText, type Given } from "@/lib/businessGiven";
 import { dayLabel, listCustomers, today, type Customer, type Method } from "@/lib/businessSales";
-import { isStyle, listGoods, type Goods } from "@/lib/businessStyles";
+import { coloursOf, isStyle, listGoods, type Goods } from "@/lib/businessStyles";
 import { amount, listProducts, typedNumber, unitsOf } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
+import { Named } from "./DataView";
 import { ChoiceField, NumberField, TextField } from "./forms";
 import { BOX, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { balanceLabel, DayField, Finder, flatLines, lineOf, MethodField, personLine, saleNumber, type Line } from "./SaleForms";
@@ -80,7 +81,7 @@ export function GiveForm({ variants, busy, setBusy }: Busy & { variants: boolean
     }
     const units = unitsOf(line.product);
     return (
-      <LineBox key={at} {...common} name={line.product.name} sub={`${amount(line.product.stock)} ${line.product.base_unit} in stock${line.product.with_others ? `, ${amount(line.product.with_others)} with other shops` : ""}`}>
+      <LineBox key={at} {...common} name={line.product.name} colours={coloursOf(line.product)} sub={`${amount(line.product.stock)} ${line.product.base_unit} in stock${line.product.with_others ? `, ${amount(line.product.with_others)} with other shops` : ""}`}>
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5">
           <SmallBox label="How many" value={line.qty} after={units.length > 1 ? undefined : line.unit} className="min-w-[92px] flex-1" onChange={(qty) => change(at, { qty })} />
           <UnitSeg units={units} value={line.unit} onPick={(unit) => change(at, { unit })} />
@@ -206,7 +207,7 @@ function usePart(row: Given) {
   const field = (
     <>
       <div className={`${BOX} shrink-0`}>
-        <Row left={<IconBox name="shop" />} title={row.person} sub={`${row.name}, ${givenText(row, row.left)}, given on ${dayLabel(row.day)}`} />
+        <Row left={<IconBox name="shop" />} title={row.person} sub={<Named name={row.name}>{`${row.name}, ${givenText(row, row.left)}, given on ${dayLabel(row.day)}`}</Named>} />
       </div>
       <div className="flex gap-3">
         <NumberField label="How many" value={qty} placeholder="All" after={units.length === 1 ? unit : undefined} onChange={setQty} />

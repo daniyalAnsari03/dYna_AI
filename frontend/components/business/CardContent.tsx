@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { PART } from "@/lib/businessSales";
 import { hueOf } from "@/lib/businessColours";
-import { colourIn, coloursIn } from "@/lib/businessStyles";
+import { colourIn, coloursIn, joined } from "@/lib/businessStyles";
 import type { Card, Cell } from "@/lib/businessWork";
-import { CellText, DataTable } from "./DataView";
+import { CellText, DataTable, Named } from "./DataView";
 import { Pill } from "./parts";
 
 /** What will be saved: the server wrote every word and figure of it. This file only gives it its look. */
@@ -178,6 +178,13 @@ export function ShortSide({ card }: { card: Card }) {
   );
 }
 
+/** The colours in the value of a line that tells about goods: "Colours", "Still with …", "Retail rate used". */
+export function lineColours(label: string, value: CardLine["value"]): string[] {
+  const words = typeof value === "string" ? [value] : [value.from, value.to];
+  if (/^Colours?$/.test(label)) return joined(words.flatMap((word) => coloursIn(`: ${word}`)));
+  return /^(Still with |Retail rate used$)/.test(label) ? joined(words.flatMap(coloursIn)) : [];
+}
+
 /** headed: the name and the category already stand above */
 export function CardContent({ card, headed = false }: { card: Card; headed?: boolean }) {
   const { name, table, total, warnings } = card;
@@ -201,7 +208,7 @@ export function CardContent({ card, headed = false }: { card: Card; headed?: boo
   const lines = all.filter((line) => line !== end);
   return (
     <div className="biz-body">
-      {!headed && name !== null && <p className="biz-strong">{name}</p>}
+      {!headed && name !== null && <p className="biz-strong"><Named name={name} /></p>}
       {one !== null && <ProductBox name={one.name} colour={card.colours?.[0] ?? null} what={one.what} figure={one.figure} />}
       {colours !== null && <ColourBoxes boxes={colours} what={table!.columns[1]!.label} unit={wordOf(card, "Unit")} />}
       {one === null && colours === null && table !== null && (
@@ -226,9 +233,9 @@ export function CardContent({ card, headed = false }: { card: Card; headed?: boo
         <dl className="biz-frame biz-rows">
           {lines.map(({ label, value }, index) => (
             <div key={index}>
-              <dt>{label}</dt>
+              <dt><Named name={label} /></dt>
               <dd className={isOwed(label, value) ? "text-bad" : ""}>
-                <CellText value={value} />
+                <Named name={label} colours={lineColours(label, value)}><CellText value={value} /></Named>
               </dd>
             </div>
           ))}
@@ -238,7 +245,7 @@ export function CardContent({ card, headed = false }: { card: Card; headed?: boo
         <dl className="biz-tile biz-end">
           <dt className="biz-title min-w-0">{end.label}</dt>
           <dd className={`biz-total ${isOwed(end.label, end.value) ? "text-bad" : ""}`}>
-            <CellText value={end.value} />
+            <Named name={end.label} colours={lineColours(end.label, end.value)}><CellText value={end.value} /></Named>
           </dd>
         </dl>
       )}

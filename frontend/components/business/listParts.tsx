@@ -134,7 +134,7 @@ export function PressTable({ columns, rows }: { columns: readonly Col[]; rows: {
           <thead>
             <tr className="h-9 border-b border-card-line bg-card-strip text-[12.5px] text-text-secondary">
               {columns.map((column, index) => (
-                <th key={column.label} scope="col" className={`font-medium ${cell(index)}`}>
+                <th key={column.label} scope="col" className={`font-medium ${cell(index)} ![overflow-wrap:normal]`}>
                   {column.label === "State" ? <span className="sr-only">State</span> : column.label}
                 </th>
               ))}

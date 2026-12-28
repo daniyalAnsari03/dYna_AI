@@ -3,8 +3,9 @@
 import { useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
-import { across, baseUnit, cellKey, colourIn, joined, ownWord, stockOf, styleText, type Goods, type Style } from "@/lib/businessStyles";
+import { across, baseUnit, cellKey, coloursOf, joined, ownWord, stockOf, styleText, type Goods, type Style } from "@/lib/businessStyles";
 import { amount, cash, typedNumber, type Unit } from "@/lib/businessWork";
+import { Named } from "./DataView";
 import { SmallBox } from "./StyleForms";
 import { BOX, GHOST_BTN } from "./parts";
 import { Dot, OwnField, VariantGrid } from "./variantParts";
@@ -14,13 +15,13 @@ import { Dot, OwnField, VariantGrid } from "./variantParts";
 const SMALL = "ui-focus flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-[9px] border border-input-line bg-input px-3 text-left max-lg:h-11";
 
 /** The head of a box: name, a small line, a cross. */
-export function LineBox({ name, sub, onRemove, children }: { name: string; sub: ReactNode; onRemove: () => void; children?: ReactNode }) {
+export function LineBox({ name, colours, sub, onRemove, children }: { name: string; colours?: readonly string[]; sub: ReactNode; onRemove: () => void; children?: ReactNode }) {
   return (
     <fieldset className={`${BOX} min-w-0 shrink-0`}>
       <legend className="sr-only">{name}</legend>
       <div className="flex items-start gap-3 px-4 pb-2.5 pt-3.5">
         <p className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
-          {name}
+          <Named name={name} colours={colours} />
           <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{sub}</span>
         </p>
         <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
@@ -120,7 +121,7 @@ export function SizedLine({ style, cells, price, prices, currency, noPrice = fal
         ? cash(taken.reduce((sum, row) => sum + row.qty * row.price!, 0), currency)
         : null;
   return (
-    <LineBox name={style.name} sub={[count > 0 ? `${amount(count)} ${unit}` : `${amount(stockOf(style))} ${unit} in stock`, noPrice ? null : priced ?? (each.includes(null) ? "write a price" : null)].filter((part) => part !== null).join(", ")} onRemove={onRemove}>
+    <LineBox name={style.name} colours={style.colours} sub={[count > 0 ? `${amount(count)} ${unit}` : `${amount(stockOf(style))} ${unit} in stock`, noPrice ? null : priced ?? (each.includes(null) ? "write a price" : null)].filter((part) => part !== null).join(", ")} onRemove={onRemove}>
       <div className="[&>div]:rounded-none [&>div]:border-x-0 [&>div]:border-b-0">
         <VariantGrid mode="sell" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} cells={cells} numbers={number} onChange={(key, text) => onChange({ cells: { ...cells, [key]: text } })} />
       </div>
@@ -159,7 +160,7 @@ export function ColourLine({ style, colour, qty, unit, units, price, saved, curr
   const base = baseUnit(style);
   const row = style.rows.find((item) => item.colour === colour);
   return (
-    <LineBox name={style.name} sub={colour === null || row === undefined ? styleText(style) : `${amount(row.stock)} ${base} of ${colour} in stock${row.with_others === undefined ? "" : `, ${amount(row.with_others)} with other shops`}`} onRemove={onRemove}>
+    <LineBox name={style.name} colours={style.colours} sub={colour === null || row === undefined ? styleText(style) : `${amount(row.stock)} ${base} of ${colour} in stock${row.with_others === undefined ? "" : `, ${amount(row.with_others)} with other shops`}`} onRemove={onRemove}>
       <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5">
         <SmallMenu
           label="Colour"
@@ -197,6 +198,7 @@ export function AddMore({ first, children, label = "Add product", beside }: { fi
 export const goodsRow = (item: Goods, right: number | null) => ({
   key: item.id,
   title: item.name,
+  colours: coloursOf(item),
   sub: "rows" in item ? `${styleText(item)}, ${amount(stockOf(item))} ${baseUnit(item)} in stock` : `${amount(item.stock)} ${item.base_unit} in stock`,
   right: right === null ? "" : amount(right),
 });
@@ -235,8 +237,7 @@ export function BackRows({ items, sold = "sold", typed, onType, currency }: {
         <div key={product_id} className="flex items-center gap-3 border-t border-row-line px-4 py-2.5 first:border-t-0">
           <p className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
             <span className="inline-flex max-w-full items-center gap-2">
-              <Dot colour={colourIn(name)} />
-              <span className="min-w-0">{name}</span>
+              <Named name={name} />
             </span>
             <span className="block text-[12.5px] font-normal text-text-secondary">
               {amount(left)} {unit === "piece" ? "" : `${unit} `}{price === null ? sold === "sold" ? "can come back" : "can go back" : `${sold} for ${cash(price, currency)} each`}

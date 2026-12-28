@@ -9,12 +9,13 @@ import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged, useStockVersion } from "@/lib/businessChats";
 import { closeDialog, openDialog, say } from "@/lib/businessDialogs";
 import {
-  addSet, addWords, archiveSet, blockOf, blocksOf, blockSizes, blockUnits, canOf, canText, editSet, listSets, newWords, readSetForm, setFacts,
+  addSet, addWords, archiveSet, blockOf, blocksOf, blockSizes, blockUnits, canOf, canText, editSet, listSets, newWords, readSetForm, setColours, setFacts,
   type GoodsSet, type SetBlock, type SetPick,
 } from "@/lib/businessSets";
-import { isStyle, joined, listGoods, ownWord, type Goods } from "@/lib/businessStyles";
+import { coloursOf, isStyle, joined, listGoods, ownWord, type Goods } from "@/lib/businessStyles";
 import { amount, cash } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { Named } from "./DataView";
 import { NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { Finder } from "./SaleForms";
@@ -62,7 +63,7 @@ export function SetLines({ picks, setPicks, kind, currency }: { picks: readonly 
         const left = canOf(pick)?.count;
         const sub = [set.pieces === null ? set.text : `${amount(set.pieces)} piece in 1 set`, left === undefined ? null : `${amount(left)} ${colour === null ? "" : `${colour} `}${left === 1 ? "set" : "sets"} left`];
         return (
-          <LineBox key={`${set.id}-${at}`} name={set.name} sub={sub.filter((part) => part !== null).join(", ")} onRemove={() => setPicks((now) => now.filter((_, index) => index !== at))}>
+          <LineBox key={`${set.id}-${at}`} name={set.name} colours={setColours(set)} sub={sub.filter((part) => part !== null).join(", ")} onRemove={() => setPicks((now) => now.filter((_, index) => index !== at))}>
             <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5">
               {set.can.some((row) => row.colour !== null) && (
                 <SmallMenu
@@ -199,7 +200,7 @@ function Block({ block, onChange, onRemove }: { block: SetBlock; onChange: (next
     <fieldset className="min-w-0 border-t border-row-line px-3 pb-3 pt-2.5 first:border-t-0">
       <legend className="sr-only">{goods.name}</legend>
       <div className="flex items-center justify-between gap-3 pb-2">
-        <p className="min-w-0 font-medium [overflow-wrap:anywhere]">{goods.name}</p>
+        <p className="min-w-0 font-medium [overflow-wrap:anywhere]"><Named name={goods.name} colours={coloursOf(goods)} /></p>
         <button type="button" aria-label={`Remove ${goods.name}`} onClick={onRemove} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
           <Icon name="close" size={17} />
         </button>
@@ -312,7 +313,7 @@ export function SetsTab({ leader, phone, query }: { leader: boolean; phone: bool
               <Row
                 key={set.id}
                 left={<IconBox name="box" />}
-                title={set.name}
+                title={<Named name={set.name} colours={setColours(set)} />}
                 sub={<>{set.text}<br />{set.can.length === 1 ? `${amount(count)} ${count === 1 ? "set" : "sets"} can be sold now` : `Can sell now: ${canText(set.can)}`}</>}
                 right={<span className="shrink-0 tabular-nums">{amount(set.retail ?? set.wholesale)}</span>}
                 onClick={open(set)}
@@ -353,10 +354,10 @@ export function SetsTab({ leader, phone, query }: { leader: boolean; phone: bool
                     }}
                     className="text-left outline-none"
                   >
-                    {set.name}
+                    <Named name={set.name} colours={setColours(set)} />
                   </button>
                 ) : (
-                  set.name
+                  <Named name={set.name} colours={setColours(set)} />
                 )}
                 <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{set.text}</span>
               </td>

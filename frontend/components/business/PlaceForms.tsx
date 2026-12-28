@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { closeDialog, openDialog } from "@/lib/businessDialogs";
 import { checkTransfer, listPlaces, productPlaces, savePlace, type Place } from "@/lib/businessPlaces";
+import { coloursOf } from "@/lib/businessStyles";
 import { amount, listProducts, typedNumber, unitsOf, type Product } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
+import { Named } from "./DataView";
 import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { Finder } from "./SaleForms";
@@ -133,7 +135,7 @@ function Move({ places, first, from: start, busy, setBusy }: Busy & { places: Pl
           label="Product"
           autoFocus
           find={async (query) => (await listProducts({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
-          row={(item) => ({ key: item.id, title: item.name, sub: item.category ?? "", right: `${amount(item.stock)} ${item.base_unit}` })}
+          row={(item) => ({ key: item.id, title: item.name, colours: coloursOf(item), sub: item.category ?? "", right: `${amount(item.stock)} ${item.base_unit}` })}
           onPick={(item) => {
             setProduct(item);
             setUnit(item.base_unit);
@@ -144,7 +146,7 @@ function Move({ places, first, from: start, busy, setBusy }: Busy & { places: Pl
         <div className={`${BOX} shrink-0`}>
           <Row
             left={<IconBox name="box" />}
-            title={product.name}
+            title={<Named name={product.name} />}
             right={
               <button type="button" onClick={() => setProduct(null)} className="ui-focus shrink-0 rounded text-[13px] text-text-secondary hover:text-text">
                 Change

@@ -12,14 +12,14 @@ import { closeDialog, openDialog, say, useBusinessDialog, useSaid, type Business
 import { hasCash, hasExpenses } from "@/lib/businessMoney";
 import { PAPER, takesOrders } from "@/lib/businessOrders";
 import { hasPlaces } from "@/lib/businessPlaces";
-import { hasVariants } from "@/lib/businessStyles";
+import { coloursIn, coloursOf, hasVariants, joined } from "@/lib/businessStyles";
 import { readStock, thaanOf } from "@/lib/businessStock";
 import { monthLabel } from "@/lib/businessStaff";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
 import { AskView } from "./AskView";
 import { CheckDetails } from "./checksPage";
 import { CustomerDetails, CustomerForm, LedgerView } from "./CustomerDialogs";
-import { DataTable } from "./DataView";
+import { DataTable, Shades } from "./DataView";
 import ImportSteps from "./ImportSteps";
 import { BOX, BusinessDialog, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { CountMoneyForm, ExpenseCancelForm, ExpenseDetails, ExpenseForm, MoveForm, OwnerMoneyForm } from "./MoneyForms";
@@ -41,6 +41,14 @@ import { CountForm, StockForm } from "./StockForms";
 import { ChangeStyle, NewProduct, StyleCountForm, StyleDetails, StyleHistory, StyleStockForm } from "./StyleForms";
 import { SupplierDetails, SupplierForm, SupplierLedgerView, SupplierPaymentForm } from "./SupplierDialogs";
 import { useLoaded } from "./useLoaded";
+
+/** The colours of the goods that the title names. */
+function shadesOf(dialog: BusinessDialogState | null): readonly string[] {
+  if (dialog === null) return [];
+  if ("product" in dialog && dialog.product !== null) return coloursIn(dialog.product.name);
+  if ("style" in dialog && dialog.style !== null) return dialog.style.colours;
+  return dialog.kind === "divide" ? joined(dialog.rows.flatMap(coloursOf)) : [];
+}
 
 function titleOf(dialog: BusinessDialogState | null): string {
   switch (dialog?.kind) {
@@ -257,11 +265,13 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "salary") content = <SalaryDetails salary={dialog.salary} leader={leads(business)} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "salary-cancel") content = <SalaryCancelForm salary={dialog.salary} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "tax-form") content = <TaxForm tax={dialog.tax} busy={busy} setBusy={setBusy} />;
+  const shades = shadesOf(dialog);
   return (
     <>
       <BusinessDialog
         open={dialog !== null}
         title={titleOf(dialog)}
+        before={shades.length > 0 && <Shades colours={shades} />}
         onClose={closeDialog}
         busy={busy}
         wide={dialog !== null && (WIDE.includes(dialog.kind) || (dialog.kind === "form" && dialog.product === null && hasVariants(business)))}

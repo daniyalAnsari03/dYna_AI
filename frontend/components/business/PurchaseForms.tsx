@@ -15,9 +15,10 @@ import {
   type Supplier,
 } from "@/lib/businessPurchases";
 import { returnable, today, type Method } from "@/lib/businessSales";
-import { across, cellKey, COLOURS, costText, isStyle, joined, MAX_COLOURS, MAX_SIZES, partText, same, SIZE_SETS, type Goods, type Style } from "@/lib/businessStyles";
+import { across, cellKey, COLOURS, coloursOf, costText, isStyle, joined, MAX_COLOURS, MAX_SIZES, partText, same, SIZE_SETS, type Goods, type Style } from "@/lib/businessStyles";
 import { amount, PHOTO_TYPES, typedNumber, unitsOf, uploadPhoto, type Product, type SentFile } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
+import { Named } from "./DataView";
 import { ChoiceField, NumberField, TextField } from "./forms";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
 import { UNITS } from "./ProductForm";
@@ -245,7 +246,7 @@ function LineFields({
       <legend className="sr-only">{line.name}</legend>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
-          {line.name}
+          <Named name={line.name} colours={line.style?.colours ?? (product === null ? line.colours : coloursOf(product))} />
           <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">
             {product === null ? "New product" : line.style !== undefined ? goodsRow(line.style, null).sub : `${amount(product.stock)} ${product.base_unit} in stock`}
           </span>

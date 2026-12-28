@@ -6,13 +6,11 @@ import { businessErrorMessage } from "@/lib/businessApi";
 import { openDialog } from "@/lib/businessDialogs";
 import { countOf, rateOf } from "@/lib/businessLines";
 import { billRows, dayLabel, downloadBill, getSale, returnable, type Sale, type SoldStock } from "@/lib/businessSales";
-import { colourIn } from "@/lib/businessStyles";
 import { amount, cash } from "@/lib/businessWork";
 import { Facts } from "./CustomerDialogs";
-import { DataTable } from "./DataView";
+import { DataTable, Named } from "./DataView";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
 import { useLoaded } from "./useLoaded";
-import { Dot } from "./variantParts";
 
 export function StatePill({ sale }: { sale: Pick<Sale, "kind" | "cancelled" | "open"> }) {
   if (sale.cancelled) return <Pill tone="bad">Cancelled</Pill>;
@@ -47,8 +45,7 @@ function SoldFrom({ sale, currency }: { sale: Sale; currency: string }) {
             <div key={index} className="flex items-start justify-between gap-4 border-t border-row-line px-[17px] py-2.5 first:border-t-0 max-lg:px-4">
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-medium">
-                  <Dot colour={colourIn(item?.name ?? "")} />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{item?.name}</span>
+                  <Named name={item?.name ?? ""} />
                 </p>
                 <p className="mt-0.5 text-[13px] text-text-secondary">{rate(line)}</p>
               </div>

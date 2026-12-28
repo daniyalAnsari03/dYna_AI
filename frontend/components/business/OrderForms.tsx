@@ -25,11 +25,11 @@ import {
 import { countOf, rateOf } from "@/lib/businessLines";
 import { billRows, dayLabel, listCustomers, today, type Customer, type Method } from "@/lib/businessSales";
 import { listSets, type SetPick } from "@/lib/businessSets";
-import { baseUnit, isStyle, listGoods, type Goods } from "@/lib/businessStyles";
+import { baseUnit, coloursOf, isStyle, listGoods, type Goods } from "@/lib/businessStyles";
 import { amount, cash, listProducts, typedNumber } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
-import { DataTable } from "./DataView";
+import { DataTable, Named } from "./DataView";
 import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
 import { PdfButton } from "./SaleDetails";
@@ -296,6 +296,8 @@ export function RatesDetails({ id, leader, currency }: { id: string; leader: boo
 }
 
 type Priced = Pick<RateItem, "product_id" | "name" | "base_unit" | "retail" | "wholesale"> & {
+  /** as the product list knows them; without them they are read from the name */
+  colours?: readonly string[];
   typed: string;
   /** all sizes and colours of one product: they get one price */
   rows?: string[];
@@ -373,7 +375,7 @@ export function RatesForm({ list, variants = false, currency, busy, setBusy }: B
           {items.map((item) => (
             <div key={item.product_id} className="flex items-end gap-3 border-t border-row-line px-4 py-3.5 first:border-t-0">
               <p className="min-w-0 flex-1 self-center font-medium [overflow-wrap:anywhere]">
-                {item.name}
+                <Named name={item.name} colours={item.colours} />
                 <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">
                   Retail {amount(item.retail)}, wholesale {amount(item.wholesale)}
                 </span>
@@ -397,12 +399,12 @@ export function RatesForm({ list, variants = false, currency, busy, setBusy }: B
       <Finder<Goods>
         label={items.length === 0 ? "Product" : "Another product"}
         find={async (query) => (await (variants ? listGoods : listProducts)({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
-        row={(item) => ({ key: item.id, title: item.name, sub: `Wholesale ${amount(item.wholesale)}`, right: amount(item.retail) })}
+        row={(item) => ({ key: item.id, title: item.name, colours: coloursOf(item), sub: `Wholesale ${amount(item.wholesale)}`, right: amount(item.retail) })}
         onPick={(item) => {
           checked.setError(null);
           const { id, name: what, retail, wholesale } = item;
           const rows = isStyle(item) ? item.rows.map((row) => row.id) : undefined;
-          const added: Priced = { product_id: id, name: what, base_unit: isStyle(item) ? baseUnit(item) : item.base_unit, retail, wholesale, typed: "", rows };
+          const added: Priced = { product_id: id, name: what, colours: coloursOf(item), base_unit: isStyle(item) ? baseUnit(item) : item.base_unit, retail, wholesale, typed: "", rows };
           // the price for the whole product takes the place of prices for single sizes
           setItems((now) => (now.some((row) => row.product_id === id) ? now : [...now.filter((row) => !rows?.includes(row.product_id)), added]));
         }}

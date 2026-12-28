@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Attention, Cell, ChartView, Column, Mark, Tile, View } from "@/lib/businessWork";
 import { hueOf } from "@/lib/businessColours";
 import { PART } from "@/lib/businessSales";
@@ -45,17 +45,29 @@ export function MarkPill({ mark, long = false }: { mark: Mark; long?: boolean })
   return <Pill tone="bad">{mark === "expired" ? "Expired" : mark === "out" ? "Out" : long ? "Low stock" : "Low"}</Pill>;
 }
 
+/** A text that names goods, with the boxes of their colours. */
+export function Named({ name, colours = coloursIn(name), children = name }: { name: string; colours?: readonly string[]; children?: ReactNode }) {
+  return colours.length === 0 ? <>{children}</> : (
+    <span className="inline-flex max-w-full items-center gap-2">
+      <Shades colours={colours} />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </span>
+  );
+}
+
 /** The columns that hold the names of products. */
-const GOODS: ReadonlySet<string> = new Set(["Product", "In 1 set", "Removed from stock", "Back into stock"]);
+const GOODS: ReadonlySet<string> = new Set(["Product", "Goods", "In 1 set", "Removed from stock", "Back into stock", "Details"]);
+/** The columns that hold the colour itself, "Blue" or "Blue, M". */
+const COLOUR: ReadonlySet<string> = new Set(["Colour", "Which"]);
 
 /** The rows slide sideways where the screen is too narrow for all columns. */
 export function DataTable({ columns, rows, marks, colours, label }: { columns: Column[]; rows: Cell[][]; marks?: Mark[]; colours?: readonly (readonly string[])[]; label: string }) {
   // every list of products shows the small boxes of its colours, also where the server sent only names
-  const goods = columns.findIndex((column) => GOODS.has(column.label));
+  const goods = columns.findIndex((column) => GOODS.has(column.label) || COLOUR.has(column.label));
   const shades = (row: Cell[], at: number): readonly string[] => {
     const own = colours?.[at] ?? [];
     const name = row[goods];
-    return own.length > 0 || typeof name !== "string" ? own : coloursIn(name);
+    return own.length > 0 || typeof name !== "string" ? own : coloursIn(COLOUR.has(columns[goods]!.label) ? `: ${name}` : name);
   };
   const at0 = Math.max(goods, 0);
   const marked = marks?.some((mark) => mark !== null) ?? false;
@@ -82,7 +94,7 @@ export function DataTable({ columns, rows, marks, colours, label }: { columns: C
           {rows.map((row, at) => (
             <tr key={at} className={typeof row[0] === "string" && row[0].startsWith(PART) ? "h-[30px] text-[12.5px] text-text-secondary [&>td]:!py-0.5 [&>td:first-child]:!pl-8 [&>td:first-child]:!font-normal" : "h-[42px] border-t border-row-line first:border-t-0"}>
               {row.map((value, index) => (
-                <td key={index} className={`py-2 ${cell(index)} ${index === 0 ? "min-w-[110px] font-medium [overflow-wrap:anywhere]" : typeof value === "string" && /^\d{1,2} \p{L}{3} \d{4}$/u.test(value) ? "whitespace-nowrap" : typeof value === "string" && / per | \(/.test(value) ? "max-sm:whitespace-normal" : ""}`}>
+                <td key={index} className={`py-2 ${cell(index)} ${columns[index]?.label === "Goods" ? "min-w-[200px]" : ""} ${index === 0 ? "min-w-[110px] font-medium [overflow-wrap:anywhere]" : typeof value === "string" && /^\d{1,2} \p{L}{3} \d{4}$/u.test(value) ? "whitespace-nowrap" : typeof value === "string" && / per | \(/.test(value) ? "max-sm:whitespace-normal" : ""}`}>
                   {index === at0 && shades(row, at).length > 0 ? (
                     <span className="flex items-center gap-2">
                       <Shades colours={shades(row, at)} />
@@ -127,7 +139,7 @@ export function AttentionRows({ rows }: { rows: readonly Attention[] }) {
   return (
     <div className={BOX}>
       {rows.map((row, index) => (
-        <Row key={index} left={<IconBox name="box" />} title={row.text} sub={row.value} right={<MarkPill mark={row.mark} long />} />
+        <Row key={index} left={<IconBox name="box" />} title={<Named name={row.text} />} sub={row.value} right={<MarkPill mark={row.mark} long />} />
       ))}
     </div>
   );

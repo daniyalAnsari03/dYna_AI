@@ -20,10 +20,11 @@ import {
   type Sale,
   type SaleForm as SaleBody,
 } from "@/lib/businessSales";
-import { baseUnit, cellKey, inOrder, isStyle, listGoods, type Goods, type Style } from "@/lib/businessStyles";
+import { baseUnit, cellKey, coloursOf, inOrder, isStyle, listGoods, type Goods, type Style } from "@/lib/businessStyles";
 import { pickOf, readSets, setsTotal, type SetPick } from "@/lib/businessSets";
 import { amount, cash, listProducts, typedNumber, unitsOf, type Product } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
+import { Named } from "./DataView";
 import { ChoiceField, NumberField, TextField } from "./forms";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
 import { FIELD, LABEL } from "./SetupFields";
@@ -68,7 +69,7 @@ export function Finder<T>({
 }: {
   label: string;
   find: (query: string) => Promise<T[]>;
-  row: (item: T) => { key: string; title: string; sub: string; right: string };
+  row: (item: T) => { key: string; title: string; sub: string; right: string; colours?: readonly string[] };
   onPick: (item: T) => void;
   none: string;
   /** offers what was typed as something new */
@@ -131,11 +132,11 @@ export function Finder<T>({
         <div className={`${BOX} mt-2`}>
           {rows.length === 0 && <p className="border-b border-row-line px-4 py-3 text-text-secondary last:border-b-0">{none}</p>}
           {rows.map((item) => {
-            const { key, title, sub, right } = row(item);
+            const { key, title, sub, right, colours = [] } = row(item);
             return (
               <Row
                 key={key}
-                title={title}
+                title={<Named name={title} colours={colours} />}
                 sub={sub}
                 right={<span className="shrink-0 text-[13px] tabular-nums text-text-secondary">{right}</span>}
                 onClick={() => {
@@ -400,7 +401,7 @@ export function LinesField({
                 <legend className="sr-only">{line.product.name}</legend>
                 <div className="flex items-start justify-between gap-3">
                   <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
-                    {line.product.name}
+                    <Named name={line.product.name} colours={coloursOf(line.product)} />
                     <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">
                       {amount(line.product.stock)} {line.product.base_unit} in stock
                       {line.discount ? `, discount ${amount(line.discount)}` : ""}
@@ -463,7 +464,7 @@ export function LinesField({
       <Finder<Product>
         label={lines.length === 0 ? "Product" : "Another product"}
         find={async (query) => (await listProducts({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
-        row={(item) => ({ key: item.id, title: item.name, sub: `${amount(item.stock)} ${item.base_unit} in stock`, right: amount(special.get(item.id) ?? item[kind]) })}
+        row={(item) => ({ key: item.id, title: item.name, colours: coloursOf(item), sub: `${amount(item.stock)} ${item.base_unit} in stock`, right: amount(special.get(item.id) ?? item[kind]) })}
         onPick={(product) => {
           onPick();
           // the same product twice would be two lines of one thing

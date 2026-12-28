@@ -5,9 +5,9 @@ import { openDialog } from "@/lib/businessDialogs";
 import { awayText, givenText, givesGoods, listGiven, moveText, type Given, type GivenList } from "@/lib/businessGiven";
 import { dayLabel } from "@/lib/businessSales";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { Named } from "./DataView";
 import { Bar, Empty, Filter, Head, Lines, More, PressTable, usePages } from "./listParts";
 import { BOX, ErrorLine, GHOST_BTN } from "./parts";
-import { Named } from "./variantParts";
 import { Leave, WithBusiness } from "./WithBusiness";
 
 /** Which shop has goods of this shop to show, and what became of them. */

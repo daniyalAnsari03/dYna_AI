@@ -161,6 +161,7 @@ export function ErrorLine({ children }: { children: ReactNode }) {
 export function BusinessDialog({
   open,
   title,
+  before,
   onClose,
   busy = false,
   wide = false,
@@ -169,6 +170,8 @@ export function BusinessDialog({
 }: {
   open: boolean;
   title: string;
+  /** small boxes in front of the title */
+  before?: ReactNode;
   onClose: () => void;
   busy?: boolean;
   /** room for a table */
@@ -194,7 +197,7 @@ export function BusinessDialog({
             <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className={TITLE_ICON}>
               <Icon name="close" size={22} />
             </button>
-            <h2 className="truncate font-semibold">{title}</h2>
+            <h2 className="flex min-w-0 items-center gap-2 font-semibold">{before}<span className="truncate">{title}</span></h2>
           </div>
           <div className="chat-scrollbar flex min-h-0 flex-col gap-3.5 overflow-y-auto px-[18px] pb-[max(26px,env(safe-area-inset-bottom))]">
             {children}
@@ -203,7 +206,7 @@ export function BusinessDialog({
       ) : (
         <>
           <div className="mb-[18px] flex shrink-0 items-center justify-between gap-3">
-            <h2 className="truncate text-[18px] font-semibold">{title}</h2>
+            <h2 className="flex min-w-0 items-center gap-2 text-[18px] font-semibold">{before}<span className="truncate">{title}</span></h2>
             <button
               type="button"
               aria-label="Close"

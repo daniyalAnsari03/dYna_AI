@@ -73,11 +73,17 @@ export const SIZE_SETS: readonly { name: string; sizes: readonly string[] }[] = 
 export const COLOURS = ["Blue", "Black", "Red", "White", "Green", "Pink", "Maroon", "Beige", "Navy", "Mustard", "Grey", "Peach"];
 /** "Lawn Suit, Blue, M": the colour with a dot, so a bill line can show it. */
 export const colourIn = (name: string): string | null => name.split(", ").slice(1).find((word) => hueOf(word) !== undefined) ?? null;
-/** Also "Lawn Suit: Blue, Red", one line for several colours. */
-export function coloursIn(name: string): string[] {
-  const list = name.split(": ")[1];
-  return list === undefined ? [colourIn(name) ?? []].flat() : list.split(", ").filter((word) => hueOf(word) !== undefined);
+const IN_SIZE = / (\d*X*[SL]|M|\d+( Y)?|Free size)$/i;
+/**
+ * All colours of a text that names goods, each once: "Lawn Suit: Blue, Red S", "20 gaz Lawn, Blue, 2 piece Shirt, Red and 3 more".
+ * The first word is the name of the product and never a colour.
+ */
+export function coloursIn(text: string): string[] {
+  const words = text.replace(/ and \d+ more$/, "").replace(/ \([^()]*\)$/, "").split(/: |, /).slice(1);
+  return joined(words.map((word) => (hueOf(word) === undefined ? word.replace(IN_SIZE, "") : word)).filter((word) => hueOf(word) !== undefined));
 }
+/** The colours of a product, or of one in sizes and colours. A colour without a known shade counts too. */
+export const coloursOf = (item: Goods): readonly string[] => ("rows" in item ? item.colours : item.colour ? [item.colour] : coloursIn(item.name));
 
 export const MAX_SIZES = 20;
 export const MAX_COLOURS = 30;

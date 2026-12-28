@@ -22,11 +22,11 @@ import {
 import { dayLabel, type Page } from "@/lib/businessSales";
 import { amount } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { Named } from "./DataView";
 import { DataTable } from "./DataView";
 import { Bar, Empty, Filter, Head, Lines, More, PressTable, TOGGLE, usePages } from "./listParts";
 import { BOX, ErrorLine, IconBox, Pill, Row } from "./parts";
 import { useLoaded } from "./useLoaded";
-import { Named } from "./variantParts";
 import { Leave, WithBusiness } from "./WithBusiness";
 
 /** Where the goods lie, and which of them expire. */

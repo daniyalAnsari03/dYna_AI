@@ -4,9 +4,10 @@ import { useState } from "react";
 import Icon from "@/components/ui/icons";
 import { openDialog } from "@/lib/businessDialogs";
 import { checkExchange, METHODS, returnable, today, type Method, type Sale } from "@/lib/businessSales";
-import { across, isStyle, listGoods, readStyle, same, type Goods } from "@/lib/businessStyles";
+import { across, coloursOf, isStyle, listGoods, readStyle, same, type Goods } from "@/lib/businessStyles";
 import { amount, cash, typedNumber, unitsOf } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
+import { Named } from "./DataView";
 import { ChoiceField, TextField } from "./forms";
 import { BOX } from "./parts";
 import { Finder, lineOf, linesTotal, pricesOf, readLines, saleNumber, useSpecials, type Line } from "./SaleForms";
@@ -108,7 +109,7 @@ export default function ExchangeForm({ sale, currency, busy, setBusy }: { sale: 
               <legend className="sr-only">{goods.name}</legend>
               <div className="flex items-start justify-between gap-3 px-4 pb-2.5 pt-3">
                 <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
-                  {goods.name}
+                  <Named name={goods.name} colours={coloursOf(goods)} />
                   {row !== undefined && <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{amount(row.stock)} {row.base_unit} in stock</span>}
                 </p>
                 <button type="button" aria-label={`Remove ${goods.name} from what goes out`} onClick={() => setOuts(outs.filter((_, index) => index !== at))} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">

@@ -26,12 +26,13 @@ import { useStockVersion } from "@/lib/businessChats";
 import { openDialog } from "@/lib/businessDialogs";
 import { loadBusiness, setBusiness } from "@/lib/businessStore";
 import { hasExpenses } from "@/lib/businessMoney";
+import { coloursIn, joined } from "@/lib/businessStyles";
 import { limitText } from "@/lib/businessWatch";
 import { getOverview } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import BusinessInput, { addsOf } from "./BusinessInput";
 import { CHIP, useNewChat } from "./chatPages";
-import { Tiles } from "./DataView";
+import { Named, Tiles } from "./DataView";
 import InputPage from "./InputPage";
 import { Avatar, BOX, BusinessDialog, Chevron, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row, TITLE } from "./parts";
 import { AboutFields, cleanForm, SectionSwitches } from "./SetupFields";
@@ -132,7 +133,7 @@ function Overview({ business }: { business: MyBusiness }) {
               href={LOW_STOCK}
               left={<IconBox name="box" />}
               title={data.low === 1 ? "1 product is almost finished" : `${data.low} products are almost finished`}
-              sub={namesText(data.attention.slice(0, 2).map((row) => row.say ?? row.text), data.low)}
+              sub={<Named name="" colours={joined(data.attention.slice(0, 2).flatMap((row) => coloursIn(row.text)))}>{namesText(data.attention.slice(0, 2).map((row) => row.say ?? row.text), data.low)}</Named>}
               right={<span className="max-lg:hidden"><Pill tone="bad">Low stock</Pill></span>}
             />
           )}
@@ -451,7 +452,7 @@ function TeamView({ business }: { business: MyBusiness }) {
                   key={change.id}
                   left={<Avatar name={change.actor} />}
                   title={title}
-                  sub={sub}
+                  sub={sub && <Named name={sub} />}
                   right={
                     <time dateTime={change.created_at} className="shrink-0 text-[12.5px] text-text-secondary">
                       {whenText(change.created_at)}

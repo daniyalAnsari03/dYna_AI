@@ -9,6 +9,7 @@ import { canAsk, mustWait } from "@/lib/businessWatch";
 import type { CardState, ShownCard } from "@/lib/businessWork";
 import { BillRow } from "./BillRow";
 import { CardContent, CardShell, savedWords, ShortSide } from "./CardContent";
+import { Named } from "./DataView";
 import { OkLine, useAnswer } from "./OkParts";
 import { ErrorLine, GHOST_BTN, MAIN_BTN, Pill } from "./parts";
 
@@ -134,7 +135,7 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
               </span>
               <div className="min-w-0 flex-1">
                 <h3 className="biz-title">{card.title}</h3>
-                {card.name !== null && <p className="biz-sub">{[card.name, typeof category === "string" ? category : null].filter(Boolean).join(" · ")}</p>}
+                {card.name !== null && <p className="biz-sub"><Named name={card.name}>{[card.name, typeof category === "string" ? category : null].filter(Boolean).join(" · ")}</Named></p>}
               </div>
               {isRenewed(shown.id) && <Pill>New numbers</Pill>}
             </div>
