@@ -29,9 +29,9 @@ export type View =
   /** the rows hold the same figures, for reading them one by one */
   | { type: "chart"; title: string; note: string | null; chart: Chart; columns: Column[]; rows: string[][]; total: number }
   /** a file of a report of this chat; the page gets it from the server when the person presses Download */
-  | { type: "report"; title: string; note: string | null; format: "excel" | "pdf"; chat: string; report: string }
+  | { type: "report"; title: string; note: string | null; format: "excel" | "pdf"; chat: string; report: string; /** left out for a report without a table */ rows?: number }
   /** a bill, or the paper of an order or a quotation; the page gets it from the server when the person presses Download */
-  | { type: "bill"; title: string; note: string | null; no: number; paper?: OrderKind };
+  | { type: "bill"; title: string; note: string | null; no: number; paper?: OrderKind; total?: string; /** still to pay */ due?: string; state?: "paid" | "cancelled" };
 
 const stock = (product: Pick<Product, "stock" | "base_unit">) => `${qty(product.stock)} ${product.base_unit}`;
 const price = (value: number | null | undefined, currency: string) => (value === null || value === undefined ? "—" : money(value, currency));

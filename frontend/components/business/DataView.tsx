@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { downloadOrder } from "@/lib/businessOrders";
-import type { Attention, BillView, Cell, ChartView, Column, Mark, Tile, View } from "@/lib/businessWork";
+import type { Attention, Cell, ChartView, Column, Mark, Tile, View } from "@/lib/businessWork";
 import { PART } from "@/lib/businessSales";
-import { BOX, GHOST_BTN, IconBox, Pill, Row } from "./parts";
-import ReportChart, { ChatReportButton } from "./ReportChart";
-import { BillButton, PdfButton } from "./SaleDetails";
+import { FileCard } from "./FileCard";
+import { BOX, IconBox, Pill, Row } from "./parts";
+import ReportChart from "./ReportChart";
 
 /** Tables, tiles and lists. Every figure comes finished from the server. */
 
@@ -115,28 +114,9 @@ function ChartWithRows({ view }: { view: ChartView }) {
   );
 }
 
-function BillDownload({ view: { no, title, paper } }: { view: BillView }) {
-  const look = `${GHOST_BTN} shrink-0 !px-4`;
-  if (paper !== undefined) return <PdfButton label="Download PDF" run={() => downloadOrder(paper, no)} className={look} />;
-  return <BillButton sale={{ no, kind: title.startsWith("Return") ? "return" : "sale" }} className={look} />;
-}
-
 /** A table, a chart or a small dashboard inside an answer. */
 export function DataView({ view }: { view: View }) {
-  if (view.type === "bill") {
-    return (
-      <section aria-label={view.title} className={`ui-step-in ${BOX}`}>
-        <Row left={<IconBox name="file" />} title={view.title} sub={view.note ?? ""} right={<BillDownload view={view} />} />
-      </section>
-    );
-  }
-  if (view.type === "report") {
-    return (
-      <section aria-label={view.title} className={`ui-step-in ${BOX}`}>
-        <Row left={<IconBox name="file" />} title={view.title} sub={[view.format === "excel" ? "Excel" : "PDF", view.note].filter(Boolean).join(", ")} right={<ChatReportButton view={view} />} />
-      </section>
-    );
-  }
+  if (view.type === "bill" || view.type === "report") return <FileCard view={view} />;
   const more = view.type === "table" ? view.total - view.rows.length : 0;
   return (
     <section aria-label={view.title} className="ui-step-in flex min-w-0 flex-col gap-2.5">

@@ -248,7 +248,7 @@ export const makeReportFile = defineTool({
     // the file is drawn when it is downloaded, from the figures that are kept with the chat
     return {
       data: { file_shown: true, format, title, rows: report.rows.length, next: "The app shows the file with a download button. Say in one short sentence that it is ready. Write no link." },
-      view: { type: "report", title, note: report.note, format, chat: run.chatId, report: report.id },
+      view: { type: "report", title, note: report.note, format, chat: run.chatId, report: report.id, ...(report.rows.length > 0 ? { rows: report.rows.length } : {}) },
     };
   },
 });

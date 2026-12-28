@@ -34,13 +34,13 @@ export type TableView = {
   total: number;
 };
 /** the PDF of a saved sale, or of an order or a quotation, fetched when Download is pressed */
-export type BillView = { type: "bill"; title: string; note: string | null; no: number; paper?: "order" | "quotation" };
+export type BillView = { type: "bill"; title: string; note: string | null; no: number; paper?: "order" | "quotation"; total?: string; /** still to pay */ due?: string; state?: "paid" | "cancelled" };
 /** One series: columns for days or months, a line for many of them, bars for names. */
 export type Chart = { form: "columns" | "line" | "bars"; label: string; points: { label: string; value: number; text: string }[] };
 /** the rows hold the same figures as the chart */
 export type ChartView = Omit<TableView, "type" | "marks"> & { type: "chart"; chart: Chart };
 /** a file of a report of this chat, fetched when Download is pressed */
-export type ReportView = { type: "report"; title: string; note: string | null; format: "excel" | "pdf"; chat: string; report: string };
+export type ReportView = { type: "report"; title: string; note: string | null; format: "excel" | "pdf"; chat: string; report: string; rows?: number };
 export type DashboardView = { type: "dashboard"; title: string; note: string | null; tiles: Tile[]; attention: Attention[]; chart?: Chart | null };
 export type View = TableView | BillView | ChartView | ReportView | DashboardView;
 

@@ -3,6 +3,7 @@ import { Day, Id, Qty } from "../inputs.js";
 import { problem } from "../problems.js";
 import { defineTool } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
+import { money as moneyText } from "../rules/money.js";
 import { LEDGER_WORDS, ledgerTable, ORDER_NAMES, orderTable, orderState, rateListTable, rateTable, saleTable, saleView } from "../views.js";
 import { ALL, BOOKS, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { givenForModel, givenTable, awayText } from "../givenWork.js";
@@ -17,6 +18,7 @@ const C = "00000000-0000-4000-8000-000000000006";
 const saleNo = z.number().int().positive().describe("The number of the sale as it is printed on the bill.");
 const orderNo = z.number().int().positive().describe("The number of the order.");
 const share = z.number().min(1).max(99).nullable().describe("Only when a share of the bill was paid and no amount was said: 50 for half. The app works out the money. Otherwise null.");
+const aboutFile = ({ person, day }: { person: { name: string } | null; day: string }) => [person?.name, shortDay(day)].filter(Boolean).join(" · ");
 const NOTHING_SAVED = "Nothing is saved until the person presses Allow. ";
 
 const saleItems = z.array(z.object({
@@ -304,7 +306,7 @@ export const makeBillPdf = defineTool({
       const title = `${ORDER_NAMES[paper]} ${order.no}`;
       return {
         data: { file: `${title}, PDF`, shown: "The app shows the file with a Download button.", total: order.total, customer: order.person?.name ?? null },
-        view: { type: "bill", title, note: `${shortDay(order.day)}, ${order.person?.name ?? "without a name"}`, no: order.no, paper },
+        view: { type: "bill", title, note: aboutFile(order), no: order.no, paper, total: moneyText(order.total, run.mine.shop.currency) },
       };
     }
     const sale = await openSale(run, number);
@@ -312,7 +314,10 @@ export const makeBillPdf = defineTool({
     const title = `${sale.kind === "return" ? "Return" : "Bill"} ${sale.no}`;
     return {
       data: { file: `${title}, PDF`, shown: "The app shows the file with a Download button.", sale_no: sale.no, total: sale.total, still_open: sale.open, customer: sale.person?.name ?? null },
-      view: { type: "bill", title, note: `${shortDay(sale.day)}, ${sale.person?.name ?? "without a name"}`, no: sale.no },
+      view: {
+        type: "bill", title, note: aboutFile(sale), no: sale.no, total: moneyText(sale.total, run.mine.shop.currency),
+        ...(sale.cancelled ? { state: "cancelled" as const } : sale.kind === "return" ? {} : sale.open > 0 ? { due: moneyText(sale.open, run.mine.shop.currency) } : { state: "paid" as const }),
+      },
     };
   },
 });

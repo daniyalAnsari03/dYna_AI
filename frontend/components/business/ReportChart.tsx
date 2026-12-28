@@ -1,13 +1,10 @@
 "use client";
 
 import { useState, type PointerEvent } from "react";
-import Icon from "@/components/ui/icons";
 import { smoothLine, tickStep } from "@/components/costs/DailyChart";
-import { businessErrorMessage } from "@/lib/businessApi";
-import { downloadChatReport } from "@/lib/businessMoney";
-import type { Chart, ReportView } from "@/lib/businessWork";
+import type { Chart } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { BOX, ErrorLine, GHOST_BTN } from "./parts";
+import { BOX } from "./parts";
 
 /**
  * One series in one colour. Days and months stand as columns or as a line with
@@ -152,30 +149,5 @@ function Bars({ chart }: { chart: Chart }) {
         ))}
       </div>
     </figure>
-  );
-}
-
-/** The Download button of a file that dYna made in a chat. */
-export function ChatReportButton({ view }: { view: ReportView }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await downloadChatReport(view);
-    } catch (reason) {
-      setError(businessErrorMessage(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <span className="flex shrink-0 flex-col items-end gap-1.5">
-      <button type="button" disabled={busy} onClick={() => void save()} className={`${GHOST_BTN} !px-4`}>
-        <Icon name="download" size={16} /> {busy ? "Making it…" : "Download"}
-      </button>
-      <ErrorLine>{error}</ErrorLine>
-    </span>
   );
 }

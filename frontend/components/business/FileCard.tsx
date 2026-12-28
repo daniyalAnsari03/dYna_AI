@@ -1,0 +1,82 @@
+"use client";
+
+import { useState } from "react";
+import Icon from "@/components/ui/icons";
+import { businessErrorMessage } from "@/lib/businessApi";
+import { downloadChatReport } from "@/lib/businessMoney";
+import { downloadOrder } from "@/lib/businessOrders";
+import { downloadBill } from "@/lib/businessSales";
+import type { BillView, ReportView } from "@/lib/businessWork";
+import { CardShell } from "./CardContent";
+import { ErrorLine } from "./parts";
+
+function wordsOf(view: BillView | ReportView): { mark: "PDF" | "XLS"; sub: string; run: () => Promise<void>; side: string | null; under: string | null; red: boolean } {
+  if (view.type === "report") {
+    const excel = view.format === "excel";
+    return {
+      mark: excel ? "XLS" : "PDF",
+      sub: [excel ? "Excel" : "PDF", view.note].filter(Boolean).join(" · "),
+      run: () => downloadChatReport(view),
+      side: view.rows === undefined ? null : `${view.rows} ${view.rows === 1 ? "row" : "rows"}`,
+      under: null,
+      red: false,
+    };
+  }
+  const { no, paper, title, total, due, state } = view;
+  return {
+    mark: "PDF",
+    sub: view.note ?? "",
+    run: () => (paper !== undefined ? downloadOrder(paper, no) : downloadBill({ no, kind: title.startsWith("Return") ? "return" : "sale" })),
+    side: total ?? null,
+    under: due !== undefined ? `${due} due` : state === "paid" ? "Paid" : state === "cancelled" ? "Cancelled" : null,
+    red: due !== undefined || state === "cancelled",
+  };
+}
+
+/** A file of the chat: a bill, the paper of an order or a price offer, or a report. A card of before the amounts were kept shows none. */
+export function FileCard({ view }: { view: BillView | ReportView }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { mark, sub, run, side, under, red } = wordsOf(view);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await run();
+    } catch (reason) {
+      setError(businessErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-label={view.title} className="ui-step-in min-w-0">
+      <CardShell>
+        <div className="biz-head">
+          <span aria-hidden="true" className="biz-mark biz-file bg-btn text-btn-text">
+            {mark}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="biz-title">{view.title}</h3>
+            {sub !== "" && <p className="biz-sub">{sub}</p>}
+          </div>
+          {side !== null && (
+            <div className="biz-side">
+              <p className="biz-title">{side}</p>
+              {under !== null && <p className={`biz-sub ${red ? "!text-bad" : ""}`}>{under}</p>}
+            </div>
+          )}
+          <button type="button" disabled={busy} aria-label={`Download ${view.title}`} onClick={() => void save()} className="biz-download ui-focus hover:bg-card-strip disabled:opacity-60">
+            <Icon name="download" strokeWidth={2} />
+            <span>{busy ? "Making it…" : "Download"}</span>
+          </button>
+        </div>
+        {error !== null && (
+          <div className="biz-foot">
+            <ErrorLine>{error}</ErrorLine>
+          </div>
+        )}
+      </CardShell>
+    </section>
+  );
+}

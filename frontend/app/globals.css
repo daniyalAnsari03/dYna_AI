@@ -493,6 +493,30 @@ html {
     height: calc(20 * var(--u));
   }
 
+  .biz-file {
+    font-size: calc(12 * var(--u));
+    font-weight: 800;
+  }
+
+  .biz-download {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: calc(8 * var(--u));
+    margin-left: calc(14 * var(--u));
+    border: 1px solid var(--menu-divider-inset);
+    border-radius: 999px;
+    padding: calc(10 * var(--u)) calc(20 * var(--u));
+    font-size: calc(15 * var(--u));
+    font-weight: 600;
+  }
+
+  .biz-download svg {
+    display: none !important;
+    width: 18px;
+    height: 18px;
+  }
+
   .biz-title {
     font-size: calc(20 * var(--u));
     font-weight: 700;
@@ -686,6 +710,23 @@ html {
 
     .biz-unit {
       display: block;
+    }
+
+    /* only the arrow fits; the button keeps its name for a screen reader */
+    .biz-download {
+      width: 38px;
+      height: 38px;
+      justify-content: center;
+      margin-left: 0;
+      padding: 0;
+    }
+
+    .biz-download svg {
+      display: block !important;
+    }
+
+    .biz-download span {
+      display: none;
     }
 
     .biz-dots {
