@@ -9,6 +9,10 @@ import { ALL, BOOKS } from "./fields.js";
 import { setsFor } from "./goods.js";
 import { liesIn } from "./reading.js";
 
+/** Goods that another shop has to show: in stock, but not free. */
+const awayForModel = ({ stock, with_others }: Product) =>
+  (with_others === undefined ? {} : { of_these_with_other_shops: with_others, free_to_sell: Math.round((stock - with_others) * 1000) / 1000 });
+
 /** A product as the model reads it: names that explain themselves, no field that its role may not see. */
 export const forModel = (product: Product) => ({
   product_id: product.id,
@@ -17,7 +21,7 @@ export const forModel = (product: Product) => ({
   category: product.category,
   base_unit: product.base_unit,
   bigger_units: product.units.map((unit) => ({ unit: unit.name, holds: unit.contains, of: product.base_unit })),
-  in_stock: product.stock,
+  in_stock: product.stock, ...awayForModel(product),
   stock_state: product.state,
   low_stock_at: product.low_stock_at,
   retail_price_per_base_unit: product.retail,
@@ -34,7 +38,7 @@ export const styleForModel = (style: Style, places: (id: string) => Record<strin
     other_units: [...(first?.units ?? []), ...(length === null ? [] : [length])].map((unit) => ({ unit: unit.name, holds: unit.contains, of: first!.base_unit })),
     in_stock_all_together: Math.round(style.rows.reduce((sum, row) => sum + row.stock, 0) * 1000) / 1000,
     sizes_and_colours: style.rows.map((row) => ({
-      product_id: row.id, ...(row.colour === null ? {} : { colour: row.colour }), ...(row.size === null ? {} : { size: row.size }), in_stock: row.stock,
+      product_id: row.id, ...(row.colour === null ? {} : { colour: row.colour }), ...(row.size === null ? {} : { size: row.size }), in_stock: row.stock, ...awayForModel(row),
       retail_price: row.retail, wholesale_price: row.wholesale, ...(row.cost === undefined ? {} : { buy_price: row.cost }), ...places(row.id),
     })),
     choose: "Each entry of sizes_and_colours is one product_id. To sell, buy or count one, take it only when the person named its colour and its size; when one of them is missing and there is more than one to choose from, ask once for everything that is missing. A new price is different: without a colour it is for every colour, so do not ask. Compare sizes letter by letter: XL is not XXL.",
@@ -83,7 +87,7 @@ export const findProduct = defineTool({
     "Use it for every product a person names: to answer a question about its stock or price, and always before a tool that needs a product_id. " +
     "Do not use it to show a whole list or a category; list_products does that. " +
     "Nothing has to be called first. Search with the bare name in Latin letters, without amounts, units or prices. A number can belong to the name: 'mug 5 ke 3 piece' is 3 pieces of the product 'mug 5'; if nothing is found, try once more with a shorter or differently spelled name. " +
-    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1, and lies_in with the quantity in each place when the shop has several places. in_stock answers how many there are, the prices answer what it costs. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
+    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1, and lies_in with the quantity in each place when the shop has several places. in_stock answers how many there are; free_to_sell is there only when other shops have some of it to show, and is then what can be sold. The prices answer what it costs. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
   input: {
     query: z.string().min(1).max(100).describe("The name as the person said it, without amounts and units: from '5 dozen blue mugs' take 'blue mug', from '3 piece of mug 5' take 'mug 5'."),
     limit: z.number().int().min(1).max(10).describe("How many matches to get. Take 5; more only when the person wants to choose."),

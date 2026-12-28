@@ -115,6 +115,7 @@ export function CountForm({ product, busy, setBusy }: Props) {
         <NumberField label="Counted" value={qty} autoFocus={!phone} after={product.units.length === 0 ? product.base_unit : undefined} onChange={setQty} />
         {product.units.length > 0 && <UnitField product={product} unit={unit} onPick={setUnit} />}
       </div>
+      {product.with_others !== undefined && <p className="leading-[1.5] text-text-secondary">With other shops: {amount(product.with_others)} {product.base_unit}. Count them too.</p>}
       <Outlook product={product} after={good ? count * factor(product, unit) : null} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>

@@ -90,6 +90,7 @@ export function factsText(run: Run, facts: Facts): string {
     ...(shop.sections.includes("sales") ? ["Sales"] : []),
     ...(me.role !== "accounts" && (shop.sections.includes("orders") || shop.sections.includes("quotations"))
       ? [`Orders & price offers (orders, quotations as PDF, price lists with special prices${lead ? ", areas and who looks after them" : ""})`] : []), ...(shop.sections.includes("customers") ? ["Customers (balances and ledger)"] : []),
+    ...(lead ? ["Goods given to show (goods another shop took to show a customer; the buttons Give goods, Sold and Came back)"] : []),
     ...(me.role !== "salesman" && (shop.sections.includes("purchases") || shop.sections.includes("suppliers")) ? ["Suppliers & buying (supplier bills, what we owe, ledger)"] : []),
     ...(me.role !== "salesman" && (shop.sections.includes("cash") || shop.sections.includes("expenses")) ? ["Cash & expenses (balances, cash book, expenses, close the day)"] : []),
     ...(me.role !== "accounts" && shop.sections.includes("warehouse") ? [`Godown / branches (what lies in each place${lead ? "; add, rename and take away places, move goods, see past moves" : ""})`] : []),

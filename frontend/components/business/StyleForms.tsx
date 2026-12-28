@@ -10,7 +10,7 @@ import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged } from "@/lib/businessChats";
 import { closeDialog, openDialog, say } from "@/lib/businessDialogs";
 import {
-  addStyle, archiveStyle, baseUnit, cellKey, changeStyleStock, COLOURS, countStyle, draftOf, editStyle, GAZ, holds, isMetre, joined, MAX_COLOURS, MAX_SIZES,
+  addStyle, archiveStyle, awayOf, baseUnit, cellKey, changeStyleStock, COLOURS, costsOf, costText, countStyle, draftOf, editStyle, GAZ, holds, isMetre, joined, MAX_COLOURS, MAX_SIZES,
   otherLength, ownWord, partText, priceText, readCells, readStyle, readStyleForm, same, SIZE_SETS, stockOf, styleHistory, styleWords, type Style, type StyleDraft, type Words,
 } from "@/lib/businessStyles";
 import { addProduct, amount, REASONS, typedNumber, unitsOf, type Reason } from "@/lib/businessWork";
@@ -20,7 +20,7 @@ import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { BOX, Chevron, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import ProductForm, { type Shared } from "./ProductForm";
 import { useLoaded } from "./useLoaded";
-import { Chip, Dot, halfWritten, Lines, OwnField, PickField, Seg, VariantGrid, WordChips } from "./variantParts";
+import { Chip, Dot, halfWritten, Lines, OwnField, PickField, PriceGrid, Seg, VariantGrid, WordChips } from "./variantParts";
 
 type Saving = { currency: string; busy: boolean; setBusy: (busy: boolean) => void };
 type Kind = StyleDraft["kind"];
@@ -373,6 +373,11 @@ export function StyleDetails({ style: first, leader, places }: { style: Style; l
   const unit = baseUnit(style);
   const out = style.rows.filter((row) => row.state === "out").map(partText);
   const other = unitsOf(style.rows[0] ?? { base_unit: unit, units: [] }).slice(1);
+  const away = awayOf(style);
+  const costs = costsOf(style);
+  // sizes and colours together: one line while all cost the same, otherwise a table of their own
+  const both = style.sizes.length > 1 && style.colours.length > 1;
+  const differ = costs !== null && new Set(costs.values()).size > 1;
   const actions = [
     { icon: "box", title: "Goods came or went", sub: "Write it in the table", go: () => openDialog({ kind: "style-stock", style }) },
     { icon: "check", title: "Count the stock", sub: "Write how much is really there", go: () => openDialog({ kind: "style-count", style }) },
@@ -382,15 +387,17 @@ export function StyleDetails({ style: first, leader, places }: { style: Style; l
   ] as const;
   return (
     <>
-      <VariantGrid mode="read" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} />
+      <VariantGrid mode="read" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} prices={both || costs === null ? undefined : costs} />
+      {both && differ && <PriceGrid sizes={style.sizes} colours={style.colours} prices={costs} />}
       <Lines
         rows={[
+          ...(away === "" ? [] : [["With other shops", away] as const]),
           ...(unit === "piece" ? [] : [["Unit", unit] as const]),
           ...other.map((item) => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`] as const),
           ...(style.category === null ? [] : [["Category", style.category] as const]),
           ["Retail price", priceText(style, "retail")],
           ["Wholesale price", priceText(style, "wholesale")],
-          ...(style.cost === undefined ? [] : [["Buy price", amount(style.cost)] as const]),
+          ...(both && costs !== null && !differ ? [["Buy price", costText(style)] as const] : []),
           ...(out.length === 0 ? [] : [["Out of stock", <span key="out" className="text-bad">{out.slice(0, 8).join(", ")}{out.length > 8 && ` and ${out.length - 8} more`}</span>] as const]),
         ]}
       />
@@ -526,6 +533,7 @@ export function StyleCountForm({ style, busy, setBusy }: Saving & { style: Style
       }}
     >
       <p className="leading-[1.5] text-text-secondary">Write how many are really there. An empty box stays as it is, 0 means nothing is left.</p>
+      {awayOf(style) !== "" && <p className="leading-[1.5] text-text-secondary">With other shops: {awayOf(style)}. Count them too.</p>}
       <UnitPick style={style} unit={unit} onPick={setUnit} />
       <Amounts
         style={style}

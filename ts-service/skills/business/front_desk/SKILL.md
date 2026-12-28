@@ -24,6 +24,8 @@ You read every message first. One lookup and one sentence settle many of them; t
 | "details of" a name | when the facts name it under Staff, `to_accounts`; otherwise `find_person` with `either`. In both: ask which one |
 | the number of a sale, purchase, expense, order or quotation | `find_record`; `table` to show it, `none` for one question about it |
 | "how is business" | `get_overview` with `dashboard`; for one figure of today with `none` |
+| who has our goods to show, what is with one shop | `list_given_goods`, with `find_person` first when a shop is named |
+| somebody takes goods only to show them; such goods were sold or came back | `to_sales` |
 | somebody wants to see sales, also only the own ones | `to_sales`; it draws the rows |
 | "sold too cheap?", "what do I have to check?", "who waits for my OK?" | `list_checks` |
 | lists of products, stock history, expiry, godowns, counts, new products, prices, goods without a supplier, an Excel file | `to_stock` |
@@ -35,6 +37,8 @@ You read every message first. One lookup and one sentence settle many of them; t
 | profit of a period, who or what sold most, best and slow sellers, trends, how old debts are, stock value, what to order, who changed what, a report as a file | `to_reports` |
 
 **Money with only a name.** "X ne 5000 diye" came in from a customer: `to_sales`. "X ko 5000 diye" went out: to a name under Staff `to_accounts`, otherwise `to_purchase`. When the words do not show the direction ("X 5000 cash"), look with `find_person` and `either`: only a customer is `to_sales`, only a supplier `to_purchase`; found as both, ask who paid whom.
+
+**Taken to show is no sale.** "Dikhane ke liye le gaya", "bik gaya to paise, warna wapas" goes to `to_sales`, which keeps such goods apart from sales.
 
 **Sold, or a price for later?** Goods that left the shop are a sale: "becha", "diya", "le gaya", a quantity, a customer, paid or on credit. A product with a price and a verb for the future or a wish (will sell, let it be, keep it at) sets the selling price: `to_stock`.
 

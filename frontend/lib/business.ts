@@ -159,6 +159,7 @@ const NAV: readonly NavRule[] = [
   { page: "customers", label: "Customers", icon: "users", roles: ALL, any: ["customers"] },
   { page: "suppliers", label: "Suppliers & buying", icon: "truck", roles: [...LEADERS, "accounts"], any: ["suppliers", "purchases"] },
   { page: "places", label: "Godown / branches", icon: "shop", roles: [...LEADERS, "salesman"], any: ["warehouse"] },
+  { page: "given", label: "Goods given to show", icon: "share", roles: LEADERS, any: ["sales"] },
   { page: "expiry", label: "Expiry dates", icon: "clock", roles: [...LEADERS, "salesman"], any: ["expiry"] },
   { page: "cash", label: "Cash & expenses", icon: "cash", roles: [...LEADERS, "accounts"], any: ["cash", "expenses"] },
   { page: "staff", label: "Staff & salary", icon: "wallet", roles: [...LEADERS, "accounts"], any: ["salary"] },
@@ -302,6 +303,14 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: `${actor} removed a product from the list`, sub: name };
     case "prices.changed":
       return { title: `${actor} changed prices`, sub: namesText(items(details).slice(0, 2).map((item) => word(item.name)), items(details).length) };
+    case "given.out":
+    case "given.back":
+      return {
+        title: action === "given.out" ? `${actor} gave goods to ${name} to show` : `${actor} took goods back from ${name}`,
+        sub: namesText(items(details).slice(0, 2).map((item) => word(item.name)), items(details).length),
+      };
+    case "given.sold":
+      return { title: `${name} sold goods given to show`, sub: `sale ${String(details.sale_no)}, ${figure(details.total)}, saved by ${actor}` };
     case "stock.adjusted":
       return {
         title: `${actor} changed the stock of ${name}`,

@@ -49,6 +49,7 @@ export const STATUS: Record<ProblemCode, number> = {
   unit_fixed: 409,
   card_differs: 409,
   over_limit: 409,
+  with_others: 409,
 };
 
 export class Refused extends Error {

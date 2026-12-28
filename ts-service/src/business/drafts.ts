@@ -58,6 +58,7 @@ const REFUSED: Partial<Record<string, Problem>> = {
   too_little: problem("too_little", "There is not enough stock for this.", "Read the stock again."),
   changed: problem("changed", "The numbers changed.", "Read them again and prepare a new card."),
   card_differs: problem("card_differs", "This card is old.", "Load the page again."),
+  with_others: problem("with_others", "Some of these goods are with another shop. Write them as sold or came back first.", "Say this. list_given_goods shows which shop has them."),
   over_limit: problem("over_limit", "This is above the limit.", "Say that the owner or a manager has to allow it."),
 };
 

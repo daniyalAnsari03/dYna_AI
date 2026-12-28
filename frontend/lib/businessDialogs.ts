@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Given } from "./businessGiven";
 import type { Expense } from "./businessMoney";
 import type { Area, Order, OrderKind, RateList } from "./businessOrders";
 import type { Place } from "./businessPlaces";
@@ -69,6 +70,11 @@ export type BusinessDialogState =
   | { kind: "place-form"; place: Place | null }
   /** one product in all places */
   | { kind: "goods"; product: Goods }
+  /** goods another shop takes to show */
+  | { kind: "give-goods" }
+  | { kind: "given"; row: Given }
+  | { kind: "given-sold"; row: Given }
+  | { kind: "given-back"; row: Given }
   | { kind: "move-goods"; product: Goods | null; from: string | null }
   | { kind: "person"; person: Person }
   | { kind: "person-form"; person: Person | null }

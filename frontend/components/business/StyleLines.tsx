@@ -95,7 +95,9 @@ const number = (text: string) => {
 export const stockMap = (style: Pick<Style, "rows">): ReadonlyMap<string, number> => new Map(style.rows.map((row) => [cellKey(row.colour, row.size), row.stock]));
 
 /** Sizes across, colours down: how many of each go out. prices: of one piece, for every row. */
-export function SizedLine({ style, cells, price, prices, currency, onChange, onRemove }: {
+export function SizedLine({ style, cells, price, prices, currency, noPrice = false, onChange, onRemove }: {
+  /** the goods are not sold, only given */
+  noPrice?: boolean;
   style: Style;
   cells: Readonly<Record<string, string>>;
   /** typed by the person, for every size */
@@ -118,11 +120,11 @@ export function SizedLine({ style, cells, price, prices, currency, onChange, onR
         ? cash(taken.reduce((sum, row) => sum + row.qty * row.price!, 0), currency)
         : null;
   return (
-    <LineBox name={style.name} sub={[count > 0 ? `${amount(count)} ${unit}` : `${amount(stockOf(style))} ${unit} in stock`, priced ?? (each.includes(null) ? "write a price" : null)].filter((part) => part !== null).join(", ")} onRemove={onRemove}>
+    <LineBox name={style.name} sub={[count > 0 ? `${amount(count)} ${unit}` : `${amount(stockOf(style))} ${unit} in stock`, noPrice ? null : priced ?? (each.includes(null) ? "write a price" : null)].filter((part) => part !== null).join(", ")} onRemove={onRemove}>
       <div className="[&>div]:rounded-none [&>div]:border-x-0 [&>div]:border-b-0">
         <VariantGrid mode="sell" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} cells={cells} numbers={number} onChange={(key, text) => onChange({ cells: { ...cells, [key]: text } })} />
       </div>
-      <div className="flex items-center gap-3 border-t border-row-line px-4 py-2.5">
+      {!noPrice && <div className="flex items-center gap-3 border-t border-row-line px-4 py-2.5">
         {other ? (
           <>
             <span className="min-w-0 flex-1 text-text-secondary">Price for 1 {unit}</span>
@@ -133,13 +135,15 @@ export function SizedLine({ style, cells, price, prices, currency, onChange, onR
             Give another price
           </button>
         )}
-      </div>
+      </div>}
     </LineBox>
   );
 }
 
 /** Cloth, and what has only colours: colour, how much, price and unit in one row. */
-export function ColourLine({ style, colour, qty, unit, units, price, saved, currency, onChange, onRemove }: {
+export function ColourLine({ style, colour, qty, unit, units, price, saved, currency, noPrice = false, onChange, onRemove }: {
+  /** the goods are not sold, only given */
+  noPrice?: boolean;
   style: Style;
   /** null until the person picks one */
   colour: string | null;
@@ -155,7 +159,7 @@ export function ColourLine({ style, colour, qty, unit, units, price, saved, curr
   const base = baseUnit(style);
   const row = style.rows.find((item) => item.colour === colour);
   return (
-    <LineBox name={style.name} sub={colour === null || row === undefined ? styleText(style) : `${amount(row.stock)} ${base} of ${colour} in stock`} onRemove={onRemove}>
+    <LineBox name={style.name} sub={colour === null || row === undefined ? styleText(style) : `${amount(row.stock)} ${base} of ${colour} in stock${row.with_others === undefined ? "" : `, ${amount(row.with_others)} with other shops`}`} onRemove={onRemove}>
       <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5">
         <SmallMenu
           label="Colour"
@@ -169,7 +173,7 @@ export function ColourLine({ style, colour, qty, unit, units, price, saved, curr
           onPick={(word) => onChange({ colour: word })}
         />
         <SmallBox label="How many" value={qty} after={units.length > 1 ? undefined : unit} className="w-[92px] max-lg:w-auto max-lg:min-w-[84px] max-lg:flex-1" onChange={(text) => onChange({ qty: text })} />
-        <SmallBox label={`Price per ${unit}`} value={price} placeholder={saved === null ? undefined : amount(saved)} after={currency} className="w-[130px] max-lg:w-auto max-lg:min-w-[120px] max-lg:flex-1" onChange={(text) => onChange({ price: text })} />
+        {!noPrice && <SmallBox label={`Price per ${unit}`} value={price} placeholder={saved === null ? undefined : amount(saved)} after={currency} className="w-[130px] max-lg:w-auto max-lg:min-w-[120px] max-lg:flex-1" onChange={(text) => onChange({ price: text })} />}
         <UnitSeg units={units} value={unit} onPick={(next) => onChange({ unit: next })} />
       </div>
     </LineBox>

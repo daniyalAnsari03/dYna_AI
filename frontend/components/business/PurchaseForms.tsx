@@ -15,7 +15,7 @@ import {
   type Supplier,
 } from "@/lib/businessPurchases";
 import { returnable, today, type Method } from "@/lib/businessSales";
-import { across, cellKey, COLOURS, isStyle, joined, MAX_COLOURS, MAX_SIZES, partText, same, SIZE_SETS, type Goods, type Style } from "@/lib/businessStyles";
+import { across, cellKey, COLOURS, costText, isStyle, joined, MAX_COLOURS, MAX_SIZES, partText, same, SIZE_SETS, type Goods, type Style } from "@/lib/businessStyles";
 import { amount, PHOTO_TYPES, typedNumber, unitsOf, uploadPhoto, type Product, type SentFile } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { ChoiceField, NumberField, TextField } from "./forms";
@@ -178,7 +178,7 @@ export function PurchaseForm({ person, expiry, variants = false, currency, busy,
             label={lines.length === 0 ? "Product" : "Another product"}
             autoFocus={variants && lines.length > 0}
             find={findProducts}
-            row={(item) => ({ ...goodsRow(item, null), right: item.cost === undefined || item.cost === null ? "" : `last ${amount(item.cost)}` })}
+            row={(item) => ({ ...goodsRow(item, null), right: item.cost === undefined || item.cost === null ? "" : `last ${isStyle(item) ? costText(item) : amount(item.cost)}` })}
             onPick={(item) => {
               add(item, item.name);
               close();
@@ -238,6 +238,7 @@ function LineFields({
   const units = product === null ? [] : unitsOf(product);
   const size = units.find((unit) => unit.name === line.unit)?.contains ?? 1;
   const last = (line.style ?? product)?.cost ?? null;
+  const lastText = line.style === undefined ? amount(last === null ? null : Math.round(last * size * 100) / 100) : costText(line.style, size);
   const parts = parted(line);
   return (
     <fieldset className="flex min-w-0 flex-col gap-3 border-t border-row-line px-4 py-3.5 first:border-t-0">
@@ -275,7 +276,7 @@ function LineFields({
         <NumberField
           label={`Buy price per ${line.unit.trim() || "unit"}`}
           value={line.cost}
-          placeholder={last === null ? "0" : `last ${amount(Math.round(last * size * 100) / 100)}`}
+          placeholder={last === null ? "0" : `last ${lastText}`}
           onChange={(cost) => onChange({ cost })}
         />
         {!parts && <NumberField label="Discount" value={line.discount} onChange={(discount) => onChange({ discount })} />}

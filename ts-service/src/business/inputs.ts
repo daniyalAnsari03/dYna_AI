@@ -187,7 +187,16 @@ export type SalaryInput = { employee_id: string; month: string; bonus: number | 
 export type SalaryCancelInput = { employee_id: string; month: string; reason: string };
 /** rate: percent inside the prices, null for no GST */
 export type GstInput = { rate: number | null; tax_no: string | null; rev: number };
+/** Goods for another shop to show. new_name: a shop that is no customer yet; used when person_id is null. */
+export type GivenOutInput = { person_id: string | null; new_name: string | null; items: { product_id: string; qty: number; unit: string }[]; date: string; note: string | null };
+/** qty null: all that is left of it; unit null: the unit it was given in */
+type GivenItem = { given_id: string; qty: number | null; unit: string | null };
+export type GivenBackInput = { items: GivenItem[]; date: string; note: string | null };
+export type GivenSoldInput = Pick<SaleInput, "price_kind" | "bill_discount" | "paid" | "paid_percent" | "method" | "due_on" | "date" | "note"> & {
+  items: (GivenItem & { price: number | null; price_per?: Per })[];
+};
 export type Inputs = {
+  given_out: GivenOutInput; given_back: GivenBackInput; given_sold: GivenSoldInput;
   warehouse: WarehouseInput; transfer: TransferInput;
   employee: EmployeeInput; attendance: AttendanceInput; staff_advance: StaffAdvanceInput; salary: SalaryInput; salary_cancel: SalaryCancelInput; gst: GstInput;
   order: OrderInput; order_status: OrderStatusInput; quotation: QuotationInput; rate_list: RateListInput; area: AreaInput;

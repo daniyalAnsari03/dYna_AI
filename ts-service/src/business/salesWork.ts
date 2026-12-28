@@ -5,6 +5,7 @@ import { MAX_MONEY, MAX_QTY, money, qty, roundMoney, roundQty } from "./rules/mo
 import { isTotal, rateOf, valueOf } from "./rules/per.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { warnTogether } from "./rules/variants.js";
+import { awayProblem } from "./givenWork.js";
 import { warnElsewhere } from "./placeWork.js";
 import { BusinessProblem, type Customer, type Product, type Sale } from "./store.js";
 import { isDay, shortDay } from "./rules/dates.js";
@@ -207,6 +208,11 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
   const ready = await priced(input, buyer, desk, card);
   if ("problem" in ready) return ready;
   const { lines, leaving, rates } = ready;
+  // goods with another shop are not sold twice
+  for (const { product, base } of leaving) {
+    const away = awayProblem(product, base);
+    if (away !== null) return away;
+  }
   // the goods may be there and only the record behind, so this warns and does not stop
   const goods = leaving.map(({ product, base }) => ({ ...product, base }));
   card.warnings.push(

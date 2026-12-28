@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { Day, Id } from "../inputs.js";
+import { Day, Id, Qty } from "../inputs.js";
 import { problem } from "../problems.js";
 import { defineTool } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { LEDGER_WORDS, ledgerTable, ORDER_NAMES, orderTable, orderState, rateListTable, rateTable, saleTable, saleView } from "../views.js";
 import { ALL, BOOKS, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
+import { givenForModel, givenTable, awayText } from "../givenWork.js";
 import { eachSize, itemsBesideSets, SELL_SIZES, ALL_SIZES, soldSets, withSets } from "./goods.js";
 import { daysOf, OFFERS, openOrder, openSale, ORDERS, saleForModel, sees, WRONG_DAYS } from "./reading.js";
 import { personForModel, remember } from "./shared.js";
@@ -314,6 +315,119 @@ export const makeBillPdf = defineTool({
       view: { type: "bill", title, note: `${shortDay(sale.day)}, ${sale.person?.name ?? "without a name"}`, no: sale.no },
     };
   },
+});
+
+const givenId = Id.describe("The given_id of an answer of list_given_goods in this chat. Never invent one.");
+const givenQty = Qty.nullable().describe("How many, when the person said a number; null for all of it that is still there.");
+const givenUnit = z.string().min(1).max(30).nullable().describe("The unit that was said, for example thaan or gaz; null when qty is null or no unit was said, then it is the unit in which the goods were given.");
+
+export const listGivenGoods = defineTool({
+  name: "list_given_goods", does: "read", agents: ["sales", "front_desk", "stock"], short: "show which goods other shops have to show, and what became of them",
+  description:
+    "Lists goods of this shop that another shop took to show to a customer: which shop has what, how much, since which day. " +
+    "Use it for 'who has my goods?', 'what is with Example Store?', 'did the thaan come back?', and always before prepare_given_sold and prepare_given_back, which need its given_id. " +
+    "Do not use it for goods in the own godown (lies_in of find_product has them), for orders, or for goods that were sold on credit. " +
+    "Call find_person first when a shop is named and find_product when a product is named; for everything leave both null. " +
+    "It returns rows with given_id, the shop, the product and still_with_them, the longest away first, total_count, complete, and with_other_shops_now as the sum of all of them.",
+  input: {
+    state: z.enum(["open", "done", "all"]).describe("open = still with the other shop, take this for nearly every question; done = everything of it was sold or came back; all = both."),
+    person_id: Id.nullable().describe("The shop from find_person; null for all shops."),
+    product_id: Id.nullable().describe("The product_id from find_product, or its style_id for all sizes and colours; null for all products."),
+    ...page,
+  },
+  show: ["none", "table"], roles: HEADS, sections: ["sales"], step: 7,
+  example: { say: "which shops have my goods?", input: { state: "open", person_id: null, product_id: null, limit: 50, offset: 0 } },
+  busy: "Looking who has the goods",
+  async run({ state, person_id, product_id, limit, offset }, run, show) {
+    const { rows, total, shops, away } = await run.shop.given({ state, person: person_id, product: product_id, limit, offset });
+    const checked = `goods given to ${person_id === null ? "all shops" : "this shop"}${product_id === null ? "" : ", only this product"}, ${state === "open" ? "still with them" : state === "done" ? "finished" : "all"}`;
+    if (rows.length === 0) return { data: { rows: [], checked, total_count: total } };
+    remember(run, rows.slice(0, 5).map((row) => ({ id: row.person_id, name: `${row.person} (customer)` })).reverse());
+    const sum = `${awayText(away)}${shops > 1 ? ` with ${shops} shops` : ""}`;
+    return {
+      data: { checked, total_count: total, complete: offset + rows.length >= total, ...(state === "done" ? {} : { with_other_shops_now: sum }), rows: rows.map(givenForModel) },
+      ...(show === "table" ? { view: givenTable(state === "done" ? "Finished: goods given to show" : "Goods given to show", rows, total, away.length === 0 ? null : `With other shops now: ${sum}`) } : {}),
+    };
+  },
+});
+
+export const prepareGoodsGiven = defineTool({
+  name: "prepare_goods_given", does: "prepare", agents: ["sales"], short: "give goods to another shop to show, without selling them",
+  description:
+    `Prepares a card for goods that another shop takes to show to a customer: sold there it pays, otherwise they come back. ${NOTHING_SAVED}` +
+    "Use it when goods go out only to be shown or on trial and nobody owes anything yet: 'dikhane ke liye le gaya', 'bik gaya to paise, warna wapas'. " +
+    "Do not use it when the goods are sold, also on credit (prepare_sale), for goods that are wanted later (prepare_order) or for a move to the own godown (the stock specialist). " +
+    "Call find_product for every product and find_person for the shop first. Without a match send its name in new_name: the same card adds it as a customer. " +
+    "Stock and balance do not change; the goods cannot be sold to anybody else while they are away. It returns what is still free here after it, and warnings.",
+  input: {
+    person_id: Id.nullable().describe("The shop from find_person; null when find_person did not find it."),
+    new_name: z.string().min(1).max(80).nullable().describe("Only when person_id is null: the name of the shop or person as it was said. Ask when no name was said. Otherwise null."),
+    items: z.array(z.object({ product_id: productId, qty, unit })).min(1).max(50).describe("One entry per product, and per colour and size, that goes out."),
+    date: Day.describe("The day the goods went; today unless the person said another day."),
+    note,
+  },
+  roles: HEADS, sections: ["sales"], step: 7,
+  example: { say: "Example Store took 1 carton of blue mugs to show", input: { person_id: C, new_name: null, items: [{ product_id: P, qty: 1, unit: "carton" }], date: "2026-01-15", note: null } },
+  busy: "Making the card",
+  card: "given_out",
+  sizes: {
+    text: "Every size and colour is an entry of its own with its own product_id from sizes_and_colours; ask for the colour when it was not said. Cloth can go by thaan or by gaz, as it was said.",
+    example: { say: "Example Store took one thaan of green cotton to show", input: { person_id: C, new_name: null, items: [{ product_id: P, qty: 1, unit: "thaan" }], date: "2026-01-15", note: null } },
+  },
+});
+
+export const prepareGivenSold = defineTool({
+  name: "prepare_given_sold", does: "prepare", agents: ["sales"], short: "mark goods that another shop had to show as sold",
+  description:
+    `Prepares a card for goods that were given to show and are sold now. It makes an ordinary sale to that shop, with its money or its credit. ${NOTHING_SAVED}` +
+    "Use it when the shop that took the goods sold or kept them, all or a part. " +
+    "Do not make a prepare_sale for the same goods, that would be a second sale; and do not use it for goods that come back (prepare_given_back). " +
+    "Call list_given_goods first for the given_id. All goods of one card are with one shop. " +
+    "It returns the total, what was paid, the balance of that shop after it, and warnings.",
+  input: {
+    items: z.array(z.object({
+      given_id: givenId, qty: givenQty, unit: givenUnit,
+      price: maybeMoney("The price the person said, as it was said; null when none was said, then the app takes the saved price."),
+      price_per: per("this price"),
+    })).min(1).max(50).describe("One entry per row of list_given_goods that was sold. When a shop has the same product from two days, name one of them with the whole quantity; the app takes the rest from the other."),
+    price_kind: z.enum(["retail", "wholesale"]).describe("Which saved price to take where price is null: wholesale, unless the person said retail."),
+    bill_discount: maybeMoney("Discount on the whole bill as an amount of money; null when none was said."),
+    paid: maybeMoney("Money received now. null when all of it was paid, and when paid_percent is set; 0 when all of it is on credit. Ask when nothing was said about the money."),
+    paid_percent: share,
+    method: method.nullable().describe("How it was paid; null when paid is 0, cash when nothing was said."),
+    due_on: Day.nullable().describe("The day the shop promised to pay; null when none was said."),
+    date: Day.describe("Day of the sale; today unless the person said another day."),
+    note,
+  },
+  roles: HEADS, sections: ["sales"], step: 7,
+  example: {
+    say: "Example Store sold the carton of mugs, it will pay later",
+    input: {
+      items: [{ given_id: "00000000-0000-4000-8000-000000000009", qty: null, unit: null, price: null, price_per: null }], price_kind: "wholesale", bill_discount: null,
+      paid: 0, paid_percent: null, method: null, due_on: null, date: "2026-01-15", note: null,
+    },
+  },
+  busy: "Making the card",
+  card: "given_sold",
+});
+
+export const prepareGivenBack = defineTool({
+  name: "prepare_given_back", does: "prepare", agents: ["sales"], short: "take back goods that another shop had to show and did not sell",
+  description:
+    `Prepares a card for goods that were given to show and came back unsold. ${NOTHING_SAVED}` +
+    "Use it when the other shop brings back all or a part of what it took. " +
+    "Do not use it for goods that were sold on a bill (prepare_sale_return), and never add such goods to the stock with a stock change: they were in the stock all the time. " +
+    "Call list_given_goods first for the given_id. All goods of one card are with one shop. " +
+    "No money moves. It returns what is still with that shop after it.",
+  input: {
+    items: z.array(z.object({ given_id: givenId, qty: givenQty, unit: givenUnit })).min(1).max(50).describe("One entry per row of list_given_goods that came back."),
+    date: Day.describe("The day the goods came back; today unless the person said another day."),
+    note,
+  },
+  roles: HEADS, sections: ["sales"], step: 7,
+  example: { say: "Example Store brought the mugs back", input: { items: [{ given_id: "00000000-0000-4000-8000-000000000009", qty: null, unit: null }], date: "2026-01-15", note: null } },
+  busy: "Making the card",
+  card: "given_back",
 });
 
 const priceKind = z.enum(["retail", "wholesale"]).describe("Which saved price to take where price is null and the customer has no special price: wholesale for shops, retail for walk-in customers.");

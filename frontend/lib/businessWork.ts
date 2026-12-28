@@ -235,6 +235,8 @@ export type Product = {
   rev: number;
   /** not sent to a role that may not see buy prices */
   cost?: number | null;
+  /** how much of the stock other shops have to show; missing when there is none */
+  with_others?: number;
   /** only for one size and colour of a product that has them */
   style_id?: string;
   style?: string;

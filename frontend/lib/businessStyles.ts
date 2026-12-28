@@ -106,6 +106,10 @@ export function inOrder<T extends Pick<Product, "size" | "colour">>(style: Pick<
 export const partText = (row: Pick<Product, "size" | "colour">) => [row.colour, row.size].filter((part) => part !== null && part !== undefined).join(" ");
 
 /** "S to XL", "Free size" */
+/** What other shops have to show: "Red 25 gaz, Pink 10 gaz"; empty when they have nothing. */
+export const awayOf = (style: Pick<Style, "rows">) =>
+  style.rows.flatMap((row) => (row.with_others === undefined ? [] : [`${partText(row)} ${amount(row.with_others)} ${row.base_unit}`.trim()])).join(", ");
+
 export const sizesText = (sizes: readonly string[]) => (sizes.length > 1 ? `${sizes[0]} to ${sizes[sizes.length - 1]}` : (sizes[0] ?? ""));
 export const baseUnit = (style: Pick<Style, "rows">) => style.rows[0]?.base_unit ?? "piece";
 export const stockOf = (style: Pick<Style, "rows">) => Math.round(style.rows.reduce((sum, row) => sum + row.stock, 0) * 1000) / 1000;
@@ -130,6 +134,18 @@ export function styleMark(style: Style): string | null {
 /** "3,500, XL 3,800" */
 export const priceText = (style: Pick<Style, "retail" | "wholesale" | "size_prices">, which: "retail" | "wholesale") =>
   [amount(style[which]), ...style.size_prices.flatMap((row) => (row[which] === null ? [] : [`${row.size} ${amount(row[which])}`]))].join(", ");
+
+/** The buy price of each size and colour, by cellKey; null for a role that gets none from the server. */
+export function costsOf(style: Pick<Style, "rows">): Map<string, number | null> | null {
+  if (!style.rows.some((row) => row.cost !== undefined)) return null;
+  return new Map(style.rows.map((row) => [cellKey(row.colour, row.size), row.cost ?? null]));
+}
+/** "500", or "500 to 550" when the sizes and colours did not cost the same. holds: base units in the unit that is shown */
+export function costText(style: Pick<Style, "rows">, holds = 1): string {
+  const known = style.rows.flatMap((row) => (row.cost === undefined || row.cost === null ? [] : [Math.round(row.cost * holds * 100) / 100]));
+  const [low, high] = [Math.min(...known), Math.max(...known)];
+  return known.length === 0 ? "—" : low === high ? amount(low) : `${amount(low)} to ${amount(high)}`;
+}
 
 // ---------------------------------------------------------------- cloth by the gaz or metre
 

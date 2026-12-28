@@ -1,0 +1,121 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { openDialog } from "@/lib/businessDialogs";
+import { awayText, givenText, givesGoods, listGiven, moveText, type Given, type GivenList } from "@/lib/businessGiven";
+import { dayLabel } from "@/lib/businessSales";
+import { colourIn } from "@/lib/businessStyles";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { Bar, Empty, Filter, Head, Lines, More, PressTable, usePages } from "./listParts";
+import { BOX, ErrorLine, GHOST_BTN } from "./parts";
+import { Dot } from "./variantParts";
+import { Leave, WithBusiness } from "./WithBusiness";
+
+/** Which shop has goods of this shop to show, and what became of them. */
+
+export const GivenPage = () => <WithBusiness>{(business) => (givesGoods(business) ? <GivenGoods /> : <Leave />)}</WithBusiness>;
+
+const STATES = [
+  { key: "open", label: "With other shops" },
+  { key: "done", label: "Finished" },
+] as const;
+const SMALL = `${GHOST_BTN} !h-9 !px-3.5 max-lg:!h-11`;
+
+const give = () => openDialog({ kind: "give-goods" });
+/** Sold and Came back; a press on them does not open the row. */
+function Ends({ row, wide = false }: { row: Given; wide?: boolean }) {
+  const button = (label: string, kind: "given-sold" | "given-back") => (
+    <button
+      type="button"
+      aria-label={`${label}: ${row.name}, ${row.person}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        openDialog({ kind, row });
+      }}
+      className={`${SMALL} ${wide ? "flex-1" : ""}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <span className={`flex gap-2 ${wide ? "" : "justify-end"}`}>
+      {button("Sold", "given-sold")}
+      {button("Came back", "given-back")}
+    </span>
+  );
+}
+const Goods = ({ name }: { name: string }) => (
+  <span className="inline-flex max-w-full items-center gap-2">
+    <Dot colour={colourIn(name)} />
+    <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+  </span>
+);
+
+function GivenGoods() {
+  const phone = useIsPhone();
+  const [state, setState] = useState<(typeof STATES)[number]["key"]>("open");
+  const { list, shown, error, more } = usePages<Given, GivenList>(state, (offset) => listGiven(state, offset), (row) => row.id);
+  const open = (row: Given) => openDialog({ kind: "given", row });
+  const quantity = (row: Given) => givenText(row, row.left > 0 ? row.left : row.base_qty);
+  const end = (row: Given): ReactNode => (row.left > 0 ? <Ends row={row} /> : <span className="whitespace-normal">{row.moves.map((move) => moveText(row, move)).join("; ")}</span>);
+  return (
+    <>
+      <Head title="Goods given to show" button="Give goods" onClick={give} />
+      <Bar>
+        <Filter label="Show" value={state} options={STATES} onPick={setState} />
+      </Bar>
+      <ErrorLine>{error}</ErrorLine>
+      {list === null || shown !== state ? (
+        error === null && <Lines />
+      ) : list.total === 0 ? (
+        <Empty
+          icon="share"
+          text={state === "open" ? "No other shop has your goods now. When a shop takes goods to show a customer, write it here." : "Nothing is finished yet."}
+          button={state === "open" ? "Give goods" : null}
+          onClick={give}
+        />
+      ) : (
+        <>
+          {state === "open" && (
+            <div className={`${BOX} shrink-0 px-[17px] py-3.5`}>
+              <p className="text-[13px] text-text-secondary">Still with {list.shops === 1 ? "1 shop" : `${list.shops} shops`}</p>
+              <p className="mt-0.5 text-[18px] font-semibold tabular-nums [overflow-wrap:anywhere]">{awayText(list.away)}</p>
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-text-secondary">These goods are still yours. You cannot sell them to somebody else until they come back.</p>
+            </div>
+          )}
+          {phone ? (
+            <div className={`${BOX} shrink-0`}>
+              {list.rows.map((row) => (
+                <div key={row.id} className="flex flex-col gap-3 border-t border-row-line px-4 py-3.5 first:border-t-0">
+                  <button type="button" onClick={() => open(row)} className="ui-focus flex items-start justify-between gap-3 rounded text-left">
+                    <span className="min-w-0">
+                      <span className="block font-medium [overflow-wrap:anywhere]">{row.person}</span>
+                      <span className="mt-0.5 block text-[13.5px] text-text-secondary">
+                        <Goods name={row.name} />
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right text-[14px] tabular-nums">
+                      {quantity(row)}
+                      <span className="mt-0.5 block text-[12.5px] text-text-secondary">{dayLabel(row.day)}</span>
+                    </span>
+                  </button>
+                  {row.left > 0 ? <Ends row={row} wide /> : <p className="text-[13px] text-text-secondary">{end(row)}</p>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <PressTable
+              columns={[{ label: "Shop" }, { label: "Product" }, { label: "Quantity", number: true }, { label: "Given on" }, state === "open" ? { label: "State", number: true } : { label: "What happened" }]}
+              rows={list.rows.map((row) => ({
+                key: row.id,
+                open: () => open(row),
+                cells: [row.person, <Goods key="goods" name={row.name} />, quantity(row), <span key="day" className="whitespace-nowrap">{dayLabel(row.day)}</span>, end(row)],
+              }))}
+            />
+          )}
+          {list.rows.length < list.total && <More onClick={() => void more()} />}
+        </>
+      )}
+    </>
+  );
+}

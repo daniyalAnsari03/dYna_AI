@@ -61,6 +61,8 @@ export type Product = {
   cost?: number | null;
   /** only of a size or colour of a style */
   style_id?: string; style?: string; size?: string | null; colour?: string | null;
+  /** base units that other shops have to show; still in stock, but not free. Missing when there are none. */
+  with_others?: number;
 };
 /** One product in sizes and colours; every row is a product with its own stock. */
 export type Style = {
@@ -296,11 +298,22 @@ export type GstReport = TaxSettings & {
   purchases_without: { count: number; rows: TaxBill[] };
 };
 
+/** One product that another shop took to show. sold, back, left and the moves are in base units. */
+export type Given = {
+  id: string; no: number; person_id: string; person: string; phone: string | null; product_id: string; name: string;
+  qty: number; unit: string; base_qty: number; base_unit: string; sold: number; back: number; left: number;
+  day: string; note: string | null; by: string;
+  moves: { what: "sold" | "back"; qty: number; day: string; sale_no: number | null }[];
+};
+/** away: what is with other shops, one sum for each unit */
+export type GivenList = { total: number; shops: number; away: { qty: number; unit: string; base: number; base_unit: string }[]; rows: Given[] };
+
 export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "import", "customer", "sale", "sale_return", "sale_cancel", "customer_payment",
   "supplier", "purchase", "purchase_return", "purchase_cancel", "supplier_payment",
   "expense", "expense_cancel", "money_move", "owner_money", "day_closing",
   "order", "order_status", "quotation", "rate_list", "area",
-  "warehouse", "transfer", "employee", "attendance", "staff_advance", "salary", "salary_cancel", "gst", "style", "set", "exchange"] as const;
+  "warehouse", "transfer", "employee", "attendance", "staff_advance", "salary", "salary_cancel", "gst", "style", "set", "exchange",
+  "given_out", "given_sold", "given_back"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type SavedResult = { product_id?: string; set_id?: string; style_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
@@ -367,7 +380,7 @@ export type Scope = { shopId: string; userId: string; role: Role };
 
 const PROBLEMS = [
   "not_found", "not_allowed", "has_business", "already_member", "link_invalid", "owner_fixed",
-  "busy", "already_sent", "changed", "name_taken", "too_little", "unit_fixed", "card_differs", "over_limit",
+  "busy", "already_sent", "changed", "name_taken", "too_little", "unit_fixed", "card_differs", "over_limit", "with_others",
 ] as const;
 export type ProblemCode = (typeof PROBLEMS)[number];
 
@@ -538,6 +551,11 @@ export class BusinessStore {
       order: (kind: OrderKind, no: number) => this.call<Order>("biz_order_get", { ...who, p_kind: kind, p_no: no }),
       /** base units that open orders hold, by product id */
       promised: (ids: readonly string[]) => this.call<Record<string, number>>("biz_order_promised", { ...who, p_ids: ids }),
+      /** product: also the id of a product in sizes and colours, for all of them */
+      given: (list: { state: "open" | "done" | "all"; person?: string | null; product?: string | null; ids?: readonly string[]; limit?: number; offset?: number }) =>
+        this.call<GivenList>("biz_given_list", {
+          ...who, p_state: list.state, p_person: list.person ?? null, p_product: list.product ?? null, p_ids: list.ids ?? null, p_limit: list.limit ?? 200, p_offset: list.offset ?? 0,
+        }),
       rateLists: () => this.call<{ rows: RateListRow[] }>("biz_rate_list_all", who),
       rateList: (id: string) => this.call<RateList>("biz_rate_list_get", { ...who, p_list: id }),
       areas: () => this.call<Areas>("biz_area_list", who),

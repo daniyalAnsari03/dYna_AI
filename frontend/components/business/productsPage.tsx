@@ -9,7 +9,7 @@ import { leads, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { useStockVersion } from "@/lib/businessChats";
 import { openDialog } from "@/lib/businessDialogs";
-import { baseUnit, hasVariants, isStyle, listGoods, stockOf, styleMark, styleText, type Goods, type GoodsList } from "@/lib/businessStyles";
+import { baseUnit, costText, hasVariants, isStyle, listGoods, stockOf, styleMark, styleText, type Goods, type GoodsList } from "@/lib/businessStyles";
 import { amount, downloadProducts, listProducts } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row, TITLE } from "./parts";
@@ -260,7 +260,7 @@ function DeskTable({ rows }: { rows: Goods[] }) {
                   {amount(stock)}
                   {unit !== "piece" && <span className="ml-1 text-text-secondary">{unit}</span>}
                 </td>
-                {costs && <td className={`${number} text-text-secondary`}>{amount(row.cost)}</td>}
+                {costs && <td className={`${number} text-text-secondary`}>{isStyle(row) ? costText(row) : amount(row.cost)}</td>}
                 <td className={number}>{amount(row.retail)}</td>
                 <td className={number}>{amount(row.wholesale)}</td>
                 <td className="py-2 pr-[17px] text-right">{mark !== null && <Pill tone="bad">{mark}</Pill>}</td>

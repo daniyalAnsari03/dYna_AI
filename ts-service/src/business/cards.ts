@@ -80,6 +80,9 @@ export function savedLine(kind: DraftKind, result: SavedResult | null): string {
     case "order": return `Saved. This is order ${result?.order_no ?? ""}.`;
     case "quotation": return `Saved. This is price offer ${result?.order_no ?? ""}.`;
     case "order_status": return result?.sale_no === undefined ? `Saved. Order ${result?.order_no ?? ""} is cancelled.` : `Saved. Order ${result.order_no ?? ""} is delivered. This is sale ${result.sale_no}.`;
+    case "given_out": return `Saved. The goods are with ${name} now.`;
+    case "given_sold": return `Saved. ${name} sold the goods. This is sale ${result?.sale_no ?? ""}.`;
+    case "given_back": return `Saved. The goods came back from ${name}.`;
     case "rate_list": return result?.gone === true ? `Saved. The price list ${name} is removed.` : `Saved. The special prices of ${name} start now.`;
     case "area": return `Saved. The area ${name} is saved.`;
     case "warehouse": return result?.new === true ? `Saved. ${name} was added.` : result?.gone === true ? `Saved. ${name} is removed.` : `Saved. The place is called ${name} now.`;

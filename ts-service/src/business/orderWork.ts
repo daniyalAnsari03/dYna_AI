@@ -28,11 +28,11 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
   const short: string[] = [];
   const missing = leaving.flatMap(({ product, base }) => {
     const others = promised[product.id] ?? 0;
-    return base <= product.stock - others ? [] : [{ ...product, others }];
+    return base <= product.stock - others - (product.with_others ?? 0) ? [] : [{ ...product, others }];
   });
   short.push(...missing.map((product) => product.name));
   card.warnings.push(...warnTogether(missing,
-    ({ name, stock, base_unit, others }) => `${name}: ${qty(Math.max(stock, 0))} ${base_unit} are in stock${others > 0 ? `, and ${qty(others)} ${base_unit} are promised in other orders` : ""}.`,
+    ({ name, stock, base_unit, others, with_others }) => `${name}: ${qty(Math.max(stock, 0))} ${base_unit} are in stock${with_others ? `, ${qty(with_others)} ${base_unit} of them are with another shop` : ""}${others > 0 ? `, and ${qty(others)} ${base_unit} are promised in other orders` : ""}.`,
     (name, parts) => `${name}: not enough in stock for ${parts}.`));
   if (buyer === null) card.lines.push({ label: "Customer", value: "Without a name" });
   if (forDay !== null) card.lines.push({ label: forLabel, value: shortDay(forDay) });

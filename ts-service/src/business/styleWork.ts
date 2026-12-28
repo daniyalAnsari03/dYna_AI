@@ -5,6 +5,7 @@ import { MAX_QTY, money, qty, roundMoney, roundQty, roundUnit } from "./rules/mo
 import { costPerBase } from "./rules/per.js";
 import { findUnit, unitKey } from "./rules/units.js";
 import { MAX_CELLS, MAX_COLOURS, MAX_SIZES, partText, sameWord, tidyColour, tidySize, unique, variantName } from "./rules/variants.js";
+import { awayProblem, stillAway } from "./givenWork.js";
 import { warnElsewhere } from "./placeWork.js";
 import type { Product, Style } from "./store.js";
 import { amountText, NO_PRODUCT, priceWarnings, REASON_TEXT, squash, unknownUnit, type Desk, type Extra, type WorkedOut } from "./workOut.js";
@@ -126,6 +127,8 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
   const wanted = (colours.length === 0 ? [null] : colours).flatMap((colour) => (sizes.length === 0 ? [null] : sizes).map((size) => ({ size, colour })));
   const oldRows = old?.rows ?? [];
   const gone = oldRows.filter((row) => !has(sizes, row.size) || !has(colours, row.colour));
+  const away = stillAway(gone);
+  if (away !== null) return away;
   const cells = wanted.flatMap((part) => {
     const row = oldRows.find((item) => sameWord(item.size ?? null, part.size) && sameWord(item.colour ?? null, part.colour));
     // a size that never came in this colour stays away; a new size or colour comes in full
@@ -224,7 +227,9 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
       card.warnings.push(`Still in stock, but not counted any more: ${left.slice(0, 6).map((row) => `${partText({ colour: row.colour ?? null, size: row.size ?? null })} ${qty(row.stock)} ${row.base_unit}`).join("; ")}${left.length > 6 ? ` and ${left.length - 6} more` : ""}.`);
     }
   }
-  const cheapest = { cost: old === null ? cost : before!.cost, retail: next.retail, wholesale: next.wholesale };
+  // the dearest one: a price can be fine for one colour and a loss for another
+  const costs = oldRows.flatMap((row) => row.cost ?? []);
+  const cheapest = { cost: old === null ? cost : costs.length === 0 ? null : Math.max(...costs), retail: next.retail, wholesale: next.wholesale };
   card.warnings.push(...priceWarnings(name, cheapest, currency));
   return {
     payload: {
@@ -256,6 +261,8 @@ export async function styleStock(input: AdjustInput & { items: NonNullable<Adjus
       return problem("too_little", `Only ${qty(Math.max(row.stock, 0))} ${row.base_unit} of ${row.name} are in stock, ${qty(base)} cannot go out.`,
         "Tell the person the stock and ask for the right quantity, or offer a stock count.");
     }
+    const away = comes ? null : awayProblem(row, base);
+    if (away !== null) return away;
     parts.push({ row, base, after, holds: unit.contains, cost: null, text: amountText(Math.abs(item.change), unit.name, base, row.base_unit) });
   }
   if (input.reason === "received" && input.cost !== null) {
@@ -297,6 +304,8 @@ export async function styleStock(input: AdjustInput & { items: NonNullable<Adjus
 export async function styleArchive(id: string, desk: Desk): Promise<WorkedOut | Problem> {
   const [old] = await desk.shop.styles([id]);
   if (old === undefined) return NO_PRODUCT;
+  const away = stillAway(old.rows);
+  if (away !== null) return away;
   const unit = old.rows[0]?.base_unit ?? "piece";
   const stock = roundQty(old.rows.reduce((sum, row) => sum + row.stock, 0));
   const card = emptyCard("Remove this product from the list?", old.name);

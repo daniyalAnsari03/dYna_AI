@@ -37,7 +37,7 @@ export function setParts(set: Pick<GoodsSet, "items">, colour: string | null): {
 export function setsLeft(parts: readonly { product: Product; qty: number; unit: string }[]): number {
   const need = new Map<string, { stock: number; base: number }>();
   for (const { product, qty: count, unit } of parts) {
-    const before = need.get(product.id) ?? { stock: product.stock, base: 0 };
+    const before = need.get(product.id) ?? { stock: product.stock - (product.with_others ?? 0), base: 0 };
     need.set(product.id, { ...before, base: before.base + count * one(product, unit) });
   }
   return Math.max(0, Math.min(...[...need.values()].map(({ stock, base }) => Math.floor(roundQty(stock) / roundQty(base) + 1e-9))));

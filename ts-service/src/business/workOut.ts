@@ -12,6 +12,7 @@ import { placesText, transfer, warehouse, warnElsewhere } from "./placeWork.js";
 import { attendance, employee, gst, salary, salaryCancel, staffAdvance } from "./staffWork.js";
 import { customer, customerPayment, sale, saleCancel, saleReturn } from "./salesWork.js";
 import { exchange } from "./exchangeWork.js";
+import { awayProblem, givenBack, givenOut, givenSold, stillAway } from "./givenWork.js";
 import { importFile } from "./importWork.js";
 import { set } from "./setWork.js";
 import { style, styleArchive, styleStock } from "./styleWork.js";
@@ -33,7 +34,7 @@ export type WorkedOut = {
 };
 export type Desk = {
   shop: Pick<ShopDoor, "products" | "styles" | "styleWords" | "goods" | "sets" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale" | "sales" | "purchase" | "purchaseTwice"
-    | "balances" | "expenses" | "expense" | "cashBook" | "order" | "promised" | "rateLists" | "rateList" | "areas"
+    | "balances" | "expenses" | "expense" | "cashBook" | "order" | "promised" | "given" | "rateLists" | "rateList" | "areas"
     | "places" | "productPlaces" | "staff" | "salarySheet" | "tax">;
   currency: string;
   /** the shop keeps goods in several places */
@@ -243,6 +244,8 @@ async function adjust(input: AdjustInput, desk: Desk): Promise<WorkedOut | Probl
     return problem("too_little", `Only ${qty(Math.max(old.stock, 0))} ${old.base_unit} of ${old.name} are in stock, ${qty(base)} cannot go out.`,
       "Tell the person the stock and ask for the right quantity, or offer a stock count.");
   }
+  const away = comes ? null : awayProblem(old, base);
+  if (away !== null) return away;
   const cost = input.reason === "received" && input.cost !== null ? costPerBase(input.cost, input.cost_per, unit.contains, base, old) : null;
   if (cost === null && input.reason === "received" && input.cost !== null) return unknownUnit(old, input.cost_per ?? "");
   const note = input.note === null ? null : squash(input.note).slice(0, 300) || null;
@@ -287,6 +290,11 @@ async function count(input: CountInput, desk: Desk): Promise<WorkedOut | Problem
     const old = found.get(id)!;
     const difference = roundQty(number - old.stock);
     if (number > MAX_QTY) return problem("wrong_quantity", "This quantity is too large.", "Ask for the quantity again.");
+    const away = old.with_others ?? 0;
+    if (away > 0 && number < away) {
+      return problem("with_others", `${old.name}: ${qty(away)} ${old.base_unit} are with another shop. They belong to the count too.`, "Ask how much is in the shop itself, and count both together.");
+    }
+    if (away > 0) card.warnings.push(`${old.name}: ${qty(away)} ${old.base_unit} are with another shop. Count them too.`);
     if (difference !== 0) differences += 1;
     rows.push([old.name, `${qty(old.stock)} ${old.base_unit}`, `${qty(number)} ${old.base_unit}`, difference === 0 ? "0" : signed(difference)]);
     if (old.stock > 0 && Math.abs(difference) > old.stock / 2 && Math.abs(difference) > 5) {
@@ -316,6 +324,8 @@ async function archive(input: ArchiveInput, desk: Desk): Promise<WorkedOut | Pro
   if (input.style === true) return styleArchive(input.product_id, desk);
   const old = (await desk.shop.products([input.product_id]))[0];
   if (old === undefined) return NO_PRODUCT;
+  const away = stillAway([old]);
+  if (away !== null) return away;
   const card = emptyCard("Remove this product from the list?", old.name);
   card.lines.push({ label: "In stock", value: `${qty(old.stock)} ${old.base_unit}` });
   if (old.stock > 0) card.warnings.push(`${qty(old.stock)} ${old.base_unit} are still in stock. They will not be counted now.`);
@@ -327,7 +337,8 @@ const HOW: { [K in DraftKind]: (input: Inputs[K], desk: Desk, extra: Extra) => P
     supplier, purchase, purchase_return: purchaseReturn, purchase_cancel: purchaseCancel, supplier_payment: supplierPayment,
     expense, expense_cancel: expenseCancel, money_move: moneyMove, owner_money: ownerMoney, day_closing: dayClosing,
     order, order_status: orderStatus, quotation, rate_list: rateList, area,
-    warehouse, transfer, employee, attendance, staff_advance: staffAdvance, salary, salary_cancel: salaryCancel, gst, style, set, exchange };
+    warehouse, transfer, employee, attendance, staff_advance: staffAdvance, salary, salary_cancel: salaryCancel, gst, style, set, exchange,
+    given_out: givenOut, given_sold: givenSold, given_back: givenBack };
 
 export function workOut<K extends DraftKind>(kind: K, input: Inputs[K], desk: Desk, extra: Extra = {}): Promise<WorkedOut | Problem> {
   return HOW[kind](input, desk, extra);

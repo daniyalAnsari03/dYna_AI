@@ -24,6 +24,7 @@ import { BOX, BusinessDialog, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } fro
 import { CountMoneyForm, ExpenseCancelForm, ExpenseDetails, ExpenseForm, MoveForm, OwnerMoneyForm } from "./MoneyForms";
 import { AreaForm, OrderDetails, OrderForm, OrderStatusForm, RatesDetails, RatesForm, RatesRemoveForm } from "./OrderForms";
 import { tabsOf } from "./ordersPage";
+import { GiveForm, GivenBackForm, GivenDetails, GivenSoldForm } from "./GivenForms";
 import { GoodsDetails, LiesIn, MoveGoodsForm, PlaceForm } from "./PlaceForms";
 import ProductForm from "./ProductForm";
 import PurchaseDetails, { BillPhoto } from "./PurchaseDetails";
@@ -48,6 +49,14 @@ function titleOf(dialog: BusinessDialogState | null): string {
       return "Add";
     case "place-form":
       return dialog.place === null ? "New place" : "Change place";
+    case "give-goods":
+      return "Give goods to show";
+    case "given":
+      return dialog.row.name;
+    case "given-sold":
+      return "Sold by the other shop";
+    case "given-back":
+      return "Goods came back";
     case "move-goods":
       return "Move goods";
     case "goods":
@@ -157,7 +166,7 @@ function titleOf(dialog: BusinessDialogState | null): string {
 }
 
 /** dialogs with a table */
-const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "ask", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form", "style", "style-form", "style-stock", "style-count", "style-history", "set-form"];
+const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "ask", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form", "style", "style-form", "style-stock", "style-count", "style-history", "set-form", "give-goods"];
 
 /** Every form of the business pages, and the short line after saving. */
 export default function BusinessDialogs({ business, overInput }: { business: MyBusiness; overInput: boolean }) {
@@ -230,6 +239,10 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "add-place") content = <AddRows rows={ADD_PLACE} />;
   else if (dialog?.kind === "place-form") content = <PlaceForm key={dialog.place?.id ?? "new"} place={dialog.place} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "goods") content = <GoodsDetails product={dialog.product} leader={leads(business)} />;
+  else if (dialog?.kind === "give-goods") content = <GiveForm variants={hasVariants(business)} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "given") content = <GivenDetails row={dialog.row} />;
+  else if (dialog?.kind === "given-sold") content = <GivenSoldForm key={dialog.row.id} row={dialog.row} shopKind={business.shop.kind} currency={currency} busy={busy} setBusy={setBusy} />;
+  else if (dialog?.kind === "given-back") content = <GivenBackForm key={dialog.row.id} row={dialog.row} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "move-goods") content = <MoveGoodsForm product={dialog.product} from={dialog.from} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "person") content = <PersonDetails person={dialog.person} leader={leads(business)} currency={currency} />;
   else if (dialog?.kind === "person-form") content = <PersonForm person={dialog.person} currency={currency} busy={busy} setBusy={setBusy} />;
@@ -344,6 +357,7 @@ function ProductDetails({
   const unit = product.base_unit;
   const rows: [string, string][] = [
     ["In stock", `${amount(product.stock)} ${unit}`],
+    ...(product.with_others === undefined ? [] : [["With other shops", `${amount(product.with_others)} ${unit}`] as [string, string]]),
     ...(product.cost === undefined ? [] : [["Buy price", amount(product.cost)] as [string, string]]),
     ["Retail price", amount(product.retail)],
     ["Wholesale price", amount(product.wholesale)],

@@ -33,6 +33,7 @@ const LISTS: Record<string, { title: string; roles: readonly Role[]; add: Busine
   "/business/cash": { title: "Cash & expenses", roles: ["owner", "manager", "accounts"], add: { kind: "add-money" } },
   "/business/orders": { title: "Orders & price offers", roles: ["owner", "manager", "salesman"], add: { kind: "add-order" } },
   "/business/places": { title: "Godown / branches", roles: ["owner", "manager"], add: { kind: "add-place" } },
+  "/business/given": { title: "Goods given to show", roles: ["owner", "manager"], add: { kind: "give-goods" } },
   "/business/expiry": { title: "Expiry dates", roles: [], add: { kind: "add" } },
   "/business/staff": { title: "Staff & salary", roles: ["owner", "manager"], add: { kind: "person-form", person: null } },
   "/business/tax": { title: "Tax (GST)", roles: [], add: { kind: "add" } },

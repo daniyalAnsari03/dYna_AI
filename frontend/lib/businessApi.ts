@@ -51,6 +51,7 @@ const WORDS: Record<string, string> = {
   name_taken: "A product with this name is already in the shop.",
   too_little: "There is not enough stock for this.",
   unit_fixed: "You cannot change the unit, because stock is saved in it.",
+  with_others: "Some of these goods are with another shop. Write them as sold or came back first.",
   over_limit: "This is above your discount limit. Ask for an OK first.",
   card_differs: "This card is old. Reload the page.",
   file_type: "This file cannot be read. Use an Excel file that ends in .xlsx, or a photo as JPG or PNG.",

@@ -16,7 +16,7 @@ export const placesText = (places: readonly PlaceQty[], unit: string): string =>
   places.map((place) => `${qty(place.qty)} ${unit} in ${place.name}`).join(", ");
 
 /** Sales, losses and returns happen in the shop itself: says when the goods lie somewhere else. */
-export async function warnElsewhere(leaving: readonly { product: Pick<Product, "id" | "name" | "stock" | "base_unit">; base: number }[], desk: Desk, card: Card): Promise<void> {
+export async function warnElsewhere(leaving: readonly { product: Pick<Product, "id" | "name" | "stock" | "base_unit" | "with_others">; base: number }[], desk: Desk, card: Card): Promise<void> {
   // more than the whole stock has its own warning
   const enough = leaving.filter(({ product, base }) => base <= product.stock);
   if (!desk.places || enough.length === 0) return;
@@ -24,8 +24,9 @@ export async function warnElsewhere(leaving: readonly { product: Pick<Product, "
   for (const { product, base } of enough) {
     const places = lies[product.id] ?? [];
     const here = places.find((place) => place.main);
-    if (here === undefined || base <= here.qty) continue;
-    card.warnings.push(`${product.name}: only ${qty(Math.max(here.qty, 0))} ${product.base_unit} are in ${here.name}, ${placesText(places.filter((place) => !place.main), product.base_unit)}.`);
+    const free = here === undefined ? 0 : roundQty(here.qty - (product.with_others ?? 0));
+    if (here === undefined || base <= free) continue;
+    card.warnings.push(`${product.name}: only ${qty(Math.max(free, 0))} ${product.base_unit} are in ${here.name}, ${placesText(places.filter((place) => !place.main), product.base_unit)}.`);
   }
 }
 
@@ -71,6 +72,10 @@ export async function transfer(input: TransferInput, desk: Desk): Promise<Worked
   const text = (value: number) => `${qty(value)} ${product.base_unit}`;
   if (base > fromQty) {
     return problem("too_little", `Only ${text(Math.max(fromQty, 0))} of ${product.name} are in ${from.name}.`, `Tell the person where the goods are (${placesText(lies, product.base_unit)}) and ask for the right quantity or place.`);
+  }
+  // what other shops have counts as goods of the shop itself
+  if (from.main && base > roundQty(fromQty - (product.with_others ?? 0))) {
+    return problem("with_others", `${text(product.with_others!)} of ${product.name} are with another shop. Only ${text(Math.max(roundQty(fromQty - product.with_others!), 0))} can be moved.`, "Say this and ask for a smaller quantity.");
   }
   const after = { from: roundQty(fromQty - base), to: roundQty(toQty + base) };
   const card = emptyCard("Move these goods?", product.name);
