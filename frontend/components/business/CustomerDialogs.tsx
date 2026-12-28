@@ -119,12 +119,15 @@ const WORDS: Record<LedgerKind, string> = {
 };
 const plain = (balance: number) => (balance < 0 ? `${amount(-balance)} paid early` : amount(balance));
 
+/** Both ends of the history, also when nothing was open 90 days ago. */
+export const ledgerEnds = ({ opening, closing }: { opening: number; closing: number }): [string, string][] => [["90 days ago", plain(opening)], ["Today", balanceLabel(closing)]];
+
 export function LedgerView({ person, currency }: { person: Customer; currency: string }) {
   const { data, error } = useLoaded(person.id, () => getLedger(person.id, zone()));
   if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
   return (
     <>
-      <Facts rows={[...(data.opening === 0 && data.rows.length > 0 ? [] : [["90 days ago", plain(data.opening)] as [string, string]]), ["Today", balanceLabel(data.closing)]]} />
+      <Facts rows={ledgerEnds(data)} />
       {data.rows.length === 0 ? (
         <p className="leading-[1.5]">Nothing in these days.</p>
       ) : (

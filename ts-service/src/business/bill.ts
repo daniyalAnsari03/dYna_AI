@@ -11,6 +11,8 @@ import { ORDER_NAMES } from "./views.js";
 /** The bill of a saved sale, or the slip of a return. Every figure is the saved one; nothing is worked out by a model. */
 
 const tidy = (text: string) => cleanText(text).replace(/\s+/gu, " ").trim();
+/** the rate, and under it what one full thaan costs */
+const lines = (text: string) => text.split("\n").map(tidy).join("\n");
 
 export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sale): PdfDoc {
   const cash = (value: number) => money(value, shop.currency);
@@ -49,7 +51,7 @@ export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sa
         kind: "table", total: false,
         columns: ["Product", "Quantity", "Rate", ...(discounted ? ["Discount"] : []), "Amount"],
         rows: billRows(sale.items, (item) => [
-          tidy(item.name), tidy(savedCount(item)), tidy(savedRate(item, sale.price_kind, shop.currency)), ...(discounted ? [item.discount > 0 ? cash(item.discount) : "—"] : []),
+          tidy(item.name), tidy(savedCount(item)), lines(savedRate(item, sale.price_kind, shop.currency)), ...(discounted ? [item.discount > 0 ? cash(item.discount) : "—"] : []),
           // a line of a return holds the value that was given back
           cash(back ? item.net : item.qty * item.price - item.discount),
         ], (set) => [tidy(set.name), `${qty(set.qty)} set`, `${cash(set.price)} per set`, ...(discounted ? ["—"] : []), cash(set.qty * set.price)],
@@ -87,7 +89,7 @@ export function orderDoc(shop: Pick<Shop, "name" | "city" | "currency">, order: 
         kind: "table", total: false,
         columns: ["Product", "Quantity", "Rate", ...(discounted ? ["Discount"] : []), "Amount"],
         rows: billRows(order.items, (item) => [
-          tidy(item.name), tidy(savedCount(item)), tidy(savedRate(item, order.price_kind, shop.currency)), ...(discounted ? [item.discount > 0 ? cash(item.discount) : "—"] : []), cash(item.net),
+          tidy(item.name), tidy(savedCount(item)), lines(savedRate(item, order.price_kind, shop.currency)), ...(discounted ? [item.discount > 0 ? cash(item.discount) : "—"] : []), cash(item.net),
         ], (set) => [tidy(set.name), `${qty(set.qty)} set`, `${cash(set.price)} per set`, ...(discounted ? ["—"] : []), cash(set.qty * set.price)],
         (item, name) => [tidy(name), tidy(savedCount(item)), "", ...(discounted ? [""] : []), ""]),
       }],

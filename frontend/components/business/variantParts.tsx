@@ -200,12 +200,16 @@ type GridProps = {
   /** the head of the one column of a product without sizes */
   only?: string;
 } & (
-  | { mode: "read" }
+  /** prices: the purchase rate of each size and colour; only when the server sent it */
+  | { mode: "read"; prices?: ReadonlyMap<string, string | null> }
   /** below every box what is there: "6 left" */
   | { mode: "edit" | "sell"; cells: Readonly<Record<string, string>>; onChange: (key: string, text: string) => void; numbers: (text: string) => number }
 );
 
 const HEAD = "border-b border-card-line bg-card-strip";
+/** "Rs 500–550" as "500–550": the sizes and the total have to fit beside each other on a phone. */
+const bare = (rate: string | null | undefined) => (rate ?? "—").replace(/^[^\d—]+/, "");
+const wide = (prices: ReadonlyMap<string, string | null>, usual: number) => ([...prices.values()].some((rate) => rate?.includes("–")) ? 78 : usual);
 /** Colours down, sizes across. It slides inside its box, the colours stay. */
 export function VariantGrid(props: GridProps) {
   const { sizes, colours, stock, mode, only = "Stock" } = props;
@@ -218,12 +222,14 @@ export function VariantGrid(props: GridProps) {
   const sum = (list: readonly (string | null)[], of: readonly (string | null)[]) =>
     amount(Math.round(list.reduce((all, colour) => all + of.reduce((part, size) => part + value(colour, size), 0), 0) * 1000) / 1000);
   const rows = across(colours);
+  // below the stock while there is one row; sizes and colours together have a table of their own
+  const prices = props.mode === "read" && rows.length === 1 ? props.prices : undefined;
   const first = "sticky left-0 z-[1] w-[112px] max-lg:w-[98px]";
   const last = "w-[62px] pr-3 text-right tabular-nums max-lg:w-[54px]";
   return (
     <div className={`${BOX} shrink-0`}>
       <div className="chat-scrollbar overflow-x-auto overscroll-x-contain">
-        <table className="w-full table-fixed border-collapse" style={{ minWidth: 152 + columns.length * 52 }}>
+        <table className="w-full table-fixed border-collapse" style={{ minWidth: 152 + columns.length * (prices === undefined ? 52 : wide(prices, 52)) }}>
           <thead>
             <tr className={`h-9 text-[12.5px] text-text-secondary max-lg:text-[13.5px] ${HEAD}`}>
               <th scope="col" className={`${first} bg-card-strip pl-4 text-left max-lg:pl-3 font-medium`}>{colours.length === 0 ? "" : "Colour"}</th>
@@ -272,6 +278,15 @@ export function VariantGrid(props: GridProps) {
                 {sums && <td className={`${last} align-middle font-medium`}>{sum([colour], columns)}</td>}
               </tr>
             ))}
+            {prices !== undefined && (
+              <tr className="border-t border-row-line">
+                <th scope="row" className={`${first} bg-card py-2 pl-4 pr-1 text-left max-lg:pl-3 font-medium`}>Purchase rate</th>
+                {columns.map((size) => (
+                  <td key={size ?? ""} className="px-0.5 py-2 text-center tabular-nums">{bare(prices.get(cellKey(rows[0]!, size)))}</td>
+                ))}
+                {sums && <td />}
+              </tr>
+            )}
             {total && rows.length > 1 && (
               <tr className="border-t border-card-line bg-card-strip text-text-secondary">
                 <th scope="row" className={`${first} bg-card-strip py-2 pl-4 text-left max-lg:pl-3 font-medium`}>Total</th>
@@ -294,7 +309,7 @@ export function PriceGrid({ sizes, colours, prices }: { sizes: readonly string[]
     <div className={`${BOX} shrink-0`}>
       <p className={`px-4 py-2 text-[13px] font-medium max-lg:px-3 max-lg:text-[14px] ${HEAD}`}>Purchase rate</p>
       <div className="chat-scrollbar overflow-x-auto overscroll-x-contain">
-        <table aria-label="Purchase rate" className="w-full table-fixed border-collapse" style={{ minWidth: 112 + sizes.length * 86 }}>
+        <table aria-label="Purchase rate" className="w-full table-fixed border-collapse" style={{ minWidth: 112 + sizes.length * wide(prices, 60) }}>
           <thead>
             <tr className={`h-9 text-[12.5px] text-text-secondary max-lg:text-[13.5px] ${HEAD}`}>
               <th scope="col" className="sticky left-0 z-[1] w-[112px] bg-card-strip pl-4 text-left font-medium max-lg:w-[98px] max-lg:pl-3">Colour</th>
@@ -311,7 +326,7 @@ export function PriceGrid({ sizes, colours, prices }: { sizes: readonly string[]
                   </span>
                 </th>
                 {sizes.map((size) => {
-                  const price = prices.get(cellKey(colour, size)) ?? "—";
+                  const price = bare(prices.get(cellKey(colour, size)));
                   return <td key={size} className={`px-0.5 py-2 text-center tabular-nums ${price === "—" ? "text-text-secondary" : ""}`}>{price}</td>;
                 })}
               </tr>

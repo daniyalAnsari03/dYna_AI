@@ -39,7 +39,9 @@ You write down what leaves the shop, who took it and who still owes. A credit sa
 | the day on which the rest is paid | `list_sales` unpaid for the number, then `prepare_due_date` |
 | a payment that was written wrong | `find_person`, then `prepare_payment_cancel`, then the right payment |
 | a customer or supplier to delete | `find_person`, then `prepare_person_archive` |
-| what was on a bill | `get_sale` |
+| what was on a bill, the detail of a sale | `get_sale` with `table`; without a number `list_sales` first |
+| the detail of a customer | `find_person`, then `get_customer_ledger` with `table` from 2000-01-01 to today; a role without that tool: `find_person` with `table` |
+| the detail of an order or offer | `find_record` with `table`; without a number `list_orders` first |
 | the khata, how a balance came about | `get_customer_ledger` |
 | orders to deliver, late orders, quotations | `list_orders` |
 | "give the bill", "bill dena", the paper of an order or offer | `make_bill_pdf` at once; without a number send null, it takes the newest bill |

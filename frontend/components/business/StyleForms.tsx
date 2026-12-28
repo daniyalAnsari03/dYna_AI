@@ -13,7 +13,7 @@ import {
   addStyle, archiveStyle, awayOf, baseUnit, cellKey, changeStyleStock, COLOURS, countStyle, draftOf, editStyle, GAZ, holds, inOrder, isMetre, joined, MAX_COLOURS, MAX_SIZES,
   otherLength, ownWord, partText, readCells, readStyle, readStyleForm, same, SIZE_SETS, stockOf, styleHistory, styleWords, type Style, type StyleDraft, type Words,
 } from "@/lib/businessStyles";
-import { freeOf, rateRange, readStock, thaanOf, type StockParts } from "@/lib/businessStock";
+import { freeOf, rateRange, readStock, type StockParts } from "@/lib/businessStock";
 import { addProduct, amount, REASONS, typedNumber, unitsOf, type Reason } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { DataTable } from "./DataView";
@@ -381,12 +381,13 @@ export function StyleDetails({ style: first, leader, places, currency }: { style
   const unit = baseUnit(style);
   const out = style.rows.filter((row) => row.state === "out").map(partText);
   const units = style.rows[0]?.units ?? [];
-  const other = units.filter((item) => item !== thaanOf({ units }));
   const away = awayOf(style);
   // sizes across, colours down; without sizes every colour is a row that opens
   const grid = style.sizes.length > 1;
   const rates = grid ? new Map(style.rows.map((row) => [cellKey(row.colour, row.size), rateRange(row, parts?.[row.id], currency)])) : null;
   const known = rates === null ? [] : [...rates.values()].flatMap((rate) => rate ?? []);
+  // sizes and colours together: one line while all cost the same, otherwise a table of their own
+  const both = grid && style.colours.length > 1;
   const differ = new Set(known).size > 1;
   const actions = [
     { icon: "box", title: "Goods came or went", sub: "Write it in the table", go: () => openDialog({ kind: "style-stock", style }) },
@@ -399,8 +400,8 @@ export function StyleDetails({ style: first, leader, places, currency }: { style
     <>
       {grid ? (
         <>
-          <VariantGrid mode="read" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} />
-          {differ && <PriceGrid sizes={style.sizes} colours={style.colours} prices={rates!} />}
+          <VariantGrid mode="read" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} prices={both || known.length === 0 ? undefined : rates!} />
+          {both && differ && <PriceGrid sizes={style.sizes} colours={style.colours} prices={rates!} />}
           <HeldBox style={style} parts={parts} />
         </>
       ) : (
@@ -411,10 +412,13 @@ export function StyleDetails({ style: first, leader, places, currency }: { style
       <Facts
         rows={[
           ...(away === "" ? [] : [["With other shops", away] as const]),
-          ...other.map((item) => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`] as const),
+          // the table has the colours only; this is the size they all have
+          ...(style.sizes.length === 1 && style.colours.length > 0 ? [["Size", style.sizes[0]!] as const] : []),
+          ...(unit === "piece" ? [] : [["Unit", unit] as const]),
+          ...units.map((item) => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`] as const),
           ...(style.category === null ? [] : [["Category", style.category] as const]),
           ...(style.description ? [["About it", style.description] as const] : []),
-          ...(known.length > 0 && !differ ? [["Purchase rate", known[0]!] as const] : []),
+          ...(both && known.length > 0 && !differ ? [["Purchase rate", known[0]!] as const] : []),
           ...(out.length === 0 ? [] : [["Out of stock", <span key="out" className="text-bad">{out.slice(0, 8).join(", ")}{out.length > 8 && ` and ${out.length - 8} more`}</span>] as const]),
         ]}
       />

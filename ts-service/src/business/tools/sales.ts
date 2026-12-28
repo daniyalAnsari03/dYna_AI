@@ -4,9 +4,10 @@ import { problem } from "../problems.js";
 import { defineTool, type Run } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { money as moneyText } from "../rules/money.js";
-import { soldGoodsTable, LEDGER_WORDS, ledgerTable, ledgerWord, ORDER_NAMES, orderTable, orderState, rateListTable, rateTable, saleTable, saleView } from "../views.js";
+import { soldGoodsTable, LEDGER_WORDS, ledgerTable, ledgerWord, ORDER_NAMES, orderTable, orderState, orderView, rateListTable, rateTable, saleTable, saleView } from "../views.js";
 import { peopleTable } from "../views.js";
 import { choiceOf, withPriceKind } from "../said.js";
+import { customerDetails, orderDetails, saleDetails } from "../details.js";
 import { ALL, BOOKS, fromStock, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { savedCount, savedRate } from "../rules/lineText.js";
 import { givenForModel, givenTable, awayText } from "../givenWork.js";
@@ -117,7 +118,7 @@ export const listSales = defineTool({
         sum_of_all_rows_less_returns_and_cancelled: sum, still_open_in_all_rows: open, ...debts,
         rows: rows.map((row) => ({
           sale_no: row.no, is: row.cancelled ? "cancelled" : row.kind, day: row.day, customer: row.person, total: row.total, still_open: row.open, due_on: row.due_on, sold_by: row.by, note: row.note,
-          ...(goods ? { goods: row.items.map((item) => ({ product: item.name, quantity: savedCount(item), rate: savedRate(item, row.price_kind, run.mine.shop.currency), ...(item.set === undefined ? {} : { part_of_set: item.set.name }) })) } : {}),
+          ...(goods ? { goods: row.items.map((item) => ({ product: item.name, quantity: savedCount(item), rate: savedRate(item, row.price_kind, run.mine.shop.currency).replace("\n", ", "), ...(item.set === undefined ? {} : { part_of_set: item.set.name }) })) } : {}),
         })),
         ...(noDay.length > 0 ? { no_day_agreed_for_sales: noDay, a_day_can_be_set_with: "prepare_due_date", suggestion: "When the question was when the money comes, add one line of its own after the answer: offer to write a day for it." } : {}),
       },
@@ -141,7 +142,7 @@ export const getSale = defineTool({
   async run({ sale_no }, run, show) {
     const sale = await openSale(run, sale_no);
     if (sale === null) return { data: { rows: [], checked: `sale number ${sale_no}` } };
-    return { data: saleForModel(sale), ...(show === "table" ? { view: saleView(sale, run.mine.shop.currency) } : {}) };
+    return { data: saleForModel(sale), ...(show === "table" ? { views: [saleView(sale, run.mine.shop.currency), saleDetails(sale, run.mine.shop.currency)] } : {}) };
   },
 });
 
@@ -167,7 +168,7 @@ export const getCustomerLedger = defineTool({
         total_count: ledger.total, complete: ledger.rows.length >= ledger.total,
         rows: ledger.rows.map((row) => ({ day: row.day, what: ledgerWord(LEDGER_WORDS, row, row.sale_no), sale_no: row.sale_no, amount: row.amount, balance_after: row.balance, note: row.note })),
       },
-      ...(show === "table" ? { view: ledgerTable(ledger, run.mine.shop.currency, daysOf(from, to, ledger.rows.map((row) => row.day))) } : {}),
+      ...(show === "table" ? { views: [customerDetails(ledger.person, run.mine.shop.currency), ledgerTable(ledger, run.mine.shop.currency, daysOf(from, to, ledger.rows.map((row) => row.day)))] } : {}),
     };
   },
 });
@@ -573,7 +574,10 @@ export const listOrders = defineTool({
     if (!sees(run.mine, ...(kind === "order" ? ORDERS : OFFERS))) return problem("not_allowed", `The shop does not use ${kind}s.`, "Say so plainly.");
     const { total, sum, due, rows } = await run.shop.orders({ kind, state: kind === "order" ? state : "all", person: person_id, today: run.today, limit, offset });
     // the prices of one or a few papers, so that a sale can be made from them without asking again
-    const full = new Map(rows.length > 3 ? [] : (await Promise.all(rows.map((row) => run.shop.order(kind, row.no)))).map((order) => [order.no, order.items]));
+    const papers = rows.length > 3 ? [] : await Promise.all(rows.map((row) => run.shop.order(kind, row.no)));
+    const full = new Map(papers.map((order) => [order.no, order.items]));
+    // the one paper of a customer is shown with everything that is written on it
+    const only = person_id !== null && total === 1 ? papers[0] : undefined;
     const checked = `${run.mine.me.role === "salesman" ? "only the own" : "all"} ${kind}s${kind === "order" ? `, state ${state}` : ""}`;
     if (rows.length === 0) return { data: { rows: [], checked, total_count: total } };
     const titles = { open: "Open orders", delivered: "Delivered orders", cancelled: "Cancelled orders", all: "Orders" };
@@ -584,10 +588,10 @@ export const listOrders = defineTool({
           [`${kind}_no`]: row.no, ...(kind === "order" ? { is: orderState(row).toLowerCase(), wanted_on: row.for_day } : { valid_until: row.for_day }),
           written_on: row.day, customer: row.person ?? "none: no customer name is written on it", ...(full.has(row.no)
             ? { goods: full.get(row.no)!.map((item) => ({ product_id: item.product_id, name: item.name, qty: item.qty, unit: item.unit, price_per_unit: item.price, discount: item.discount, ...(item.set ? { part_of_set: item.set.name } : {}) })) }
-            : { goods: row.items, goods_not_listed_here: Math.max(0, row.lines - row.items.length) }), total: row.total, written_by: row.by,
+            : { goods: row.items, goods_not_listed_here: Math.max(0, row.lines - row.items.length) }), total: row.total, written_by: row.by, ...(only?.note ? { note: only.note } : {}),
         })),
       },
-      ...(show === "table" ? { view: orderTable(kind === "order" ? titles[state] : "Price offers", kind, rows, total, run.mine.shop.currency, due > 0 ? `${due} due today or late` : null) } : {}),
+      ...(show !== "table" ? {} : only !== undefined ? { views: [orderView(only, run.mine.shop.currency), orderDetails(only, run.mine.shop.currency)] } : { view: orderTable(kind === "order" ? titles[state] : "Price offers", kind, rows, total, run.mine.shop.currency, due > 0 ? `${due} due today or late` : null) }),
     };
   },
 });

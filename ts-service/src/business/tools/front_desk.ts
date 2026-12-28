@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineTool } from "../registry.js";
+import { orderDetails, saleDetails } from "../details.js";
 import { problem } from "../problems.js";
 import { shortDay } from "../rules/dates.js";
 import { partText } from "../rules/variants.js";
@@ -49,11 +50,11 @@ export const getOverview = defineTool({
 export const findRecord = defineTool({
   name: "find_record",
   does: "read",
-  agents: ["front_desk", "purchase"],
+  agents: ["front_desk", "sales", "purchase"],
   short: "open a sale, a purchase, an expense, an order or a quotation by its number",
   description:
     "Opens one record of the shop by the number that the app gave it: a sale or a return, a purchase from a supplier, an expense, an order or a quotation. " +
-    "Use it when a person names a number, such as 'show me bill 1042' or 'what was on purchase 12'. " +
+    "Use it when a person names a number, such as 'show me bill 1042' or 'what was on purchase 12', and for the detail of an order. With table the person gets everything that is saved about it. " +
     "Do not use it to search by name, by date or by the bill number of a supplier; the specialists have lists for that. " +
     "Nothing has to be called first. Every kind is counted by itself, so sale 12 and purchase 12 are two different records. " +
     "It returns the record with its lines and payments, or no row when this number does not exist or belongs to another person's work.",
@@ -86,10 +87,10 @@ export const findRecord = defineTool({
       if (!sees(run.mine, ...(kind === "order" ? ORDERS : OFFERS))) return problem("not_allowed", `This role may not see ${kind}s, or the shop does not use them.`, "Say so plainly.");
       const row = real ? await openOrder(run, kind, no) : null;
       if (row === null) return { data: { rows: [], checked: `${ORDER_NAMES[kind].toLowerCase()}s with the number ${number}` } };
-      return { data: orderForModel(row), ...(show === "table" ? { view: orderView(row, run.mine.shop.currency) } : {}) };
+      return { data: orderForModel(row), ...(show === "table" ? { views: [orderView(row, run.mine.shop.currency), orderDetails(row, run.mine.shop.currency)] } : {}) };
     }
     const sale = real ? await openSale(run, no) : null;
     if (sale === null) return { data: { rows: [], checked: `sales and returns with the number ${number}` } };
-    return { data: saleForModel(sale), ...(show === "table" ? { view: saleView(sale, run.mine.shop.currency) } : {}) };
+    return { data: saleForModel(sale), ...(show === "table" ? { views: [saleView(sale, run.mine.shop.currency), saleDetails(sale, run.mine.shop.currency)] } : {}) };
   },
 });

@@ -13,7 +13,7 @@ import { hasCash, hasExpenses } from "@/lib/businessMoney";
 import { PAPER, takesOrders } from "@/lib/businessOrders";
 import { hasPlaces } from "@/lib/businessPlaces";
 import { coloursIn, coloursOf, hasVariants, joined } from "@/lib/businessStyles";
-import { readStock, thaanOf } from "@/lib/businessStock";
+import { readStock } from "@/lib/businessStock";
 import { monthLabel } from "@/lib/businessStaff";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
 import { AskView } from "./AskView";
@@ -356,7 +356,7 @@ function archiveState(product: Product): ConfirmState {
   };
 }
 
-function ProductDetails({
+export function ProductDetails({
   product,
   leader,
   places,
@@ -372,12 +372,11 @@ function ProductDetails({
 }) {
   const unit = product.base_unit;
   const { data, error } = useLoaded(`stock-${product.id}-${useStockVersion()}`, () => readStock(product.id));
-  const thaan = thaanOf(product);
   const rows: [string, string][] = [
     ...(product.with_others === undefined ? [] : [["With other shops", `${amount(product.with_others)} ${unit}`] as [string, string]]),
     ...(product.category === null ? [] : [["Category", product.category] as [string, string]]),
     ...(product.description ? [["About it", product.description] as [string, string]] : []),
-    ...product.units.filter((item) => item !== thaan).map((item): [string, string] => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`]),
+    ...product.units.map((item): [string, string] => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`]),
     ...(product.low_stock_at === null ? [] : [["Low stock at", `${amount(product.low_stock_at)} ${unit}`] as [string, string]]),
     ...(product.nicknames.length === 0 ? [] : [["Other names", product.nicknames.join(", ")] as [string, string]]),
   ];
@@ -395,6 +394,7 @@ function ProductDetails({
           </div>
         ))}
       </dl>}
+      <p className="px-0.5 text-[12.5px] text-text-secondary">Rates in {currency}, for one {unit}</p>
       {places && <LiesIn product={product} />}
       {leader && (
         <>

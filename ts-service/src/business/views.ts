@@ -110,6 +110,8 @@ export function categoryTable(rows: readonly { category: string | null; products
   };
 }
 
+/** Ends the title of a complete detail. */
+export const DETAILS = ": details";
 const LOOKUPS = ["Products", "Staff", "Customers", "Suppliers", "Attendance"];
 const textOf = (cell: Cell | undefined) => (cell === undefined ? "" : typeof cell === "string" ? cell : cell.from);
 
@@ -122,6 +124,8 @@ export function wantedViews(views: readonly View[], cards: readonly Card[]): Vie
   const subjects = new Set(cards.flatMap((card) => [card.name ?? "", ...(card.table?.rows ?? []).map((row) => textOf(row[0]))]).filter((name) => name !== ""));
   const seen = new Set<string>();
   return views.filter((view) => {
+    // the complete detail is an answer of its own; beside a card it was only read for it
+    if (cards.length > 0 && view.title.endsWith(DETAILS)) return false;
     const key = JSON.stringify(view);
     if (seen.has(key)) return false;
     seen.add(key);

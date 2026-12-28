@@ -10,6 +10,7 @@ import { coloursOf, goodsTable, partsTable, peopleTable, supplierTable, type Vie
 import { ALL, BOOKS, SELLERS } from "./fields.js";
 import { setsFor } from "./goods.js";
 import { liesIn } from "./reading.js";
+import { customerDetails, productDetails } from "../details.js";
 
 /** What is not free, by order and by shop, and at which purchase rates the rest was bought. */
 function stockForModel(product: Product, part: StockPart | undefined) {
@@ -160,7 +161,7 @@ export const findProduct = defineTool({
   description:
     "Finds products of this shop by name, nickname or code, also when the word is misspelled. " +
     "Use it for every product a person names: to answer a question about its stock or price, and always before a tool that needs a product_id. " +
-    "With table it draws the product with stock and rates: take that for 'show me the mugs' and 'X dikhao'. " +
+    "With table it draws the product with stock and rates, and for one clear product its complete detail: take that for 'show me the mugs', 'X dikhao' and 'X ki detail'. " +
     "Do not use it to show a whole list or a category; list_products does that. " +
     "Nothing has to be called first. Search with the bare name in Latin letters, without amounts, units or prices. A number can belong to the name: 'mug 5 ke 3 piece' is 3 pieces of the product 'mug 5'; if nothing is found, try once more with a shorter or differently spelled name. " +
     "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1, and lies_in with the quantity in each place when the shop has several places. in_stock answers how many there are; free_to_sell is there when orders or other shops hold some of it, and is then what can be sold. stock_by_purchase_rate is there when goods came at different purchase rates or lie in thaans: it names the old and the new stock with rate, quantity and thaans. The rates answer what it costs. When the word is no product but a category, in_this_category holds the products of it: offer these and ask which one. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
@@ -201,17 +202,24 @@ export const findProduct = defineTool({
     const goods = rows.map((row) => styles.get(row.style_id ?? "") ?? row);
     const parts = await run.shop.parts([...new Set(goods.flatMap((row) => ("rows" in row ? row.rows : [row])).map((row) => row.id))].slice(0, 100));
     const [first] = goods;
-    const single = first !== undefined && "rows" in first && (rows.length === 1 || (rows[0]!.match >= 0.9 && rows[1]!.match < 0.9)) ? first : null;
+    const one = first !== undefined && (rows.length === 1 || (rows[0]!.match >= 0.9 && rows[1]!.match < 0.9)) ? first : null;
     return {
       data: { rows: rows.map((row) => {
         const style = row.style_id === undefined ? undefined : styles.get(row.style_id);
         return style === undefined ? { ...forModel(row, parts[row.id]), ...places(row.id), match: row.match } : { ...styleForModel(style, places, parts), match: row.match };
       }), ...(sets.length === 0 ? {} : { sets }), total_count: rows.length, complete: rows.length < limit,
         ...(exact[0] === undefined ? {} : { note: `The message says "${longer}" and a product has exactly this name, so it is the first row. Only when the number can just as well be the amount, ask which one is meant.` }) },
-      ...(show === "table" ? { view: single === null ? goodsTable("Products", await run.shop.withRates(goods), rows.length, run.mine.shop.currency, null) : gridView(single) } : {}),
+      ...(show === "table" ? { views: await drawn(run, goods, one, parts, places) } : {}),
     };
   },
 });
+
+/** One clear product gets its complete detail; several are a list. */
+async function drawn(run: Run, goods: readonly (Product | Style)[], one: Product | Style | null, parts: StockParts, places: (id: string) => Record<string, unknown>): Promise<View[]> {
+  const { currency } = run.mine.shop;
+  const list = async (rows: readonly (Product | Style)[]) => goodsTable("Products", await run.shop.withRates(rows), rows.length, currency, null);
+  return one === null ? [await list(goods)] : productDetails(one, parts, currency, "rows" in one ? gridView(one) : await list([one]), places);
+}
 
 /** In both lists. A role that may not see suppliers gets the customers only, and is told so. */
 async function eitherPerson(query: string, run: Run, show: Show): Promise<Answer> {
@@ -229,7 +237,7 @@ async function eitherPerson(query: string, run: Run, show: Show): Promise<Answer
   remember(run, rows.filter(({ row }) => row.match >= 0.8).map(({ is, row }) => ({ id: row.id, name: `${row.name} (${is})` })).reverse());
   return {
     data: { checked, rows: rows.map(({ is, row, seen }) => ({ is, ...seen, match: row.match })), total_count: rows.length },
-    ...(show === "table" && customers.rows.length > 0 ? { view: peopleTable("Customers", customers.rows, customers.rows.length, run.mine.shop.currency) } : {}),
+    ...(show === "table" && customers.rows.length > 0 ? { views: [peopleTable("Customers", customers.rows, customers.rows.length, run.mine.shop.currency), ...(customers.rows.length === 1 ? [customerDetails(customers.rows[0]!, run.mine.shop.currency)] : [])] } : {}),
   };
 }
 
@@ -266,7 +274,7 @@ export const findPerson = defineTool({
     if (rows.length === 0) return { data: { rows: [], checked: `all ${kind}s of the shop for "${query}"` } };
     return {
       data: { rows: rows.map((row) => ({ ...(kind === "customer" ? personForModel(row) : supplierForModel(row)), match: row.match })), total_count: rows.length, complete: rows.length < 5 },
-      ...(show === "table" ? { view: kind === "customer" ? peopleTable("Customers", rows, rows.length, run.mine.shop.currency) : supplierTable(rows, rows.length, run.mine.shop.currency) } : {}),
+      ...(show === "table" ? { views: [kind === "customer" ? peopleTable("Customers", rows, rows.length, run.mine.shop.currency) : supplierTable(rows, rows.length, run.mine.shop.currency), ...(kind === "customer" && rows.length === 1 ? [customerDetails(rows[0]!, run.mine.shop.currency)] : [])] } : {}),
     };
   },
 });

@@ -12,7 +12,17 @@ import ReportChart from "./ReportChart";
 /** Tables, tiles and lists. Every figure comes finished from the server. */
 
 export function CellText({ value }: { value: Cell }) {
-  if (typeof value === "string") return <>{value}</>;
+  if (typeof value === "string") {
+    const [first, ...under] = value.split("\n");
+    return under.length === 0 ? <>{value}</> : (
+      <>
+        {first}
+        {under.map((line) => (
+          <span key={line} className="block text-[12.5px] font-normal text-text-secondary">{line}</span>
+        ))}
+      </>
+    );
+  }
   return (
     <>
       <span className="text-text-secondary">{value.from}</span>
@@ -72,7 +82,7 @@ export function DataTable({ columns, rows, marks, colours, label }: { columns: C
   const at0 = Math.max(goods, 0);
   const marked = marks?.some((mark) => mark !== null) ?? false;
   const cell = (index: number) =>
-    `px-[9px] first:pl-[17px] last:pr-[17px] max-lg:first:pl-4 max-lg:last:pr-4 ${columns[index]?.number ? "text-right tabular-nums whitespace-nowrap" : "text-left"}`;
+    `px-[9px] max-sm:px-[5px] first:pl-[17px] last:pr-[17px] max-lg:first:pl-4 max-lg:last:pr-4 ${columns[index]?.number ? "text-right tabular-nums whitespace-nowrap" : "text-left"}`;
   return (
     <div className="chat-scrollbar overflow-x-auto overscroll-x-contain">
       <table aria-label={label} className="w-full border-collapse text-[14px]">

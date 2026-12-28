@@ -89,12 +89,15 @@ const WORDS: Record<SupplierLedgerKind, string> = {
 };
 const plain = (owed: number) => (owed < 0 ? `${amount(-owed)} paid early` : amount(owed));
 
+/** Both ends of the history, also when nothing was open 90 days ago. */
+export const supplierLedgerEnds = ({ opening, closing }: { opening: number; closing: number }): [string, string][] => [["90 days ago", plain(opening)], ["Today", owedLabel(-closing)]];
+
 export function SupplierLedgerView({ person, currency }: { person: Supplier; currency: string }) {
   const { data, error } = useLoaded(person.id, () => getSupplierLedger(person.id, zone()));
   if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
   return (
     <>
-      <Facts rows={[...(data.opening === 0 && data.rows.length > 0 ? [] : [["90 days ago", plain(data.opening)] as [string, string]]), ["Today", owedLabel(-data.closing)]]} />
+      <Facts rows={supplierLedgerEnds(data)} />
       {data.rows.length === 0 ? (
         <p className="leading-[1.5]">Nothing in these days.</p>
       ) : (
