@@ -16,9 +16,9 @@ import {
   type SheetFile,
   type ShownCard,
 } from "@/lib/businessWork";
-import { CardContent } from "./CardContent";
+import { CardContent, CardShell } from "./CardContent";
 import { ChoiceField } from "./forms";
-import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN } from "./parts";
+import { ErrorLine, GHOST_BTN, IconBox, MAIN_BTN } from "./parts";
 
 const FIELD_NAME: Record<Field, string> = {
   name: "Product name",
@@ -130,9 +130,9 @@ export default function ImportSteps({ variants, busy, setBusy }: { variants: boo
     return (
       <>
         {note !== null && <p className="leading-[1.5] text-text-secondary">{note}</p>}
-        <div className={`${BOX} shrink-0 pt-3`}>
+        <CardShell>
           <CardContent card={card.card} />
-        </div>
+        </CardShell>
         <ErrorLine>{error}</ErrorLine>
         <div className="flex shrink-0 justify-end gap-2.5">
           <button type="button" disabled={busy} onClick={back} className={`${GHOST_BTN} max-lg:flex-1`}>

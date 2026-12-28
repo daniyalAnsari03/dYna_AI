@@ -8,10 +8,10 @@ import { stockChanged } from "@/lib/businessChats";
 import { closeDialog } from "@/lib/businessDialogs";
 import { answerAsk, percentText, readAsk, type OpenAsk } from "@/lib/businessWatch";
 import { cash } from "@/lib/businessWork";
-import { CardContent } from "./CardContent";
+import { CardContent, CardShell } from "./CardContent";
 import { CheckedCard, useChecked } from "./CheckedCard";
 import { TimeLeft } from "./OkParts";
-import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";
+import { ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";
 import { useLoaded } from "./useLoaded";
 
 /** One question for an OK: the seller sees the card, the owner or a manager sees the question. */
@@ -71,9 +71,9 @@ function Question({ found, currency }: { found: Extract<OpenAsk, { mine: false }
         </p>
         {end === null && <TimeLeft key={ask.until} seconds={ask.left} />}
       </div>
-      <div className={`${BOX} shrink-0 pt-3`}>
+      <CardShell>
         <CardContent card={card} />
-      </div>
+      </CardShell>
       <ErrorLine>{error}</ErrorLine>
       {end !== null ? (
         <p role="status" className="leading-[1.5] font-medium">{end}</p>

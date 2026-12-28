@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import Icon, { type IconName } from "@/components/ui/icons";
 import { PART } from "@/lib/businessSales";
 import { hueOf } from "@/lib/businessColours";
 import { colourIn } from "@/lib/businessStyles";
@@ -8,23 +7,6 @@ import { CellText, DataTable } from "./DataView";
 import { Pill } from "./parts";
 
 /** What will be saved: the server wrote every word and figure of it. This file only gives it its look. */
-
-const EDGE = "px-[17px] max-lg:px-4";
-const LINE = `flex items-center gap-3 border-t border-row-line py-2.5 leading-[1.4] first:border-t-0 max-lg:text-[15px] ${EDGE}`;
-
-/** The first one that fits; every row has a picture, so a new label of the server never looks broken. */
-const PICTURES: readonly [RegExp, IconName][] = [
-  [/^(day|month|taken on|paid on|given on|wanted on|expires|promised)/i, "calendar"],
-  [/^(note|reason)/i, "pencil"],
-  [/^category/i, "bookmark"],
-  [/^(balance of|udhaar|old udhaar|we have to pay|old money)/i, "sale"],
-  [/customer|^(name|for|who|attendance|absent|not here|phone)\b/i, "users"],
-  [/price|retail|wholesale|discount|special/i, "tag"],
-  [/^(paid|amount|money|to pay|cash|salary|bonus|advance|value|profit|the customer gets|before|delivery|tax|gst|balance|expense|total)/i, "cash"],
-  [/^(from sale|from purchase|sale|purchase|order|bill)/i, "file"],
-  [/^(shop|in |from$|to$)/i, "shop"],
-];
-export const pictureOf = (label: string): IconName => PICTURES.find(([words]) => words.test(label))?.[1] ?? "box";
 
 /** Money that is still owed after this card: "Rs 20,000", but not "Rs 0" and not an advance. */
 const OWED = /^(balance of|udhaar$|we have to pay)/i;
@@ -39,16 +21,11 @@ export const inTwo = (text: string): [string, string | null] => {
   return parts === null ? [text, null] : [parts[1]!, parts[2]!];
 };
 
-function Line({ label, value }: { label: string; value: Cell }) {
+/** The width of the card gives every size in it (globals.css, biz-card), so it looks the same on every screen. */
+export function CardShell({ children }: { children: ReactNode }) {
   return (
-    <div className={LINE}>
-      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-card-icon-bg text-card-icon">
-        <Icon name={pictureOf(label)} size={16} />
-      </span>
-      <dt className="max-w-[50%] shrink-0 text-text-secondary [overflow-wrap:anywhere]">{label}</dt>
-      <dd className={`ml-auto min-w-0 text-right font-medium tabular-nums [overflow-wrap:anywhere] ${isOwed(label, value) ? "text-bad" : ""}`}>
-        <CellText value={value} />
-      </dd>
+    <div className="biz-fit">
+      <div className="biz-card">{children}</div>
     </div>
   );
 }
@@ -64,26 +41,29 @@ export function oneProduct(table: Table | null): { name: string; what: string; f
   return { name, what: table.columns[at]!.label, figure, rest: table.columns.flatMap((column, index) => (index === 0 || index === at ? [] : [{ label: column.label, value: row[index]! }])) };
 }
 
+/** The shade of a colour; a name without a known shade shows its first letter. */
+function Swatch({ colour, dot = false }: { colour: string; dot?: boolean }) {
+  const hue = hueOf(colour);
+  return (
+    <span aria-hidden="true" className={dot ? "biz-dot" : "biz-swatch"} style={hue === undefined ? undefined : { background: hue }}>
+      {hue === undefined && colour.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
 function ProductBox({ name, what, figure }: { name: string; what: string; figure: string }) {
   const [title, ...kind] = name.split(", ");
   const [large, small] = inTwo(figure);
-  const hue = hueOf(colourIn(name));
   return (
-    <div className="mx-3 mb-1.5 flex items-center gap-3 rounded-[13px] bg-tile px-3.5 py-3">
-      {hue === undefined ? (
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-card-icon-bg text-card-icon">
-          {kind.length > 0 ? <span className="font-semibold">{kind[0]!.slice(0, 1).toUpperCase()}</span> : <Icon name="box" size={18} />}
-        </span>
-      ) : (
-        <span aria-hidden="true" className="size-9 shrink-0 rounded-[10px] border border-outline" style={{ background: hue }} />
-      )}
-      <p className="min-w-0 flex-1 leading-[1.35]">
-        <span className="block font-semibold [overflow-wrap:anywhere]">{title}</span>
-        {kind.length > 0 && <span className="block text-[13px] text-text-secondary [overflow-wrap:anywhere]">{kind.join(", ")}</span>}
+    <div className="biz-tile biz-one">
+      {kind.length > 0 && <Swatch colour={colourIn(name) ?? kind[0]!} />}
+      <p className="min-w-0 flex-1">
+        <span className="biz-strong block">{title}</span>
+        {kind.length > 0 && <span className="biz-sub block">{kind.join(", ")}</span>}
       </p>
-      <p className="max-w-[55%] text-right leading-[1.35] tabular-nums">
-        <span className="block text-[18px] font-semibold">{large}</span>
-        <span className="block text-[13px] text-text-secondary">{small === null ? what : `${what}: ${small}`}</span>
+      <p className="max-w-[55%] text-right">
+        <span className="biz-price block">{large}</span>
+        <span className="biz-sub block">{small === null ? what : `${what}: ${small}`}</span>
       </p>
     </div>
   );
@@ -96,113 +76,175 @@ export function colourBoxes(table: Table | null): { colour: string; figure: stri
   return boxes.every((box): box is { colour: string; figure: string } => typeof box.colour === "string" && typeof box.figure === "string") ? boxes : null;
 }
 
-function ColourBoxes({ boxes, what }: { boxes: { colour: string; figure: string }[]; what: string }) {
-  return (
-    <ul aria-label={what} className="mx-3 mb-1.5 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]">
-      {boxes.map(({ colour, figure }) => {
-        const hue = hueOf(colour);
-        return (
-          <li key={colour} className="flex min-w-0 items-center gap-3 rounded-[13px] bg-tile px-3 py-2.5">
-            <span
-              aria-hidden="true"
-              className={`grid size-9 shrink-0 place-items-center rounded-[10px] font-semibold ${hue === undefined ? "bg-card-icon-bg text-card-icon" : "border border-outline"}`}
-              style={hue === undefined ? undefined : { background: hue }}
-            >
-              {hue === undefined && colour.slice(0, 1).toUpperCase()}
-            </span>
-            <span className="min-w-0 flex-1 font-medium leading-[1.3] [overflow-wrap:anywhere]">{colour}</span>
-            <span className="text-right leading-[1.25] tabular-nums">
-              <span className="block text-[17px] font-semibold">{figure}</span>
-              <span className="block text-[12.5px] text-text-secondary">{what}</span>
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** What a closed card tells at one look: the colours, the goods and the money. Only words the card already holds. */
-export function shortOf(card: Card): { colours: string[]; text: string | null; figure: string | null } {
-  const { table, total, lines } = card;
-  const figure = total?.value ?? null;
-  const colours = colourBoxes(table);
-  if (colours !== null) return { colours: colours.map((box) => box.colour), text: colours.map((box) => box.colour).join(", "), figure };
-  const one = oneProduct(table);
-  if (one !== null) return { colours: [colourIn(one.name) ?? ""].filter(Boolean), text: `${one.name}, ${one.figure}`, figure };
-  if (table !== null && table.columns[0]?.label === "Product") {
-    const names = table.rows.flatMap(([name]) => (typeof name === "string" && !name.startsWith(PART) ? [name] : []));
-    if (names.length > 0) return { colours: [...new Set(names.flatMap((name) => colourIn(name) ?? []))], text: names.length + table.more === 1 ? names[0]! : `${names[0]} and ${names.length + table.more - 1} more`, figure };
-  }
-  const first = lines[0];
-  return { colours: [], text: first === undefined ? null : `${first.label}: ${typeof first.value === "string" ? first.value : first.value.to}`, figure };
-}
-
-export function ShortLine({ colours, text }: { colours: readonly string[]; text: string | null }) {
-  const shown = colours.slice(0, 5);
-  if (text === null) return null;
-  return (
-    <span className="mt-1 flex min-w-0 items-center gap-2 text-[13px] leading-[1.35] font-normal text-text-secondary">
-      {shown.length > 0 && (
-        <span aria-hidden="true" className="flex shrink-0 -space-x-1.5">
-          {shown.map((colour) => {
-            const hue = hueOf(colour);
-            return (
-              <span key={colour} className="grid size-[20px] place-items-center rounded-[6px] border-2 border-card bg-card-icon-bg text-[10px] font-semibold text-card-icon" style={hue === undefined ? undefined : { background: hue }}>
-                {hue === undefined && colour.slice(0, 1).toUpperCase()}
-              </span>
-            );
-          })}
-        </span>
-      )}
-      <span className="min-w-0 [overflow-wrap:anywhere] max-lg:line-clamp-2 lg:truncate">{text}</span>
-    </span>
-  );
-}
-
-const Strip = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className={`flex items-center justify-between gap-5 border-t border-card-line bg-card-strip py-3 ${EDGE}`}>
-    <dt className="min-w-0 [overflow-wrap:anywhere]">{label}</dt>
-    <dd className="text-right text-[17px] font-semibold tabular-nums [overflow-wrap:anywhere]">{children}</dd>
-  </div>
+const Grid = ({ label, count, children }: { label: string; count: number; children: ReactNode }) => (
+  <ul aria-label={label} className="biz-grid" style={{ gridTemplateColumns: `repeat(${Math.min(count, 3)}, minmax(0, 1fr))` }}>
+    {children}
+  </ul>
 );
 
-/** named: false where the name already stands above */
-export function CardContent({ card, named = true }: { card: Card; named?: boolean }) {
+function ColourBoxes({ boxes, what, unit }: { boxes: { colour: string; figure: string }[]; what: string; unit: string | null }) {
+  return (
+    <Grid label={what} count={boxes.length}>
+      {boxes.map(({ colour, figure }) => (
+        <li key={colour} className="biz-tile">
+          <Swatch colour={colour} />
+          <span className="biz-label mt-[calc(12*var(--u))] block">{colour}</span>
+          <span className="flex flex-wrap items-baseline gap-x-[calc(6*var(--u))]">
+            <span className="biz-figure">{figure}</span>
+            <span className="biz-sub">{unit ?? what}</span>
+          </span>
+        </li>
+      ))}
+    </Grid>
+  );
+}
+
+type CardLine = Card["lines"][number];
+const PRICE = /^(Buy|Retail|Wholesale) price per (.+)$/;
+const PRICE_ORDER = ["Buy", "Retail", "Wholesale"];
+/** The plain prices of a new product. One price alone, an old and a new price, or a price for each size stay lines. */
+export function priceBoxes(lines: readonly CardLine[]): { name: string; unit: string; value: string; line: CardLine }[] {
+  const found = lines.flatMap((line) => {
+    const words = PRICE.exec(line.label);
+    return words === null ? [] : [{ name: words[1]!, unit: words[2]!, value: line.value, line }];
+  });
+  if (found.length < 2 || !found.every((box): box is (typeof found)[number] & { value: string } => typeof box.value === "string" && /^(—|[^\d,]{0,5}[\d,.]+)$/.test(box.value))) return [];
+  return found.sort((a, b) => PRICE_ORDER.indexOf(a.name) - PRICE_ORDER.indexOf(b.name));
+}
+
+/** "1 thaan = 25 gaz, 1 metre = 1.09 gaz" becomes a line for each unit. */
+export function unitLines(line: CardLine): CardLine[] {
+  if ((line.label !== "Other units" && line.label !== "Boxes and packs") || typeof line.value !== "string") return [line];
+  const units = line.value.split(", ").map((unit) => unit.split(" = "));
+  return units.every((unit) => unit.length === 2) ? units.map(([label, value]) => ({ label: label!, value: value! })) : [line];
+}
+
+const wordOf = (card: Card, label: string): string | null => {
+  const value = card.lines.find((line) => line.label === label)?.value;
+  return typeof value === "string" ? value : null;
+};
+
+/** "Lawn, Red" has one colour, "Lawn: Red, White" has two */
+const coloursIn = (name: string): string[] => {
+  const list = name.split(": ")[1];
+  return list === undefined ? [colourIn(name) ?? []].flat() : list.split(", ").filter((word) => hueOf(word) !== undefined);
+};
+
+/** What a closed card tells at one look: the colours, how much, and the money. Only words the card already holds. */
+export function shortOf(card: Card): { colours: string[]; goods: string | null; money: string | null } {
+  const { table, total } = card;
+  const money = total?.value ?? null;
+  const amount = wordOf(card, "Stock now") ?? wordOf(card, "Opening stock") ?? wordOf(card, "Quantity");
+  const goods = amount === null ? null : inTwo(amount)[0];
+  const boxes = colourBoxes(table);
+  if (boxes !== null) return { colours: boxes.map((box) => box.colour), goods, money };
+  const one = oneProduct(table);
+  if (one !== null) return { colours: [colourIn(one.name) ?? []].flat(), goods: inTwo(one.figure)[0], money };
+  if (table !== null && table.columns[0]?.label === "Product") {
+    const names = table.rows.flatMap(([name]) => (typeof name === "string" && !name.startsWith(PART) ? [name] : []));
+    const count = names.length + table.more;
+    return { colours: [...new Set(names.flatMap(coloursIn))], goods: goods ?? (count > 1 ? `${count} products` : null), money };
+  }
+  return { colours: [], goods, money };
+}
+
+/** "Saved. Lawn was added." becomes the title "Lawn added"; "This is sale 5" goes to the line under it. */
+export function savedWords(saved: string | null, card: Card): { title: string; sub: string } {
+  const text = (saved ?? "").replace(/^Saved\.\s*/, "").replace(/\.$/, "");
+  const [, first, extra] = /^(.+)\. (This is .+)$/.exec(text) ?? [null, text, null];
+  const title = first!.replace(/^(.*) was (added|changed)$/, "$1 $2");
+  const line = card.lines[0]?.value;
+  const about =
+    wordOf(card, "Category") ??
+    (card.name !== null && !title.includes(card.name) ? card.name : null) ??
+    (extra !== null ? null : (oneProduct(card.table)?.name ?? (card.table === null && typeof line === "string" && line.length <= 40 ? line : null)));
+  return title === "" ? { title: "Saved", sub: about ?? "" } : { title, sub: ["Saved", extra, about].filter(Boolean).join(" · ") };
+}
+
+export function ShortSide({ card }: { card: Card }) {
+  const { colours, goods, money } = shortOf(card);
+  return (
+    <>
+      {colours.length > 0 && (
+        <span aria-hidden="true" className="biz-dots">
+          {colours.slice(0, 5).map((colour) => (
+            <Swatch key={colour} colour={colour} dot />
+          ))}
+        </span>
+      )}
+      {(goods ?? money) !== null && (
+        <span className="biz-side">
+          <span className="biz-title block">{goods ?? money}</span>
+          {goods !== null && money !== null && <span className="biz-sub block">{money}</span>}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** headed: the name and the category already stand above */
+export function CardContent({ card, headed = false }: { card: Card; headed?: boolean }) {
   const { name, table, total, warnings } = card;
   const one = oneProduct(table);
   const colours = colourBoxes(table);
-  const boxed = one !== null || colours !== null;
+  const prices = priceBoxes(card.lines);
+  const names = colours?.map((box) => box.colour).join(", ");
+  const own = card.lines.filter(
+    (line) =>
+      !(line.label === "Colours" && colours !== null && line.value === names) &&
+      !(headed && line.label === "Category" && typeof line.value === "string") &&
+      !prices.some((box) => box.line === line),
+  );
   // the amount of the only product is the total: it is not written twice
-  const all = [...(one?.rest ?? []).filter((line) => !(line.label === "Amount" && total !== null && line.value === total.value)), ...card.lines.filter((line) => !(line.label === "Colours" && colours !== null && line.value === colours.map((box) => box.colour).join(", ")))];
+  const all = [...(one?.rest ?? []).filter((line) => !(line.label === "Amount" && total !== null && line.value === total.value)), ...own.flatMap(unitLines)];
   // without a total, what stays with the other shop is the result of the card
   const end = total ?? all.find((line) => line.label.startsWith("Still with ")) ?? null;
   const lines = all.filter((line) => line !== end);
   return (
-    <>
-      {named && name !== null && <p className={`pb-3 text-[15px] font-medium [overflow-wrap:anywhere] ${EDGE}`}>{name}</p>}
+    <div className="biz-body">
+      {!headed && name !== null && <p className="biz-strong">{name}</p>}
       {one !== null && <ProductBox name={one.name} what={one.what} figure={one.figure} />}
-      {colours !== null && <ColourBoxes boxes={colours} what={table!.columns[1]!.label} />}
-      {!boxed && table !== null && (
-        <div className="border-t border-card-line">
+      {colours !== null && <ColourBoxes boxes={colours} what={table!.columns[1]!.label} unit={wordOf(card, "Unit")} />}
+      {one === null && colours === null && table !== null && (
+        <div className="biz-frame">
           <DataTable columns={table.columns} rows={table.rows} label={card.title} />
-          {table.more > 0 && <p className={`border-t border-row-line py-2.5 text-[12.5px] text-text-secondary ${EDGE}`}>and {table.more} more</p>}
+          {table.more > 0 && <p className="biz-sub border-t border-input-line px-[17px] py-2.5">and {table.more} more</p>}
         </div>
       )}
-      {(lines.length > 0 || end !== null) && (
-        <dl className={boxed ? "" : "border-t border-row-line"}>
-          {lines.map((line, index) => (
-            <Line key={index} label={line.label} value={line.value} />
+      {prices.length > 0 && (
+        <Grid label="Prices" count={prices.length}>
+          {prices.map((box) => (
+            <li key={box.name} className="biz-tile flex flex-col justify-between">
+              <span className="biz-label">
+                {box.name}, <span className="biz-unit">1 {box.unit}</span>
+              </span>
+              <span className="biz-price">{box.value}</span>
+            </li>
           ))}
-          {end !== null && (
-            <Strip label={end.label}>
-              <CellText value={end.value} />
-            </Strip>
-          )}
+        </Grid>
+      )}
+      {lines.length > 0 && (
+        <dl className="biz-frame biz-rows">
+          {lines.map(({ label, value }, index) => (
+            <div key={index}>
+              <dt>{label}</dt>
+              <dd className={isOwed(label, value) ? "text-bad" : ""}>
+                <CellText value={value} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {end !== null && (
+        <dl className="biz-tile biz-end">
+          <dt className="biz-title min-w-0">{end.label}</dt>
+          <dd className={`biz-total ${isOwed(end.label, end.value) ? "text-bad" : ""}`}>
+            <CellText value={end.value} />
+          </dd>
         </dl>
       )}
       {warnings.length > 0 && (
-        <div className={`flex items-start gap-2.5 border-t border-row-line py-3 text-[13px] leading-[1.45] max-lg:text-[14px] ${EDGE}`}>
+        <div className="flex items-start gap-2.5 text-[13px] leading-[1.45] max-lg:text-[14px]">
           <Pill tone="bad">Check</Pill>
           <ul className="flex min-w-0 flex-col gap-1">
             {warnings.map((warning, index) => (
@@ -213,6 +255,6 @@ export function CardContent({ card, named = true }: { card: Card; named?: boolea
           </ul>
         </div>
       )}
-    </>
+    </div>
   );
 }

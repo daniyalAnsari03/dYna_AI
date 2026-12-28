@@ -6,9 +6,9 @@ import { stockChanged } from "@/lib/businessChats";
 import { say } from "@/lib/businessDialogs";
 import { askFor, canAsk, mustWait } from "@/lib/businessWatch";
 import { allowCard, denyCard, type ShownCard } from "@/lib/businessWork";
-import { CardContent } from "./CardContent";
+import { CardContent, CardShell } from "./CardContent";
 import { OkLine, useAnswer } from "./OkParts";
-import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
+import { ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
 import { halfWritten } from "./variantParts";
 
 /**
@@ -78,9 +78,9 @@ export function CheckedCard({ checked, busy, saveLabel = "Save" }: { checked: Ch
   return (
     <>
       {renewed && <p className="leading-[1.5] text-text-secondary">Some numbers changed. Please check and save again.</p>}
-      <div className={`${BOX} shrink-0 pt-3`}>
+      <CardShell>
         <CardContent card={card.card} />
-      </div>
+      </CardShell>
       {ok && <OkLine ok={ok} />}
       <ErrorLine>{error}</ErrorLine>
       <div className="flex shrink-0 justify-end gap-2.5">
