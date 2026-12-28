@@ -127,6 +127,13 @@ const PATHS = {
       <path d="m9 6 6 6-6 6" />
     </>
   ),
+  /** passes something on, as with a message */
+  forward: (
+    <>
+      <path d="m15 17 5-5-5-5" />
+      <path d="M4 18v-2a4 4 0 0 1 4-4h12" />
+    </>
+  ),
   download: (
     <>
       <path d="M12 3v12" />

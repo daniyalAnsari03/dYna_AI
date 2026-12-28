@@ -511,6 +511,25 @@ html {
     font-weight: 600;
   }
 
+  .biz-pills {
+    display: flex;
+    flex: none;
+    gap: calc(10 * var(--u));
+    margin-left: calc(14 * var(--u));
+  }
+
+  .biz-pills .biz-download {
+    width: 38px;
+    height: 38px;
+    justify-content: center;
+    margin-left: 0;
+    padding: 0;
+  }
+
+  .biz-pills .biz-download svg {
+    display: block !important;
+  }
+
   .biz-download svg {
     display: none !important;
     width: 18px;
@@ -727,6 +746,17 @@ html {
 
     .biz-download span {
       display: none;
+    }
+
+    /* the bill in the card of a sale: its two buttons get a line of their own */
+    .biz-bill {
+      flex-wrap: wrap;
+    }
+
+    .biz-pills {
+      width: 100%;
+      justify-content: flex-end;
+      margin-left: 0;
     }
 
     .biz-dots {

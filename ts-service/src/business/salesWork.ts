@@ -265,6 +265,8 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
   const note = clean(input.note, 300);
   if (note !== null) card.lines.push({ label: "Note", value: note });
   card.total = { label: "Total", value: money(total, currency) };
+  // the oldest is paid first, so an advance goes against this bill, and the bill itself shows the same
+  if (after !== null && after < roundMoney(total - paid)) card.open = after > 0 ? money(after, currency) : null;
 
   return {
     payload: {

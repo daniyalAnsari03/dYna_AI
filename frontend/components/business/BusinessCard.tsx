@@ -7,6 +7,7 @@ import Icon from "@/components/ui/icons";
 import { askInChat, decide, isRenewed, putCard } from "@/lib/businessChats";
 import { canAsk, mustWait } from "@/lib/businessWatch";
 import type { CardState, ShownCard } from "@/lib/businessWork";
+import { BillRow } from "./BillRow";
 import { CardContent, CardShell, savedWords, ShortSide } from "./CardContent";
 import { OkLine, useAnswer } from "./OkParts";
 import { ErrorLine, GHOST_BTN, MAIN_BTN, Pill } from "./parts";
@@ -161,6 +162,7 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
             </div>
           )}
         </motion.div>
+        {shown.bill !== undefined && <BillRow bill={shown.bill} />}
       </CardShell>
     </div>
   );

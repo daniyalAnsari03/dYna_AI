@@ -20,6 +20,8 @@ export type Card = {
   table: { columns: { label: string; number: boolean }[]; rows: Cell[][]; /** rows that are not drawn */ more: number } | null;
   total: { label: string; value: string } | null;
   warnings: string[];
+  /** what stays open on the bill when an advance of the customer pays a part of it; null when it pays all */
+  open?: string | null;
 };
 
 export const emptyCard = (title: string, name: string | null = null): Card =>

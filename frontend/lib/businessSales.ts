@@ -1,5 +1,5 @@
 import { tsRequest } from "./api";
-import { downloadFile, type ShownCard } from "./businessWork";
+import { downloadFile, readFile, type ShownCard } from "./businessWork";
 
 /** Sales and customers of dYna Business: the shapes and the calls. Every figure comes finished from the server. */
 
@@ -115,6 +115,9 @@ export function listSales(query: { from: string; to: string; state: SaleState; o
 export const getSale = (no: number) => tsRequest<Sale>(`/business/sales/${no}`);
 export const downloadBill = ({ no, kind }: Pick<Sale, "no" | "kind">) =>
   downloadFile(`/business/sales/${no}/bill`, `${kind === "return" ? "return" : "bill"}-${no}.pdf`);
+
+/** The bill as a file, for the share sheet. */
+export const billFile = async (no: number) => new File([await readFile(`/business/sales/${no}/bill`)], `bill-${no}.pdf`, { type: "application/pdf" });
 
 export function listCustomers(query: { query: string; owing: boolean; offset: number; limit?: number }) {
   const params = new URLSearchParams({ query: query.query, owing: String(query.owing), limit: String(query.limit ?? 50), offset: String(query.offset) });

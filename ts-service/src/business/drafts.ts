@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { cardHash, savedLine, type Card } from "./cards.js";
 import type { Inputs } from "./inputs.js";
+import { money } from "./rules/money.js";
 import { isProblem, problem, type Problem } from "./problems.js";
 import { BusinessProblem, type Draft, type DraftKind, type DraftState, type Mine, type ShopDoor } from "./store.js";
 import { cutWarning, okFor, type NeedsOk } from "./watch.js";
@@ -20,6 +21,8 @@ export type ShownCard = {
   saved: string | null;
   /** the bill is above the limit of this person: who has to say yes, and how that stands */
   ok: NeedsOk | null;
+  /** the bill of the sale that this card made; due is left out where the card does not say it */
+  bill?: { no: number; note: string; total: string; due?: string | null };
 };
 export type Place = {
   chatId: string | null;
@@ -43,11 +46,30 @@ export type Files = { download(path: string): Promise<Buffer> };
 
 /** Whose card it is, for the words about prices. */
 export type Reader = Pick<Mine, "shop" | "me">;
-export const shownCard = (draft: Draft, mine: Reader): ShownCard => ({
+const SELLS: readonly DraftKind[] = ["sale", "given_sold", "order_status", "exchange"];
+/** Read from what is stored with the card, so it is the same after Allow and whenever the chat is opened again. */
+export function billOf({ kind, state, result, card }: Pick<Draft, "kind" | "state" | "result" | "card">, currency: string): ShownCard["bill"] {
+  const no = result?.sale_no;
+  if (state !== "saved" || no === undefined || !SELLS.includes(kind)) return undefined;
+  const line = (label: string) => {
+    const value = card.lines.find((one) => one.label === label)?.value;
+    return typeof value === "string" ? value : null;
+  };
+  // the total of the card of an exchange is only the difference, and what stays open is not on it
+  const swap = kind === "exchange";
+  const total = swap ? (result?.total === undefined ? "" : money(result.total, currency)) : String(card.total?.value ?? "");
+  return { no, note: [card.name, line("Day")].filter(Boolean).join(" · "), total, ...(swap ? {} : { due: card.open === undefined ? line("Udhaar") : card.open }) };
+}
+
+export const shownCard = (draft: Draft, mine: Reader): ShownCard => {
+  const bill = billOf(draft, mine.shop.currency);
+  return {
   id: draft.id, kind: draft.kind, hash: draft.hash, state: draft.state,
   card: { ...draft.card, warnings: [...draft.card.warnings, ...cutWarning(draft, mine)] }, ok: okFor(draft, mine),
   saved: draft.state === "saved" ? savedLine(draft.kind, draft.result) : null,
-});
+  ...(bill === undefined ? {} : { bill }),
+  };
+};
 
 /** What the database refused, in words for the person. */
 const REFUSED: Partial<Record<string, Problem>> = {

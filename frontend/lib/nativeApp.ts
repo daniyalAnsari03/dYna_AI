@@ -69,6 +69,30 @@ const base64 = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
+/** Whether this phone or browser can give a PDF to another app. */
+export function canShareFiles(): boolean {
+  if (inApp()) return plugins().Share !== undefined && plugins().Filesystem !== undefined;
+  if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") return false;
+  return navigator.canShare({ files: [new File(["x"], "bill.pdf", { type: "application/pdf" })] });
+}
+
+/** Opens the share sheet. "again": the browser wants a new press, because the file took too long. */
+export async function shareFile(file: File): Promise<"done" | "again"> {
+  if (inApp()) {
+    await saveFile(file, file.name);
+    return "done";
+  }
+  try {
+    await navigator.share({ files: [file], title: file.name });
+  } catch (reason) {
+    const name = (reason as Error | undefined)?.name;
+    if (name === "NotAllowedError") return "again";
+    // closing the sheet is not a mistake
+    if (name !== "AbortError") throw reason;
+  }
+  return "done";
+}
+
 /** Saves a file: a browser downloads it, the app opens the phone's share sheet (save, WhatsApp, print). */
 export async function saveFile(blob: Blob, name: string): Promise<void> {
   const { Filesystem, Share } = plugins();

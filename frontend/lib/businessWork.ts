@@ -19,7 +19,7 @@ export type Card = {
   warnings: string[];
 };
 export type CardState = "open" | "saved" | "denied" | "replaced" | "expired";
-export type ShownCard = { id: string; kind: string; card: Card; hash: string; state: CardState; saved: string | null; /** above the discount limit */ ok?: NeedsOk | null };
+export type ShownCard = { id: string; kind: string; card: Card; hash: string; state: CardState; saved: string | null; /** above the discount limit */ ok?: NeedsOk | null; /** of the sale this card made; due: null when all is paid, left out when the card does not say */ bill?: { no: number; note: string; total: string; due?: string | null } };
 export type Mark = "low" | "out" | "expired" | null;
 export type Tile = { label: string; value: string; note: string | null };
 /** say: the whole sentence, for sizes that are finished */
@@ -303,6 +303,8 @@ export const downloadProducts = () =>
 
 /** A picture of the server as an address for an img; give it back with URL.revokeObjectURL. */
 export const readPicture = async (path: string) => URL.createObjectURL(await (await open(path, {})).blob());
+
+export const readFile = async (path: string): Promise<Blob> => (await open(path, {})).blob();
 
 /** A file of the server, saved on the device. */
 export async function downloadFile(path: string, name: string): Promise<void> {
