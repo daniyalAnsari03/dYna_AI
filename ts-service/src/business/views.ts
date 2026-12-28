@@ -220,10 +220,12 @@ export function soldGoodsTable(title: string, rows: readonly SoldRow[], total: n
   const many = new Set(rows.map((row) => row.by)).size > 1;
   const lines = rows.flatMap((row) => {
     const bill = [row.person ?? "Without a name", `${row.kind === "return" ? "Return" : "Sale"} ${row.no}${row.cancelled ? " (cancelled)" : ""}`, shortDay(row.day), ...(many ? [row.by] : [])];
+    // goods that came back are taken off, as in the list of sales
+    const amount = (value: number) => money(row.kind === "return" ? -value : value, currency);
     const colours = billRows(row.items, (item) => [item.colour ?? ""], () => [""], (item) => [item.colour ?? ""]);
     return billRows(row.items,
-      (item) => [item.name, savedCount(item), savedRate(item, row.price_kind, currency), money(item.qty * item.price - item.discount, currency), ...bill],
-      (set) => [set.name, `${qty(set.qty)} set`, `${money(set.price, currency)} per set`, money(set.qty * set.price, currency), ...bill],
+      (item) => [item.name, savedCount(item), savedRate(item, row.price_kind, currency), amount(item.qty * item.price - item.discount), ...bill],
+      (set) => [set.name, `${qty(set.qty)} set`, `${money(set.price, currency)} per set`, amount(set.qty * set.price), ...bill],
       (item, name) => [name, savedCount(item), "", "", ...bill.map(() => "")])
       .map((cells, at) => ({ cells, colours: colours[at]![0] === "" ? [] : [colours[at]![0]!] }));
   });

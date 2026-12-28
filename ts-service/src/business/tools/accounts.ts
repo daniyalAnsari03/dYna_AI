@@ -1,3 +1,4 @@
+import { dayAndWay } from "../said.js";
 import { z } from "zod";
 import { Day, Id } from "../inputs.js";
 import { METHOD_NAMES } from "../cards.js";
@@ -147,23 +148,23 @@ export const prepareExpenses = defineTool({
     `Prepares ONE card for several expenses of the shop. ${NOTHING_SAVED}` +
     "Use it whenever more than one cost was said: petrol 3000, tea 200, rent 25000 and others 10000 is one card with four lines, never four cards. " +
     "Do not use it for one single expense (prepare_expense), for salaries and advances, or for goods to sell. " +
-    "Nothing has to be called first. When it was not said for which day they are, ask once: today's date? A cost per month or per day is written with the amount that was said, one time; nothing is ever repeated by itself. " +
+    "Nothing has to be called first. When the day or the way of payment was not said, ask both in one short question: for today, and in cash? A cost per month or per day is written with the amount that was said, one time; nothing is ever repeated by itself. " +
     "It returns the total and the balance after it.",
   input: {
-    date: Day.describe("The day of these costs, as the person said it. Ask when it was not said and it is not plain that they were paid now."),
-    method: method.describe("Where the money came from; cash when nothing was said."),
+    date: Day.describe("The day of these costs, as the person said it. Ask when it was not said."),
+    method: method.describe("Where the money came from, as the person said it. Ask when it was not said."),
     items: z.array(z.object({
       category: z.string().min(1).max(40).describe("The kind in one or two English words: rent, petrol, tea, other."),
       amount, note: z.string().max(300).nullable().describe("What was said beside it, such as per month or per day; null when nothing was."),
     })).min(2).max(40).describe("One entry per cost, with the amount as it was said. Never multiply an amount for a month yourself."),
   },
   roles: BOOKS, sections: ["expenses"], step: 5,
-  example: { say: "today: rent 25000 and tea 200", input: { date: "2026-01-15", method: "cash", items: [{ category: "rent", amount: 25000, note: null }, { category: "tea", amount: 200, note: null }] } },
+  example: { say: "paid in cash today: rent 25000 and tea 200", input: { date: "2026-01-15", method: "cash", items: [{ category: "rent", amount: 25000, note: null }, { category: "tea", amount: 200, note: null }] } },
   busy: "Making the card",
   card: "expenses",
   toInput: ({ date, method: paidBy, items }, run) => {
     if (run.mine.shop.sections.includes("salary") && items.some((item) => SALARY.test(item.category.trim()))) return SALARY_TOOL;
-    return { items: items.map((item) => ({ ...item, method: paidBy, date })) };
+    return dayAndWay(run) ?? { items: items.map((item) => ({ ...item, method: paidBy, date })) };
   },
 });
 

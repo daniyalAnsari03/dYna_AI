@@ -104,7 +104,7 @@ export function DataTable({ columns, rows, marks, colours, label }: { columns: C
           {rows.map((row, at) => (
             <tr key={at} className={typeof row[0] === "string" && row[0].startsWith(PART) ? "h-[30px] text-[12.5px] text-text-secondary [&>td]:!py-0.5 [&>td:first-child]:!pl-8 [&>td:first-child]:!font-normal" : "h-[42px] border-t border-row-line first:border-t-0"}>
               {row.map((value, index) => (
-                <td key={index} className={`py-2 ${cell(index)} ${columns[index]?.label === "Goods" ? "min-w-[200px]" : ""} ${index === 0 ? "min-w-[110px] font-medium [overflow-wrap:anywhere]" : typeof value === "string" && /^\d{1,2} \p{L}{3} \d{4}$/u.test(value) ? "whitespace-nowrap" : typeof value === "string" && / per | \(/.test(value) ? "max-sm:whitespace-normal" : ""}`}>
+                <td key={index} className={`py-2 ${cell(index)} ${columns[index]?.label === "Goods" ? "min-w-[200px]" : ""} ${index === 0 ? "min-w-[110px] font-medium [overflow-wrap:break-word]" : typeof value === "string" && /^\d{1,2} \p{L}{3} \d{4}$/u.test(value) ? "whitespace-nowrap" : typeof value === "string" && / per | \(/.test(value) ? "max-sm:whitespace-normal" : ""}`}>
                   {index === at0 && shades(row, at).length > 0 ? (
                     <span className="flex items-center gap-2">
                       <Shades colours={shades(row, at)} />

@@ -9,6 +9,10 @@ import type { Role, Section } from "./rules/roles.js";
 import { BusinessProblem, type DraftKind, type Mine, type ShopDoor } from "./store.js";
 import type { Report } from "./reports.js";
 import type { Mentions } from "./mentions.js";
+import type { Hints } from "./hints.js";
+import { shortDay } from "./rules/dates.js";
+import { thaanOffer } from "./orderTalk.js";
+import { thaansSaid } from "./said.js";
 import { Twins } from "./twins.js";
 import type { View } from "./views.js";
 
@@ -39,10 +43,18 @@ export type Run = {
   answerId: string;
   /** the message that is answered now, in the person's words */
   said: string;
+  /** what the app answered last, so that a question is not asked twice */
+  asked: string;
   /** what the person wrote in this chat, the newest last */
   heard: readonly string[];
   /** the messages about the work of now: everything since the last card that was saved, the newest last */
   job: readonly string[];
+  /** the messages about the sale, order or offer of now: only what came after the last such card, unless that card is corrected */
+  work: readonly string[];
+  /** the rate of the card that is corrected now */
+  kept: "retail" | "wholesale" | null;
+  /** an open card is corrected now, so what stands on it was said */
+  corrects: boolean;
   /** the newest bill that was saved in this chat */
   sold: number | null;
   known: KnownFigures;
@@ -62,6 +74,8 @@ export type Run = {
   twins: Twins;
   /** names and amounts of the message, looked for on the cards of this answer */
   mentions: Mentions;
+  /** ideas that the app has beside the answer */
+  hints: Hints;
 };
 
 export type Answer = {
@@ -156,17 +170,20 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
         return spec.run(input as never, run, show as Show);
       }
       if (spec.card === undefined) throw new Error(`${name} is not built`);
-      const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : await spec.toInput(input as never, run);
-      if (isProblem(wanted)) return wanted;
       const { card: kind } = spec;
       // only a card that is still open can be corrected; an older id is no reason to stop
       const replaces = run.twins.isOpen(replaces_card) ? replaces_card as string : null;
+      // what was said for the card before counts for its correction, and for nothing else
+      const about = replaces === null ? run : { ...run, work: run.job, kept: run.twins.rateOf(replaces), corrects: true };
+      const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : await spec.toInput(input as never, about);
+      if (isProblem(wanted)) return wanted;
       const worked = run.mentions.begin();
       const result = await run.cards.prepare(kind, wanted as never, {
         chatId: run.chatId, answerId: run.answerId, replaces,
         twin: async (card, payload) => {
           worked(card);
-          const stopped = await run.mentions.check() ?? (replaces === null ? run.twins.check(kind, card, payload) : null);
+          const stopped = await run.mentions.check() ?? (replaces === null ? run.twins.check(kind, card, payload)
+            : run.twins.repeats(replaces, payload) ? SAME_CARD : null) ?? await sameOrder(run, kind, payload);
           if (stopped !== null && typeof stopped !== "string") run.mentions.undo(card);
           return stopped;
         },
@@ -179,7 +196,8 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
       run.twins.add(draft, replaces);
       return {
         data: {
-          card_shown: true, saved: false, draft_id: draft.id, ...facts,
+          card_shown: true, saved: false, draft_id: draft.id, ...facts, ...countNote(about, kind, wanted), ...waitingNote(run),
+          ...(kind === "order" || kind === "quotation" ? await thaanOffer(run, (wanted as { items: { product_id?: string }[] }).items, (wanted as { note: string | null }).note) : {}),
           lines: draft.card.lines, total: draft.card.total, warnings: draft.card.warnings,
           ...(draft.ok === null ? {} : { needs_an_ok: draft.ok.say }),
           next: draft.ok === null
@@ -189,6 +207,51 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
       };
     },
   };
+}
+
+const SAME_CARD = problem("same_card", "This would be exactly the card that is on the screen already, so no new card was made.",
+  "Do not call it again. When something on that card is not what the person wanted, say what in one short sentence and ask for it.");
+
+/** The customer has an open order with the same goods, the same total and the same day: the person says whether it is a second one. */
+async function sameOrder(run: Run, kind: DraftKind, payload: unknown): Promise<Problem | string | null> {
+  if (kind !== "order") return null;
+  type Goods = { id?: string; product_id?: string; base_qty: number };
+  const goods = (items: readonly Goods[]) => items.map((item) => `${item.id ?? item.product_id} ${item.base_qty}`).sort().join("|");
+  const mine = payload as { person_id: string; for_day: string | null; total: number; items: Goods[] };
+  const { rows } = await run.shop.orders({ kind: "order", state: "open", person: mine.person_id, today: run.today, limit: 50, offset: 0 });
+  for (const row of rows.filter((one) => one.total === mine.total && one.for_day === mine.for_day)) {
+    const { items, person } = await run.shop.order("order", row.no);
+    if (goods(items.map(({ product_id, base_qty }) => ({ product_id, base_qty }))) !== goods(mine.items)) continue;
+    const same = `${person?.name ?? "This customer"} already has the same open order: order ${row.no}`;
+    if (run.hints.wasAsked(`same order ${row.no}`)) return `${same}.`;
+    return problem("same_order", `${same}, with the same goods, the same total${row.for_day === null ? "" : ` and for the same day, ${shortDay(row.for_day)}`}. No card was made.`,
+      "Say that in one short sentence and ask whether to write it a second time. Call the tool again only after the person said yes in a new message.");
+  }
+  // a salesman does not see the orders of others: no number, no name and no rate, only that there is one (owner, 2026-12-28)
+  if (run.mine.me.role === "salesman"
+    && await run.shop.sameOrder(mine.person_id, mine.for_day, mine.items.map((item) => ({ product_id: item.id ?? item.product_id, base_qty: item.base_qty }))).catch(() => false)
+    && !run.hints.wasAsked(`same order of others ${mine.person_id} ${goods(mine.items)}`)) {
+    return problem("same_order", "This customer already has an open order with the same goods and the same day. No card was made.",
+      "Say exactly that in one short sentence, and that the owner should be asked first. You know nothing more about that order: name no number, no person and no rate. Call the tool again only after the person said in a new message that it is a second order.");
+  }
+  return null;
+}
+
+/** Cards of earlier answers that nobody allowed yet: the person believes that they are saved. */
+function waitingNote(run: Run): Record<string, unknown> {
+  const names = run.twins.earlier();
+  return names.length === 0 ? {} : {
+    not_saved_yet: names.slice(-2),
+    say_it_too: "These earlier cards of the chat still wait for Allow. Say in one short line of its own that they are not saved yet; name them in easy words.",
+  };
+}
+
+/** "5 thaan" was said, and the card holds another number of them. */
+function countNote(run: Run, kind: DraftKind, wanted: unknown): Record<string, unknown> {
+  if (kind !== "order" && kind !== "quotation" && kind !== "sale") return {};
+  const { items, note } = wanted as { items: { qty: number; unit: string }[]; note: string | null };
+  const { other_count } = thaansSaid(run, items, note);
+  return other_count === null ? {} : { count_to_name: `The person said ${other_count.said} thaan, and this card has ${other_count.on_the_card}. Say that in your sentence and ask whether it is right.` };
 }
 
 /** May this person use this tool in this shop today? */

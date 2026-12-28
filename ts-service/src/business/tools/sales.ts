@@ -6,7 +6,8 @@ import { isDay, shortDay } from "../rules/dates.js";
 import { money as moneyText } from "../rules/money.js";
 import { soldGoodsTable, LEDGER_WORDS, ledgerTable, ledgerWord, ORDER_NAMES, orderTable, orderState, orderView, rateListTable, rateTable, saleTable, saleView } from "../views.js";
 import { peopleTable } from "../views.js";
-import { choiceOf, withPriceKind } from "../said.js";
+import type { Inputs } from "../inputs.js";
+import { choiceOf, thaansSaid, withPriceKind } from "../said.js";
 import { customerDetails, orderDetails, saleDetails } from "../details.js";
 import { ALL, BOOKS, fromStock, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { savedCount, savedRate } from "../rules/lineText.js";
@@ -14,6 +15,10 @@ import { givenForModel, givenTable, awayText } from "../givenWork.js";
 import { eachSize, itemsBesideSets, SELL_SIZES, ALL_SIZES, soldSets, withSets } from "./goods.js";
 import { daysOf, OFFERS, openOrder, openSale, ORDERS, saleForModel, sees, WRONG_DAYS } from "./reading.js";
 import { personForModel, remember } from "./shared.js";
+import { isProblem } from "../problems.js";
+import { otherCustomer, ownersFor, whichOne } from "../whose.js";
+import { orderHints, phoneHints } from "../hints.js";
+import { DAY_TOO, dayKey, dayOpen, productNotNamed } from "../orderTalk.js";
 
 /** Sales, customers, orders, quotations and price lists: steps 3 and 6. */
 
@@ -37,6 +42,22 @@ const saleItems = z.array(z.object({
 /** The thaan that was chosen stays only when the person said it. */
 const chosen = <T extends { items: readonly { from_stock?: Parameters<typeof choiceOf>[1] }[] }>(input: T, run: Run) =>
   ({ ...input, items: input.items.map(({ from_stock, ...item }) => ({ ...item, stock: choiceOf(run, from_stock) })) as (Omit<T["items"][number], "from_stock"> & { stock: ReturnType<typeof choiceOf> })[] });
+/** An order keeps no single thaans, so a length that was said for them stands in the note. */
+async function later<K extends "order" | "quotation">(run: Run, kind: K, input: Inputs[K]) {
+  const open = kind === "order" && dayOpen(run, (input as Inputs["order"]).deliver_on);
+  const strange = await productNotNamed(run, input.items.map((item) => item.product_id), open);
+  if (strange !== null) return strange;
+  const ready = await withPriceKind(run, kind, input);
+  if (open) {
+    run.hints.wasAsked(dayKey(run));
+    if (isProblem(ready)) return { ...ready, next: `${ready.next} ${DAY_TOO}` };
+    const more = await run.cards.try(kind, input);
+    return problem("day_not_said", "For which day is the order wanted?", `Nobody said it, so there is no card yet. ${isProblem(more) ? `The card also needs this, so ask it in the same message: ${more.say} ${more.next} ` : ""}${DAY_TOO}`);
+  }
+  if (isProblem(ready) || !thaansSaid(run, input.items, input.note).lost || !run.mentions.once("thaan in the note")) return ready;
+  return problem("thaan_not_named", "The person spoke of thaan, but these lines hold only gaz. No card was made yet.",
+    "When the goods are thaans of their own length, call the tool again with it in note, short and in English: '1 thaan of 20 gaz in each colour'. The gaz in the lines stay as they are. When whole thaans of the usual length were meant, use thaan as the unit. When neither fits, call it again exactly as before.");
+}
 /** Orders and offers take nothing from the stock, so no thaan is chosen for them. */
 const laterItems = z.array(z.object({
   product_id: productId, qty, unit,
@@ -63,7 +84,7 @@ export const listCustomers = defineTool({
     if (rows.length === 0) return { data: { rows: [], checked: owing ? "customers who owe money" : "all customers", total_count: total } };
     remember(run, rows.slice(0, 5).map((row) => ({ id: row.id, name: `${row.name} (customer)` })).reverse());
     return {
-      data: { total_count: total, complete: offset + rows.length >= total, owed_all_together: owed, rows: rows.map(personForModel) },
+      data: { total_count: total, complete: offset + rows.length >= total, owed_all_together: owed, rows: rows.map(personForModel), ...run.hints.give(phoneHints(rows)) },
       ...(show === "table" ? { view: peopleTable(owing ? "Customers who owe" : "All customers", rows, total, run.mine.shop.currency) } : {}),
     };
   },
@@ -92,6 +113,8 @@ export const listSales = defineTool({
   async run({ from, to, person_id, seller, goods, state, limit, offset }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
     const name = seller?.trim() || null;
+    const other = name === null ? await otherCustomer(run, person_id === null ? null : { id: person_id }, "this list") : null;
+    if (other !== null) return other;
     // a balance can come from before the app, without any bill
     const [{ total, sum, open, rows, sellers }, owing] = await Promise.all([
       run.shop.sold({ from, to, person: person_id, seller: name, state, limit, offset }),
@@ -142,6 +165,8 @@ export const getSale = defineTool({
   async run({ sale_no }, run, show) {
     const sale = await openSale(run, sale_no);
     if (sale === null) return { data: { rows: [], checked: `sale number ${sale_no}` } };
+    const other = await otherCustomer(run, sale.person, `sale ${sale_no}`);
+    if (other !== null) return other;
     return { data: saleForModel(sale), ...(show === "table" ? { views: [saleView(sale, run.mine.shop.currency), saleDetails(sale, run.mine.shop.currency)] } : {}) };
   },
 });
@@ -161,6 +186,8 @@ export const getCustomerLedger = defineTool({
   async run({ person_id, from, to }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
     const ledger = await run.shop.ledger(person_id, from, to, 200);
+    const other = await otherCustomer(run, ledger.person, "this money history");
+    if (other !== null) return other;
     remember(run, [{ id: ledger.person.id, name: `${ledger.person.name} (customer)` }]);
     return {
       data: {
@@ -207,7 +234,7 @@ export const prepareSale = defineTool({
   },
   busy: "Making the card",
   card: "sale",
-  toInput: (input, run) => withPriceKind(run, "sale", withSets(chosen(input, run))),
+  toInput: async (input, run) => await productNotNamed(run, input.items.map((item) => item.product_id), false) ?? withPriceKind(run, "sale", withSets(chosen(input, run))),
   sizes: {
     text: SELL_SIZES, input: { items: itemsBesideSets("is sold", true), sets: soldSets },
     example: {
@@ -397,24 +424,45 @@ export const makeBillPdf = defineTool({
     "Makes the PDF of a saved sale, order or quotation, ready to print or send. " +
     "Use it when the person asks for the bill, a receipt, or the paper of an order or a price offer. " +
     "Do not use it before the record is saved; a card that waits for Allow has no paper. " +
-    "Call it at once for 'give the bill': without a number send null and it takes the newest bill. Do not ask for the number and do not look anything up first. " +
+    "Call it at once for 'give the bill', without looking anything up: put the customer that is named, or that the talk is about, into customer, and send null for a number that was not said. It then takes the newest bill of that customer, never the bill of anybody else. " +
     "It returns the file, which the app shows for download.",
   input: {
     paper: z.enum(["bill", "order", "quotation"]).describe("bill for a sale or a return; order for goods that are delivered later; quotation for a price offer."),
-    number: z.number().int().positive().nullable().describe("The number of that sale, order or quotation; each kind has its own numbers. null when no number was said: then the newest one is taken."),
+    number: z.number().int().positive().nullable().describe("The number of that sale, order or quotation; each kind has its own numbers. null when no number was said: then the newest one is taken, of the customer when one is given."),
+    customer: z.string().min(1).max(100).nullable().describe("The customer whose paper it is, by name in Latin letters or by phone number: 'Usman' for 'Usman ka bill', and also for a follow-up such as 'uska bill'. null only when no customer is meant."),
   },
   show: ["none"], roles: ALL, sections: ["sales"], step: 3,
-  example: { say: "give me the bill for 1042", input: { paper: "bill", number: 1042 } },
+  example: { say: "give me the bill for 1042", input: { paper: "bill", number: 1042, customer: null } },
   busy: "Making the bill",
-  async run({ paper, number: said }, run) {
-    const wide = { from: "2000-01-01", to: run.today, person: null, limit: 10, offset: 0 };
-    const number = said ?? (paper === "bill" ? run.sold ?? (await run.shop.sales({ ...wide, state: "all" })).rows.find((row) => !row.cancelled && row.kind === "sale")?.no
-      : sees(run.mine, ...(paper === "order" ? ORDERS : OFFERS)) ? (await run.shop.orders({ kind: paper, state: "all", person: null, today: run.today, limit: 50, offset: 0 })).rows.map((row) => row.no).sort((a, b) => b - a)[0] : 0);
+  async run({ paper, number: said, customer }, run) {
+    const maySee = paper === "bill" || sees(run.mine, ...(paper === "order" ? ORDERS : OFFERS));
+    // whose paper it is comes from the words of the person, not only from the model
+    const owners = maySee ? await ownersFor(run, customer) : null;
+    if (isProblem(owners)) return owners;
+    // a number that was said is about that paper; only a customer of this message can speak against it
+    const people = owners === null || (said !== null && owners.from === "chat") ? null : owners.people;
+    const notTheirs = (person: { id: string; name: string } | null) => (people === null || people.some((one) => one.id === person?.id) ? null
+      : problem("other_customer", `This ${paper} belongs to ${person?.name ?? "nobody by name"}, not to ${people[0]!.name}, so nothing was made.`, `Call the tool again with number null for the newest ${paper} of ${people[0]!.name}, or ask which number is meant. Never give the paper of anybody else.`));
+    const newest = async (person: string | null): Promise<number | undefined> => (paper === "bill"
+      ? (await run.shop.sales({ from: "2000-01-01", to: run.today, person, state: "all", limit: 50, offset: 0 })).rows.find((row) => !row.cancelled && row.kind === "sale")?.no
+      : (await run.shop.orders({ kind: paper, state: "all", person, today: run.today, limit: 50, offset: 0 })).rows.map((row) => row.no).sort((a, b) => b - a)[0]);
+    let number: number | undefined;
+    if (said !== null) number = said;
+    else if (!maySee) number = 0;
+    else if (people === null) number = (paper === "bill" ? run.sold : null) ?? await newest(null);
+    else {
+      const papers = (await Promise.all(people.map(async (one) => ({ one, no: await newest(one.id) })))).filter((row) => row.no !== undefined);
+      if (papers.length > 1) return whichOne(papers.map((row) => row.one));
+      if (papers.length === 0) return problem("not_found", `${people[0]!.name} has no ${paper} yet.`, `Say exactly that. Do not give the ${paper} of anybody else.`);
+      number = papers[0]!.no;
+    }
     if (number === undefined) return problem("not_found", `Nothing is saved yet, so there is no ${paper}.`, "Say so. A card that waits for Allow has no paper yet.");
     if (paper !== "bill") {
       if (!sees(run.mine, ...(paper === "order" ? ORDERS : OFFERS))) return problem("not_allowed", `This role may not see ${paper}s, or the shop does not use them.`, "Say so plainly.");
       const order = await openOrder(run, paper, number);
       if (order === null) return problem("not_found", `There is no ${paper} with this number.`, "Ask for the number, or look for it with list_orders.");
+      const stop = notTheirs(order.person);
+      if (stop !== null) return stop;
       const title = `${ORDER_NAMES[paper]} ${order.no}`;
       return {
         data: { file: `${title}, PDF`, shown: "The app shows the file with a Download button.", total: order.total, customer: order.person?.name ?? null },
@@ -423,6 +471,8 @@ export const makeBillPdf = defineTool({
     }
     const sale = await openSale(run, number);
     if (sale === null) return problem("not_found", "There is no sale with this number.", "Ask for the number on the bill, or look for it with list_sales.");
+    const stop = notTheirs(sale.person);
+    if (stop !== null) return stop;
     const title = `${sale.kind === "return" ? "Return" : "Bill"} ${sale.no}`;
     return {
       data: { file: `${title}, PDF`, shown: "The app shows the file with a Download button.", sale_no: sale.no, total: sale.total, still_open: sale.open, customer: sale.person?.name ?? null },
@@ -572,6 +622,8 @@ export const listOrders = defineTool({
   busy: "Reading the orders",
   async run({ kind, state, person_id, limit, offset }, run, show) {
     if (!sees(run.mine, ...(kind === "order" ? ORDERS : OFFERS))) return problem("not_allowed", `The shop does not use ${kind}s.`, "Say so plainly.");
+    const other = await otherCustomer(run, person_id === null ? null : { id: person_id }, "this list");
+    if (other !== null) return other;
     const { total, sum, due, rows } = await run.shop.orders({ kind, state: kind === "order" ? state : "all", person: person_id, today: run.today, limit, offset });
     // the prices of one or a few papers, so that a sale can be made from them without asking again
     const papers = rows.length > 3 ? [] : await Promise.all(rows.map((row) => run.shop.order(kind, row.no)));
@@ -583,7 +635,7 @@ export const listOrders = defineTool({
     const titles = { open: "Open orders", delivered: "Delivered orders", cancelled: "Cancelled orders", all: "Orders" };
     return {
       data: {
-        checked, total_count: total, complete: offset + rows.length >= total, sum_of_all_rows_without_cancelled: sum, ...(kind === "order" ? { due_today_or_late: due } : {}),
+        checked, total_count: total, complete: offset + rows.length >= total, sum_of_all_rows_without_cancelled: sum, ...(kind === "order" ? { due_today_or_late: due } : {}), ...(kind === "order" ? run.hints.give(orderHints(rows, run.today)) : {}),
         rows: rows.map((row) => ({
           [`${kind}_no`]: row.no, ...(kind === "order" ? { is: orderState(row).toLowerCase(), wanted_on: row.for_day } : { valid_until: row.for_day }),
           written_on: row.day, customer: row.person ?? "none: no customer name is written on it", ...(full.has(row.no)
@@ -606,7 +658,7 @@ export const prepareOrder = defineTool({
     "It returns the total and warns when the stock, less what other open orders hold, would not be enough.",
   input: {
     person_id: personId, price_kind: priceKind, items: laterItems,
-    deliver_on: Day.nullable().describe("The day it is wanted; null when none was said."),
+    deliver_on: Day.nullable().describe("The day it is wanted. When none was said, ask for it together with everything else that is missing; null when the person wants no day."),
     note,
   },
   roles: SELLERS, sections: ["orders"], step: 6,
@@ -616,7 +668,7 @@ export const prepareOrder = defineTool({
   },
   busy: "Making the card",
   card: "order",
-  toInput: (input, run) => withPriceKind(run, "order", { ...withSets(input), date: run.today }),
+  toInput: (input, run) => later(run, "order", { ...withSets(input), date: run.today }),
   sizes: {
     text: SELL_SIZES, input: { items: itemsBesideSets("is ordered"), sets: soldSets },
     example: {
@@ -676,7 +728,7 @@ export const prepareQuotation = defineTool({
   },
   busy: "Making the card",
   card: "quotation",
-  toInput: (input, run) => withPriceKind(run, "quotation", { ...withSets(input), date: run.today }),
+  toInput: (input, run) => later(run, "quotation", { ...withSets(input), date: run.today }),
   sizes: {
     text: SELL_SIZES, input: { items: itemsBesideSets("is offered"), sets: soldSets },
     example: {
@@ -706,6 +758,8 @@ export const getSpecialPrices = defineTool({
     let id: string | undefined;
     if (person_id !== null) {
       const person = await run.shop.person(person_id);
+      const other = await otherCustomer(run, person, "this price list");
+      if (other !== null) return other;
       if (!person.rate_list) return { data: { rows: [], checked: `${person.name} has no special prices; the normal prices count` } };
       id = person.rate_list.id;
     } else {

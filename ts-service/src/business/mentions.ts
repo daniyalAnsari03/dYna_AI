@@ -15,7 +15,7 @@ type Named = { name: string; words: string[]; close: string[] };
 type Look = Pick<ShopDoor, "findPeople" | "findProducts">;
 
 /** Words that are in the names of many shops, or that say what is done, not to whom. */
-const COMMON = new Set(("store stores trader traders shop cloth house garment garments textile textiles general company brothers sons sahib saab bhai baji customer supplier new old order bill invoice sale sell "
+export const COMMON = new Set(("store stores trader traders shop cloth house garment garments textile textiles general company brothers sons sahib saab bhai baji customer supplier new old order bill invoice sale sell "
   + "price rate retail wholesale holsale holsell special discount limit credit cash bank easypaisa jazzcash cheque payment advance salary attendance stock product item goods piece pieces pcs pis box carton cartons dozen darjan peti thaan than gaz metre meter yard kilo "
   + "size colour color rang small medium large black blue white red green pink yellow brown grey kala neela safed laal hara "
   + "paid half full total each number phone name naam address delivery quotation return exchange cancel save card allow today tomorrow monday tuesday wednesday thursday friday saturday sunday "
@@ -98,6 +98,14 @@ export class Mentions {
     for (const item of [...names, ...amounts]) this.asked.add(item);
     return problem("left_out", `The message also says ${all.join(", ")}, and that is not on this card. No card was made yet.`,
       "Read the person's message again. When it belongs to this job, call the tool again with it included. When it belongs to another job or was only mentioned, call the tool again exactly as before, do the other job as well, and say in the answer what is not on a card.");
+  }
+
+  /** true the first time: a check that stops only once */
+  once(what: string): boolean {
+    const key = `once ${what}`;
+    if (this.asked.has(key)) return false;
+    this.asked.add(key);
+    return true;
   }
 
   /** Names of the message that are neither on a card nor in the answer. */

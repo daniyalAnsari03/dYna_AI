@@ -162,7 +162,9 @@ export async function priced(input: Pick<SaleInput, "items" | "sets" | "price_ki
     if (product === undefined) return problem("not_found", "This product is not in the shop.", "Call find_product and use a product_id from its answer.");
     const unit = findUnit(product, item.unit);
     if (unit === null) {
-      return problem("unknown_unit", `${product.name} is sold by ${unitNames(product).join(", ")}; "${squash(item.unit).slice(0, 30)}" is not one of its units.`, "Ask how many of a known unit it is.");
+      return problem("unknown_unit", `${product.name} is sold by ${unitNames(product).join(", ")}; "${squash(item.unit).slice(0, 30)}" is not one of its units.`, isThaan(item.unit)
+        ? `It has no thaan of a fixed length. When the person said in this talk how many ${product.base_unit} the thaan has, do not ask again: call the tool again with the ${product.base_unit} of all thaans together as qty, ${product.base_unit} as the unit, and the thaans in note, such as "1 thaan of 20 ${product.base_unit}". Only when no length was said, ask how many ${product.base_unit} one thaan has.`
+        : "Ask how many of a known unit it is.");
     }
     let count = roundQty(item.qty), name = unit.name;
     let base = roundQty(count * unit.contains);

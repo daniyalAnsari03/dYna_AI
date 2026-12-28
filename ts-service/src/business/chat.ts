@@ -6,6 +6,8 @@ import { isProblem } from "./problems.js";
 import { speechNow, speechOf } from "./rules/speech.js";
 import { claimsCard, insideWords, ownCalls, passesOn, pricedInstead, saysCannot, withoutClaims, withoutInside } from "./guard.js";
 import { Mentions } from "./mentions.js";
+import { rateLeft } from "./said.js";
+import { Hints } from "./hints.js";
 import { allowed, type Run } from "./registry.js";
 import { reportTitle, type Report } from "./reports.js";
 import { dayIn } from "./rules/dates.js";
@@ -36,6 +38,8 @@ export type Parts = {
   named?: [id: string, name: string][];
   files?: { id: string; name: string }[];
   reports?: Report[];
+  /** ideas that were given with it, so that they do not come again */
+  hinted?: string[];
 };
 
 export type ChatWork = {
@@ -69,6 +73,10 @@ const READ_FIRST = "Check by the app: you answered without calling any tool. Fac
 const NO_CARD = "Check by the app: your answer says that a card is ready or that something was saved, but no card was made in this answer. The person would look for it and lose the entry. Call the prepare tool for this work now, or hand over to the agent that has it. When something is missing, ask for it. When you mean an older card that is still open, say which one.";
 const NO_TEAM = "Check by the app: your answer sends the person to somebody else in this chat. There is nobody behind you: you are the one who does this work, with your tools. Do it now; when it needs another agent, hand over yourself. When this role may not do it, name the role that may.";
 const leftOut = (names: readonly string[]) => `Check by the app: the message names ${names.map((name) => JSON.stringify(name)).join(", ")}, which is on no card of this answer and not in your text. When the person wanted something done for it, do that now with the card tool, or say plainly that it is not on the card. When it was only mentioned in passing, write your answer again as it was.`;
+const RATE_LEFT = {
+  purchase: "Check by the app: the message also names the purchase rate, and no card for it was made. Call prepare_buy_price for it now. Its price can stand in an earlier message: a price that you asked about belongs to the rate that the answer names. When the price was never said, ask for it. When the person only said that it is right as it is, leave it. Then write one answer about everything.",
+  selling: "Check by the app: the message also names a selling rate with its price, and no card for it was made. Call prepare_price_change for it now. When the person only said that it is right as it is, leave it. Then write one answer about everything.",
+};
 const NOT_PRICE = "Check by the app: the person asked how many there are, and your answer gives only a price. Answer with the quantity: in_stock of exactly this product, size and colour from the tool answer. Leave the price out.";
 const canDo = (tools: readonly string[]) => `Check by the app: your answer says that something cannot be done, but you did not try any card tool. You have these: ${tools.join(", ")}. When one of them does what the person asked, call it now. When the person asked for something that none of them does, or this role may not do, write your answer again as it was.`;
 /** Only when the model kept saying it; better than a person who waits for a card. */
@@ -76,6 +84,10 @@ const CARD_MISSING = "No card was made. Please send it once more.";
 const READ_PHOTO = "Check by the app: you answered without calling any tool. When the photo is a readable supplier bill, read it line by line and call check_bill now. When it cannot be read or is something else, say in one or two sentences what it is and what you need.";
 const NOT_SURE = "I am not sure about the numbers, so I did not write them. Please ask again.";
 
+const TRADES = ["sale", "order", "quotation", "given_sold"];
+/** What the person wrote since the last card of a sale, an order or an offer: "retail" of the one before says nothing about the next. */
+const afterCard = (messages: readonly ChatMessage[]) => messages.slice(messages.map((message) => message.cards.some((draft) => TRADES.includes(draft.kind))).lastIndexOf(true) + 1)
+  .filter((message) => message.role === "user").map((message) => message.text);
 const partsOf = (message: ChatMessage): Parts => message.parts as Parts;
 const about = (card: Pick<ShownCard, "card">) => (card.card.name === null ? card.card.title : `${card.card.title} ${card.card.name}`);
 
@@ -145,15 +157,22 @@ export async function answerMessage(work: ChatWork): Promise<void> {
   const views: View[] = [];
   const cardIds: string[] = [];
   const made: Card[] = [];
+  const kinds: string[] = [];
   const known = new KnownFigures();
   const named = new Map<string, string>();
   const reports: Report[] = [];
+  let hints: Hints | null = null;
   const usage = { model: typeof work.model === "string" ? work.model : "test", requests: 0, input_tokens: 0, output_tokens: 0, agent: "front_desk" };
+  const hinted = (): Parts => {
+    // beside a card no idea is said, so it may come later
+    const keys = hints === null ? [] : [...(made.length > 0 ? [] : hints.given), ...hints.asked];
+    return keys.length === 0 ? {} : { hinted: keys };
+  };
   const finish = async (text: string, status: "done" | "failed") => {
     // drawn at the end, when it is known which tables were only read for a card
     const wanted = wantedViews(views, made);
     for (const view of wanted) emit({ type: "view", view });
-    const parts: Parts = { views: wanted, named: [...named].slice(-12), ...(reports.length === 0 ? {} : { reports }) };
+    const parts: Parts = { views: wanted, named: [...named].slice(-12), ...(reports.length === 0 ? {} : { reports }), ...hinted() };
     if (text !== "") emit({ type: "text", text });
     await shop.finishChat({ id: answerId, text, parts, status, usage });
     emit({ type: "done", status });
@@ -170,18 +189,21 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       named.delete(id);
       named.set(id, name);
     }
+    hints = new Hints(new Set(messages.flatMap((message) => partsOf(message).hinted ?? [])), mine.me.role === "owner" || mine.me.role === "manager");
     const stored = messages.flatMap((message) => message.cards);
     const waiting = stored.filter((draft) => draft.state === "open");
     const openCards = waiting.map((draft) => ({ id: draft.id, title: draft.card.title, about: draft.card.name }));
     const run: Run = {
       mine, shop, cards, zone: work.zone, today: dayIn(work.zone, now), now, chatId, answerId, known, named,
       said: messages.filter((message) => message.role === "user").at(-1)?.text ?? "",
+      asked: messages.filter((message) => message.role === "assistant").at(-1)?.text ?? "",
       heard: messages.filter((message) => message.role === "user").map((message) => message.text),
       // what was said for a sale that is saved says nothing about the next one
       job: messages.slice(messages.map((message) => message.cards.some((draft) => draft.state === "saved")).lastIndexOf(true) + 1).filter((message) => message.role === "user").map((message) => message.text),
+      work: afterCard(messages), kept: null, corrects: false,
       sold: stored.filter((draft) => draft.state === "saved" && draft.kind !== "sale_return" && draft.kind !== "sale_cancel").flatMap((draft) => draft.result?.sale_no ?? []).at(-1) ?? null,
       twins: new Twins(waiting),
-      mentions: undefined as unknown as Mentions,
+      mentions: undefined as unknown as Mentions, hints,
       made: () => made.map((card) => about({ card })),
       busy: (label) => {
         emit({ type: "step", label });
@@ -199,6 +221,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       carded: (card) => {
         cardIds.push(card.id);
         made.push(card.card);
+        kinds.push(card.kind);
         emit({ type: "card", card });
       },
     };
@@ -235,6 +258,10 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     const wrong = async (): Promise<string | null> => {
       const agent = result.lastAgent;
       const answer = result.finalOutput ?? "";
+      if (agent !== undefined && cardIds.length > 0 && !askedRate) {
+        const left = rateLeft(run.said, kinds);
+        if (left !== null && !ownCalls(result.newItems).includes(left === "purchase" ? "prepare_buy_price" : "prepare_price_change")) return RATE_LEFT[left];
+      }
       if (agent !== undefined && cardIds.length > 0 && !askedLeft) {
         const names = await run.mentions.unsaid(answer);
         if (names.length > 0) return leftOut(names);
@@ -257,10 +284,12 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     let askedTeam = false;
     let askedCount = false;
     let askedLeft = false;
+    let askedRate = false;
     for (let turn = 0; turn < SEND_BACK; turn += 1) {
       const why = await wrong();
       if (why === null || result.lastAgent === undefined) break;
-      if (cardIds.length > 0) askedLeft = true;
+      if (why === RATE_LEFT.purchase || why === RATE_LEFT.selling) askedRate = true;
+      else if (cardIds.length > 0) askedLeft = true;
       else if (why === NO_CARD) askedCard = true;
       else if (why === NOT_PRICE) askedCount = true;
       else if (why === NO_TEAM) askedTeam = true;

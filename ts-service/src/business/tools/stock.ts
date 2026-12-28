@@ -239,7 +239,7 @@ export const preparePriceChange = defineTool({
       product_id: productId,
       retail: maybeMoney("The new retail rate per base unit; null when it stays."),
       wholesale: maybeMoney("The new wholesale rate per base unit; null when it stays."),
-    })).min(1).max(200).describe("One entry per product. When the person says only 'price', it is not known which rate is meant: ask retail or wholesale, never choose."),
+    })).min(1).max(200).describe("One entry per product. When the person says only 'price', it is not known which rate is meant: ask purchase, retail or wholesale, never choose."),
     by_percent: z.object({
       percent: z.number().min(-90).max(500).describe("10 raises by 10 percent, -5 lowers by 5 percent."),
       which: z.enum(["retail", "wholesale", "both"]).describe("Which rates change. When the person says only 'price', ask."),
@@ -267,7 +267,7 @@ export const preparePriceChange = defineTool({
         size: sizeWord.nullable().describe("Only with a style_id: the one size whose price changes, in every colour. null for all sizes."),
         retail: maybeMoney("The new retail rate per base unit; null when it stays."),
         wholesale: maybeMoney("The new wholesale rate per base unit; null when it stays."),
-      })).min(1).max(200).describe("One entry per product or size with a new price. When the person says only 'price', it is the retail rate."),
+      })).min(1).max(200).describe("One entry per product or size with a new price. When the person says only 'price', it is not known which rate is meant: ask purchase, retail or wholesale, never choose."),
     },
     example: { say: "make the XL of the example suit 3800", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000009", size: "XL", retail: 3800, wholesale: null }], by_percent: null } },
   },

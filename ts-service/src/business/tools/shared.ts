@@ -6,11 +6,13 @@ import { lengthUnit } from "../rules/units.js";
 import { gridTable } from "../styleWork.js";
 import { roundQty } from "../rules/money.js";
 import { freeOf, heldText, sizesText, thaanUnit, which, type StockPart, type StockParts } from "../thaanWork.js";
-import { coloursOf, goodsTable, partsTable, peopleTable, supplierTable, type View } from "../views.js";
+import { coloursOf, DETAILS, goodsTable, partsTable, peopleTable, supplierTable, type View } from "../views.js";
 import { ALL, BOOKS, SELLERS } from "./fields.js";
 import { setsFor } from "./goods.js";
 import { liesIn } from "./reading.js";
 import { customerDetails, productDetails } from "../details.js";
+import { goodsHints, phoneHints } from "../hints.js";
+import { orderNeeds, otherGoods, readForTrade } from "../orderTalk.js";
 
 /** What is not free, by order and by shop, and at which purchase rates the rest was bought. */
 function stockForModel(product: Product, part: StockPart | undefined) {
@@ -123,7 +125,9 @@ async function categoryLike(run: Run, query: string): Promise<Record<string, unk
   const { rows, total } = await run.shop.goods({ filter: "all", category: best.name, query: null, limit: 12, offset: 0 });
   if (rows.length === 0) return null;
   remember(run, rows.map((row) => ({ id: row.id, name: "rows" in row ? `${row.name} (style_id, all sizes and colours)` : row.name })).reverse());
+  const inside = rows.flatMap((row) => ("rows" in row ? row.rows : [row]));
   return {
+    ...run.hints.give(goodsHints(inside, await run.shop.parts(inside.map((row) => row.id).slice(0, 100)), run.mine.shop.currency)),
     is: `a category of this shop, not a product: ${best.name}`,
     in_this_category: rows.map((row) => ("rows" in row
       ? { style_id: row.id, name: row.name, colours: row.colours, sizes: row.sizes, in_stock: roundQty(row.rows.reduce((sum, part) => sum + part.stock, 0)), base_unit: row.rows[0]?.base_unit ?? "piece" }
@@ -168,12 +172,13 @@ export const findProduct = defineTool({
   input: {
     query: z.string().min(1).max(100).describe("The name as the person said it, without amounts and units: from '5 dozen blue mugs' take 'blue mug', from '3 piece of mug 5' take 'mug 5'."),
     limit: z.number().int().min(1).max(10).describe("How many matches to get. Take 5; more only when the person wants to choose."),
+    only_stock: z.boolean().describe("true when only the colours, the sizes or the stock were asked for ('saare rang dikhao', 'kitna maal hai'): then just that table is drawn. false for 'X dikhao' and 'X ki detail', which want everything about it."),
   },
   show: ["none", "table"],
   roles: ALL,
   sections: ["products"],
   step: 2,
-  example: { say: "how many blue mugs are left?", input: { query: "blue mug", limit: 5 } },
+  example: { say: "how many blue mugs are left?", input: { query: "blue mug", limit: 5, only_stock: true } },
   busy: "Finding the product",
   sizes: {
     text: "A product in sizes and colours is ONE row with a style_id and the list sizes_and_colours, where every size and colour has its own product_id, stock and price. " +
@@ -181,7 +186,7 @@ export const findProduct = defineTool({
       "sets holds the sets with this name or with this product inside, each with its set_id, its price and how many full sets can be sold now. " +
       "With show table and one clear product it draws the grid of its stock, colours down and sizes across: take this for 'what is left of the lawn suit', 'lawn suit dikhao' and 'which colours does it have'.",
   },
-  async run({ query, limit }, run, show) {
+  async run({ query, limit, only_stock }, run, show) {
     const longer = numberedName(query, run.said);
     const [found, numbered] = await Promise.all([
       run.shop.findProducts(query, limit),
@@ -195,7 +200,8 @@ export const findProduct = defineTool({
     // "Bumper Shafon" is no product but the category that holds five of them
     const category = clear.length === 0 ? await categoryLike(run, query) : null;
     if (category !== null) return { data: { ...category, ...(sets.length === 0 ? {} : { sets }) } };
-    if (rows.length === 0) return { data: { rows: [], ...(sets.length === 0 ? {} : { sets }), checked: `all products and categories of the shop for "${query}"` } };
+    const talk = { ...await otherGoods(run, rows), ...await orderNeeds(run) };
+    if (rows.length === 0) return { data: { rows: [], ...(sets.length === 0 ? {} : { sets }), checked: `all products and categories of the shop for "${query}"`, ...talk } };
     const places = await liesIn(run, rows);
     const styleIds = [...new Set(rows.flatMap((row) => row.style_id ?? []))];
     const styles = new Map((styleIds.length === 0 ? [] : await run.shop.styles(styleIds)).map((style) => [style.id, style]));
@@ -207,9 +213,10 @@ export const findProduct = defineTool({
       data: { rows: rows.map((row) => {
         const style = row.style_id === undefined ? undefined : styles.get(row.style_id);
         return style === undefined ? { ...forModel(row, parts[row.id]), ...places(row.id), match: row.match } : { ...styleForModel(style, places, parts), match: row.match };
-      }), ...(sets.length === 0 ? {} : { sets }), total_count: rows.length, complete: rows.length < limit,
+      }), ...(sets.length === 0 ? {} : { sets }), ...(one === null ? {} : run.hints.give(goodsHints("rows" in one ? one.rows : [one], parts, run.mine.shop.currency))), total_count: rows.length, complete: rows.length < limit, ...talk,
         ...(exact[0] === undefined ? {} : { note: `The message says "${longer}" and a product has exactly this name, so it is the first row. Only when the number can just as well be the amount, ask which one is meant.` }) },
-      ...(show === "table" ? { views: await drawn(run, goods, one, parts, places) } : {}),
+      // on the way to an order nobody asked to see the goods
+      ...(show === "table" && !readForTrade(run) ? { views: (await drawn(run, goods, one, parts, places)).filter((view) => !only_stock || !view.title.endsWith(DETAILS)) } : {}),
     };
   },
 });
@@ -273,7 +280,7 @@ export const findPerson = defineTool({
     remember(run, rows.filter((row) => row.match >= 0.8).map((row) => ({ id: row.id, name: `${row.name} (${kind})` })).reverse());
     if (rows.length === 0) return { data: { rows: [], checked: `all ${kind}s of the shop for "${query}"` } };
     return {
-      data: { rows: rows.map((row) => ({ ...(kind === "customer" ? personForModel(row) : supplierForModel(row)), match: row.match })), total_count: rows.length, complete: rows.length < 5 },
+      data: { rows: rows.map((row) => ({ ...(kind === "customer" ? personForModel(row) : supplierForModel(row)), match: row.match })), total_count: rows.length, complete: rows.length < 5, ...(rows.length === 1 && kind === "customer" ? run.hints.give(phoneHints(rows)) : {}), ...(kind === "customer" ? await orderNeeds(run) : {}) },
       ...(show === "table" ? { views: [kind === "customer" ? peopleTable("Customers", rows, rows.length, run.mine.shop.currency) : supplierTable(rows, rows.length, run.mine.shop.currency), ...(kind === "customer" && rows.length === 1 ? [customerDetails(rows[0]!, run.mine.shop.currency)] : [])] } : {}),
     };
   },

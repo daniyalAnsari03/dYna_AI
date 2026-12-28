@@ -3,6 +3,8 @@ import { problem } from "../problems.js";
 import { allowed, defineTool, type Answer, type Run, type Tool } from "../registry.js";
 import { isDay } from "../rules/dates.js";
 import type { View } from "../views.js";
+import { otherCustomer } from "../whose.js";
+import { shopHints } from "../hints.js";
 import { getBalances, listExpenses } from "./accounts.js";
 import { ALL, range } from "./fields.js";
 import { daysOf, WRONG_DAYS } from "./reading.js";
@@ -44,6 +46,10 @@ export const getFullDetail = defineTool({
   async run(input, run: Run) {
     const from = input.from ?? `${run.today.slice(0, 7)}-01`, to = input.to ?? run.today;
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
+    const other = await otherCustomer(run, null, "this list");
+    if (other !== null) return other;
+    // before the lists, so that the most important ideas of the whole shop come first
+    const ideas = run.hints.give(await shopHints(run));
     const parts = partsFor(from, to).filter(({ tool }) => allowed(tool, run.mine));
     const answers = await Promise.all(parts.map(async ({ tool, input: wanted }) => tool.execute({ ...wanted, show: "table" }, run)));
     const views: View[] = [], data: Record<string, unknown> = {}, empty: string[] = [];
@@ -56,6 +62,6 @@ export const getFullDetail = defineTool({
       else views.push(view);
     }
     if (Object.keys(data).length === 0) return problem("failed", "Nothing could be read just now.", "Say that it did not work this time.");
-    return { data: { days_of_sales_costs_and_profit: daysOf(from, to), ...data, ...(empty.length === 0 ? {} : { nothing_there_yet: empty }), next: "Every list is on the screen now. Say one or two short sentences: that this is everything, and which parts hold nothing yet. Do not ask which list the person wants." }, views };
+    return { data: { days_of_sales_costs_and_profit: daysOf(from, to), ...data, ...(empty.length === 0 ? {} : { nothing_there_yet: empty }), ...ideas, next: "Every list is on the screen now. Say one or two short sentences: that this is everything, and which parts hold nothing yet. Do not ask which list the person wants." }, views };
   },
 });

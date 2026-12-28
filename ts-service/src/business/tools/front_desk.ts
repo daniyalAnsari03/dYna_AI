@@ -9,6 +9,7 @@ import { expenseTable } from "../moneyViews.js";
 import { ALL } from "./fields.js";
 import { BUYING, expenseForModel, OFFERS, openExpense, openOrder, openPurchase, openSale, orderForModel, ORDERS, purchaseForModel, saleForModel, salesToday, sees, SPENDING } from "./reading.js";
 import { remember } from "./shared.js";
+import { otherCustomer } from "../whose.js";
 
 export const getOverview = defineTool({
   name: "get_overview",
@@ -87,10 +88,14 @@ export const findRecord = defineTool({
       if (!sees(run.mine, ...(kind === "order" ? ORDERS : OFFERS))) return problem("not_allowed", `This role may not see ${kind}s, or the shop does not use them.`, "Say so plainly.");
       const row = real ? await openOrder(run, kind, no) : null;
       if (row === null) return { data: { rows: [], checked: `${ORDER_NAMES[kind].toLowerCase()}s with the number ${number}` } };
+      const other = await otherCustomer(run, row.person, `${kind} ${no}`);
+      if (other !== null) return other;
       return { data: orderForModel(row), ...(show === "table" ? { views: [orderView(row, run.mine.shop.currency), orderDetails(row, run.mine.shop.currency)] } : {}) };
     }
     const sale = real ? await openSale(run, no) : null;
     if (sale === null) return { data: { rows: [], checked: `sales and returns with the number ${number}` } };
+    const other = await otherCustomer(run, sale.person, `sale ${no}`);
+    if (other !== null) return other;
     return { data: saleForModel(sale), ...(show === "table" ? { views: [saleView(sale, run.mine.shop.currency), saleDetails(sale, run.mine.shop.currency)] } : {}) };
   },
 });

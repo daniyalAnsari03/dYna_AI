@@ -1,0 +1,125 @@
+import { shortDay } from "./rules/dates.js";
+import { money, qty, roundQty } from "./rules/money.js";
+import { phoneWarning } from "./salesWork.js";
+import type { Run } from "./registry.js";
+import type { Product } from "./store.js";
+import type { StockParts } from "./thaanWork.js";
+
+/**
+ * What a good helper would say without being asked: goods that are not enough for the orders, a retail rate below
+ * wholesale, an order for tomorrow. The app finds it in the rows, so it is always true; the model only says it.
+ */
+export type Hint = {
+  /** which thing it is about; one that was given in this chat does not come again, so a "no" is respected */
+  key: string;
+  fact: string;
+  offer: string;
+};
+
+/** In one answer never more than this. */
+const MOST = 2;
+
+export class Hints {
+  readonly given: string[] = [];
+  /** questions of this answer that a card waits for */
+  readonly asked: string[] = [];
+  /** heads: owner and manager, who may change rates and deliver orders */
+  constructor(private readonly before: ReadonlySet<string>, private readonly heads: boolean) {}
+
+  /** true when the person was asked this in an earlier answer of the chat, so the card may come now */
+  wasAsked(key: string): boolean {
+    if (this.before.has(key)) return true;
+    if (!this.asked.includes(key)) this.asked.push(key);
+    return false;
+  }
+
+  /** the same question, only looked up */
+  asksBefore(key: string): boolean {
+    return this.before.has(key);
+  }
+
+  /** The most important first. Nothing at all when there is nothing new to say. */
+  give(hints: readonly Hint[]): { suggest?: { fact: string; offer: string }[]; how_to_suggest?: string } {
+    const mine = this.heads ? hints : hints.filter(({ key }) => /^(short|order) /.test(key)).map((hint) => ({ ...hint, offer: "nothing to do in this chat for this role: say that the owner or a manager should know it" }));
+    const fresh = mine.filter(({ key }) => !this.before.has(key) && !this.given.includes(key)).slice(0, MOST - this.given.length);
+    if (fresh.length === 0) return {};
+    this.given.push(...fresh.map(({ key }) => key));
+    return {
+      suggest: fresh.map(({ fact, offer }) => ({ fact, offer })),
+      how_to_suggest: "After the answer, on a line of its own, say the fact in a few words and offer to do it, as a short question. One line for each. Leave it out only when the person is in the middle of another job.",
+    };
+  }
+}
+
+const named = (row: Product) => row.name;
+
+/** Goods of one product or a category: not enough for the open orders, rates that cannot be right. */
+export function goodsHints(rows: readonly Product[], parts: StockParts, currency: string): Hint[] {
+  const short = rows.flatMap((row) => {
+    const held = parts[row.id]?.held ?? 0;
+    const here = roundQty(row.stock - (row.with_others ?? 0));
+    return held > here ? [{ row, held, here, missing: roundQty(held - here) }] : [];
+  });
+  const list = (these: readonly Product[]) => `${these.slice(0, 3).map(named).join(", ")}${these.length > 3 ? ` and ${these.length - 3} more` : ""}`;
+  const below = rows.filter((row) => row.retail !== null && row.wholesale !== null && row.retail < row.wholesale);
+  // undefined: this role may not see purchase rates
+  const noCost = rows.filter((row) => row.cost === null);
+  const one = (these: readonly Product[]) => (new Set(these.map((row) => `${row.retail} ${row.wholesale}`)).size === 1 ? these[0]! : null);
+  const same = one(below);
+  return [
+    ...short.map(({ row, held, here, missing }): Hint => ({
+      key: `short ${row.id}`,
+      fact: `${named(row)}: open orders need ${qty(held)} ${row.base_unit}, ${qty(here)} ${row.base_unit} are there, so ${qty(missing)} ${row.base_unit} are short`,
+      offer: `write a message to the supplier for ${qty(missing)} ${row.base_unit}`,
+    })),
+    ...(below.length === 0 ? [] : [{
+      key: `below ${below.map((row) => row.style_id ?? row.id).sort()[0]!}`,
+      fact: `the retail rate is lower than the wholesale rate${same === null ? "" : ` (${money(same.retail!, currency)} and ${money(same.wholesale!, currency)})`}: ${list(below)}`,
+      offer: "correct the rates, once the person says the right ones",
+    }]),
+    ...(noCost.length === 0 ? [] : [{
+      key: `cost ${noCost.map((row) => row.style_id ?? row.id).sort()[0]!}`,
+      fact: `no purchase rate is written, so the profit is not known: ${list(noCost)}`,
+      offer: "write the purchase rate, once the person says it",
+    }]),
+  ];
+}
+
+const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+/** Orders that are wanted by tomorrow. */
+export function orderHints(rows: readonly { no: number; state: string; for_day: string | null; person: string | null }[], today: string): Hint[] {
+  const soon = rows.filter((row) => row.state === "open" && row.for_day !== null && row.for_day <= nextDay(today)).sort((a, b) => a.for_day!.localeCompare(b.for_day!));
+  return soon.slice(0, MOST).map((row) => ({
+    key: `order ${row.no} ${row.for_day}`,
+    fact: `order ${row.no}${row.person === null ? "" : ` of ${row.person}`} ${row.for_day! < today ? `was wanted on ${shortDay(row.for_day!)} and is still open` : row.for_day === today ? "is wanted today" : "is wanted tomorrow"}`,
+    offer: "mark it as delivered when the goods went out",
+  }));
+}
+
+/** Phone numbers with a missing digit. */
+export function phoneHints(rows: readonly { id: string; name: string; phone: string | null }[]): Hint[] {
+  const wrong = rows.filter((row) => phoneWarning(row.phone).length > 0);
+  return wrong.length === 0 ? [] : [{
+    key: `phone ${wrong.map((row) => row.id).sort().join(" ").slice(0, 200)}`,
+    fact: `the phone number is too short: ${wrong.slice(0, 4).map((row) => `${row.name} (${row.phone})`).join(", ")}${wrong.length > 4 ? ` and ${wrong.length - 4} more` : ""}`,
+    offer: "correct it, once the person says the right number",
+  }];
+}
+
+/** The whole shop, for the full detail. */
+export async function shopHints(run: Run): Promise<Hint[]> {
+  const { me, shop } = run.mine;
+  const has = (section: (typeof shop.sections)[number]) => shop.sections.includes(section);
+  if (me.role === "accounts") return [];
+  const [goods, orders, people] = await Promise.all([
+    run.shop.goods({ filter: "all", category: null, query: null, limit: 100, offset: 0 }),
+    has("orders") ? run.shop.orders({ kind: "order", state: "open", person: null, today: run.today, limit: 50, offset: 0 }) : null,
+    has("customers") ? run.shop.customers(null, false, 100, 0) : null,
+  ]);
+  const rows = goods.rows.flatMap((row) => ("rows" in row ? row.rows : [row]));
+  const parts = await run.shop.parts(rows.map((row) => row.id).slice(0, 100));
+  const ofGoods = goodsHints(rows, parts, shop.currency);
+  // one of each kind before the second of a kind
+  const first = [ofGoods.find((hint) => hint.key.startsWith("short ")), orders === null ? undefined : orderHints(orders.rows, run.today)[0]].filter((hint) => hint !== undefined);
+  return [...first, ...ofGoods.filter((hint) => !first.includes(hint)), ...(people === null ? [] : phoneHints(people.rows))];
+}

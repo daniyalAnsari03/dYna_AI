@@ -569,6 +569,9 @@ export class BusinessStore {
         this.call<OrderList>("biz_order_list", {
           ...who, p_kind: list.kind, p_state: list.state, p_person: list.person, p_today: list.today, p_limit: list.limit, p_offset: list.offset,
         }),
+      /** has this customer an open order with exactly these goods for this day, whoever wrote it? */
+      sameOrder: async (person: string, day: string | null, items: readonly { product_id: string | undefined; base_qty: number }[]): Promise<boolean> =>
+        (await this.call<{ same: boolean }>("biz_order_same", { ...who, p_person: person, p_for_day: day, p_items: items })).same,
       order: (kind: OrderKind, no: number) => this.call<Order>("biz_order_get", { ...who, p_kind: kind, p_no: no }),
       /** base units that open orders hold, by product id */
       /** every purchase rate and every thaan in stock, and what open orders hold */

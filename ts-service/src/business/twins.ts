@@ -46,6 +46,22 @@ export class Twins {
       "When the person corrects or repeats that card, call this tool again with its id in replaces_card. When it is a second, separate job, call it again exactly as before.");
   }
 
+  /** What still waits from the answers before this one. */
+  earlier(): string[] {
+    return this.open.filter((card) => !this.own.has(card.id)).map(({ card }) => [card.title, card.name ?? productsOf(card)[0] ?? null].filter((part) => part !== null).join(" "));
+  }
+
+  /** Wholesale or retail, as it stands on an open card. */
+  rateOf(id: string): "retail" | "wholesale" | null {
+    const value = this.open.find((card) => card.id === id)?.card.lines.find((line) => line.label === "Rate")?.value;
+    return value === "Wholesale" ? "wholesale" : value === "Retail" ? "retail" : null;
+  }
+
+  /** The new card would be the one it replaces, letter by letter. */
+  repeats(replaces: string, payload: unknown): boolean {
+    return this.own.get(replaces) === JSON.stringify(payload);
+  }
+
   add(card: Open, replaces: string | null): void {
     const old = this.open.findIndex((item) => item.id === replaces);
     if (old >= 0) this.open.splice(old, 1);
