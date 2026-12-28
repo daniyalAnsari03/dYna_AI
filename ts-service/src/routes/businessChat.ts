@@ -114,6 +114,14 @@ export function chatRoutes(app: FastifyInstance, door: Door): void {
 
   // ---------------------------------------------------------------- files
 
+  /** The photo in a chat, only for the person who sent it. */
+  app.get("/business/files/:id", async (request, reply) => {
+    const { shop } = await enter(request, ROLES);
+    const { mime, path } = await shop.file(parseId(idSchema, request.params).id);
+    if (!mime.startsWith("image/")) throw new Refused(404, "not_found");
+    return reply.header("content-type", mime).header("x-content-type-options", "nosniff").header("cache-control", "private, max-age=3600").send(await deps.files().download(path));
+  });
+
   app.post("/business/files", { bodyLimit: 5 * 1024 * 1024 }, async (request, reply) => {
     const { shop, mine } = await enter(request, BOOKS);
     const { name, data } = parse(fileSchema, request.body);

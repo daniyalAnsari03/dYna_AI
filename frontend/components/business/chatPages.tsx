@@ -31,6 +31,7 @@ import { isPhoto, type ChatRow, type SentFile } from "@/lib/businessWork";
 import BusinessCard from "./BusinessCard";
 import BusinessInput, { addsOf } from "./BusinessInput";
 import { DataView } from "./DataView";
+import SentPhoto from "./SentPhoto";
 import InputPage from "./InputPage";
 import { ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";
 import { WithBusiness } from "./WithBusiness";
@@ -253,9 +254,9 @@ function Chat({ id, business }: { id: string; business: MyBusiness }) {
 function Question({ turn }: { turn: Turn }) {
   return (
     <div className={`flex flex-col items-end gap-2 ${turn.fresh ? "ui-rise-in" : ""}`}>
-      {turn.files.map((file) => (
+      {turn.files.map((file) => isPhoto(file.name) ? <SentPhoto key={file.id} file={file} /> : (
         <span key={file.id} className="ui-chip max-w-[85%] !bg-bubble">
-          <Icon name={isPhoto(file.name) ? "image" : "file"} size={15} />
+          <Icon name="file" size={15} />
           <span className="min-w-0 truncate">{file.name}</span>
         </span>
       ))}

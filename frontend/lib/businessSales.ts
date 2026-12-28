@@ -1,5 +1,5 @@
 import { tsRequest } from "./api";
-import { downloadFile, readFile, type ShownCard } from "./businessWork";
+import { downloadFile, readFile, send as sendWith, type ShownCard } from "./businessWork";
 
 /** Sales and customers of dYna Business: the shapes and the calls. Every figure comes finished from the server. */
 
@@ -34,6 +34,7 @@ export type SaleItem = {
   qty: number;
   unit: string;
   base_qty: number;
+  base_unit?: string;
   price: number;
   discount: number;
   net: number;
@@ -70,7 +71,10 @@ export type Sale = {
   tax_rate: number | null;
   tax: number;
   items: SaleItem[];
+  /** only for the owner and managers: which stock was sold; cost is null while a purchase rate is not known */
+  stock?: { lines: SoldStock[]; cost: number | null };
 };
+export type SoldStock = { item_id: string; which: "old" | "new" | null; thaan: number | null; qty: number; cost: number | null; waiting: boolean };
 export type LedgerKind = "opening" | "sale" | "payment" | "return" | "refund" | "cancel";
 export type Ledger = {
   person: Customer;
@@ -106,7 +110,7 @@ export type CustomerForm = { name: string; phone: string | null; area: string | 
 
 type Made = { card: ShownCard };
 const send = (path: string, method: string, requestId: string, body: object) =>
-  tsRequest<Made>(path, { method, body: JSON.stringify({ request_id: requestId, ...body }) });
+  sendWith<Made>(path, method, { request_id: requestId, ...body });
 
 export function listSales(query: { from: string; to: string; state: SaleState; offset: number }) {
   const params = new URLSearchParams({ from: query.from, to: query.to, state: query.state, limit: "50", offset: String(query.offset) });

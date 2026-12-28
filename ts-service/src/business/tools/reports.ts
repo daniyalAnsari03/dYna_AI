@@ -27,7 +27,7 @@ export const getProfitReport = defineTool({
     "Use it for 'how much did we earn'. " +
     "Do not use it for money in the drawer (get_cash_report); profit and cash are two different things. " +
     "Nothing has to be called first. " +
-    "It returns the figures and a report_id for a file, the same figures of the period before when there are any, and how many goods were sold without a known buy price. When that is not zero, say it: the profit is not complete.",
+    "It returns the figures and a report_id for a file, the same figures of the period before when there are any, and how many goods were sold without a known purchase rate. When that is not zero, say it: the profit is not complete.",
   input: { ...range, group_by: z.enum(["none", "day", "month", "product", "category", "customer"]).describe("none for one total; the others split the profit. Expenses are only in none, day and month.") },
   sizes: {
     text: "product is a whole product with all its sizes and colours; size, colour and part (one size and colour of one product) split it further.",
@@ -136,7 +136,7 @@ export const getChanges = defineTool({
 export const getPersonReport = defineTool({
   name: "get_person_report", does: "read", agents: ["reports"], short: "show the record of each person: sales, low prices, OKs asked",
   description:
-    "Shows what each person of the team did in a range of days: bills and sales, cancelled bills, how many bills were below the normal price and by how much, bills below the buy price, and how often they asked for an OK above their discount limit and what the answer was. " +
+    "Shows what each person of the team did in a range of days: bills and sales, cancelled bills, how many bills were below the normal price and by how much, bills below the purchase rate, and how often they asked for an OK above their discount limit and what the answer was. " +
     "Use it for 'the record of each salesman this month', 'who gives the most discount' and 'how did one person do'. " +
     "Do not use it for the single bills with a low price (list_checks), for sales totals without prices (get_sales_report by salesman) or for salary and attendance (the accounts specialist). " +
     "Nothing has to be called first. " +
@@ -158,13 +158,13 @@ export const getPersonReport = defineTool({
 
 const SAYS_MANY = "Several people of the team have this name. Ask which one is meant.";
 export const listChecks = defineTool({
-  name: "list_checks", does: "read", agents: ["front_desk", "reports"], short: "show sales below the normal price and who waits for an OK",
+  name: "list_checks", does: "read", agents: ["front_desk", "reports", "accounts"], short: "show sales below the normal price and who waits for an OK",
   description:
-    "Lists the sales that went below the normal price or below the buy price, with the person, the bill, how much less and whether the owner or a manager has looked at it; it also gives the questions for an OK that wait right now. " +
+    "Lists the sales that went below the normal price or below the purchase rate, with the person, the bill, how much less and whether the owner or a manager has looked at it; it also gives the questions for an OK that wait right now. " +
     "Use it for 'did anybody sell too cheap today', 'what do I still have to check' and 'is somebody waiting for my OK'. " +
     "Do not use it for the sums of each person (get_person_report) or for one bill by its number (find_record). " +
     "Nothing has to be called first. " +
-    "It returns the newest sale first with total_count and complete, and the questions with the minutes that are left. It changes nothing: a sale is marked as seen, and a question is answered, only by the person on the page Please check.",
+    "It returns the newest sale first with total_count and complete, and the questions with the minutes that are left. It changes nothing itself: prepare_check_seen marks a sale as seen, prepare_ok_answer answers a question.",
   input: {
     state: z.enum(["open", "seen", "all"]).describe("open = nobody has looked at it yet, for 'what do I have to check'; seen = already looked at; all for every other question, such as 'who sold cheap today'."),
     from: range.from.nullable().describe("First day, YYYY-MM-DD; null for all days, as for 'what do I have to check'."),
@@ -198,7 +198,7 @@ export const listChecks = defineTool({
       ...(ask.owed === null ? {} : { customer_will_owe: ask.owed, udhaar_limit_of_the_customer: ask.credit_limit }), minutes_left: Math.ceil(ask.left / 60) }));
     const view = {
       type: "table" as const, title: state === "open" ? "To check" : "Sales below the normal price", note: from === null || to === null ? null : daysOf(from, to),
-      columns: [{ label: "Sale", number: true }, { label: "Day", number: false }, { label: "Sold by", number: false }, { label: "Total", number: true }, { label: "Less", number: true }, { label: "Percent", number: true }, { label: "Below buy price", number: true }, { label: "State", number: false }],
+      columns: [{ label: "Sale", number: true }, { label: "Day", number: false }, { label: "Sold by", number: false }, { label: "Total", number: true }, { label: "Less", number: true }, { label: "Percent", number: true }, { label: "Below purchase rate", number: true }, { label: "State", number: false }],
       rows: rows.map((row) => [String(row.no), shortDay(row.day), row.by, money(row.total, currency), row.cut === null ? "—" : money(row.cut, currency), row.percent === null ? "—" : `${qty(row.percent)}%`,
         row.loss === null ? "—" : money(row.loss, currency), row.cancelled ? "Cancelled" : row.seen_at === null ? "To check" : "Seen"]),
       total: found.total, marks: rows.map(() => null),

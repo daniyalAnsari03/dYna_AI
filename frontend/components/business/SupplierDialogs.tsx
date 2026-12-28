@@ -15,7 +15,7 @@ import { amount, typedNumber, zone } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
-import { NumberField, TextField, useSaver } from "./forms";
+import { NumberField, PhoneField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { DayField, MethodField } from "./SaleForms";
 import { useLoaded } from "./useLoaded";
@@ -23,7 +23,7 @@ import { useLoaded } from "./useLoaded";
 type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
 
 /** The balance as it is stored: below zero the shop owes. */
-export const owedLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} to pay` : balance === 0 ? "No udhaar" : `${amount(balance)} paid early`);
+export const owedLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} to pay` : balance === 0 ? "Nothing to pay" : `${amount(balance)} paid early`);
 
 export function SupplierForm({ person, currency, busy, setBusy }: Busy & { person: Supplier | null; currency: string }) {
   const [name, setName] = useState(person?.name ?? "");
@@ -47,7 +47,7 @@ export function SupplierForm({ person, currency, busy, setBusy }: Busy & { perso
     >
       <TextField label="Name" value={name} maxLength={80} autoFocus={person === null} onChange={setName} />
       <div className="flex gap-3">
-        <TextField label="Phone" value={phone} maxLength={30} onChange={setPhone} />
+        <PhoneField value={phone} onChange={setPhone} />
         {person === null && <NumberField label="Old money you have to pay" value={opening} after={currency} onChange={setOpening} />}
       </div>
       <ErrorLine>{error}</ErrorLine>
@@ -80,7 +80,7 @@ export function SupplierDetails({ person, currency }: { person: Supplier; curren
 }
 
 const WORDS: Record<SupplierLedgerKind, string> = {
-  opening: "Old udhaar",
+  opening: "Old balance",
   purchase: "Purchase",
   payment: "You paid",
   return: "Goods sent back",
@@ -94,7 +94,7 @@ export function SupplierLedgerView({ person, currency }: { person: Supplier; cur
   if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
   return (
     <>
-      <Facts rows={[["90 days ago", plain(data.opening)], ["Today", owedLabel(-data.closing)]]} />
+      <Facts rows={[...(data.opening === 0 && data.rows.length > 0 ? [] : [["90 days ago", plain(data.opening)] as [string, string]]), ["Today", owedLabel(-data.closing)]]} />
       {data.rows.length === 0 ? (
         <p className="leading-[1.5]">Nothing in these days.</p>
       ) : (
@@ -104,7 +104,7 @@ export function SupplierLedgerView({ person, currency }: { person: Supplier; cur
             columns={[{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "You have to pay", number: true }]}
             rows={data.rows.map((row) => [
               dayLabel(row.day),
-              `${WORDS[row.kind]}${row.purchase_no === null ? "" : row.kind === "payment" ? ` with purchase ${row.purchase_no}` : ` ${row.purchase_no}`}${row.note === null ? "" : `: ${row.note}`}`,
+              `${row.kind === "cancel" && row.purchase_no === null ? "Payment cancelled" : WORDS[row.kind]}${row.purchase_no === null ? "" : row.kind === "payment" ? ` with purchase ${row.purchase_no}` : ` ${row.purchase_no}`}${row.note === null ? "" : `: ${row.note}`}`,
               amount(row.amount),
               plain(row.balance),
             ])}

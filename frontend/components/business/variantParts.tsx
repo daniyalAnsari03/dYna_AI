@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
-import { across, cellKey, holds, ownWord, same } from "@/lib/businessStyles";
+import { across, cellKey, colourIn, holds, ownWord, same } from "@/lib/businessStyles";
 import { hueOf } from "@/lib/businessColours";
 import { amount } from "@/lib/businessWork";
 import { BOX } from "./parts";
@@ -17,6 +17,17 @@ export function Dot({ colour }: { colour: string | null | undefined }) {
   if (hue === undefined) return null;
   return <span aria-hidden="true" className="inline-block size-[13px] shrink-0 rounded-full border border-outline" style={{ background: hue }} />;
 }
+
+/** A product name with the box of its colour. */
+export const Named = ({ name }: { name: string }) => {
+  const colour = colourIn(name);
+  return colour === null ? <>{name}</> : (
+    <span className="inline-flex max-w-full items-center gap-2">
+      <Dot colour={colour} />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+    </span>
+  );
+};
 
 const CHIP = "ui-focus inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 max-lg:h-[40px] max-lg:rounded-[20px] max-lg:px-3.5";
 export function Chip({ on, dot, x = false, label, onClick, children }: { on: boolean; dot?: string; x?: boolean; label?: string; onClick: () => void; children: ReactNode }) {
@@ -200,14 +211,11 @@ type GridProps = {
   /** the head of the one column of a product without sizes */
   only?: string;
 } & (
-  /** prices: the buy price of each size and colour, null while it is not known; only when the server sent it */
-  | { mode: "read"; prices?: ReadonlyMap<string, number | null> }
+  | { mode: "read" }
   /** below every box what is there: "6 left" */
   | { mode: "edit" | "sell"; cells: Readonly<Record<string, string>>; onChange: (key: string, text: string) => void; numbers: (text: string) => number }
 );
 
-/** The buy price beside the stock. */
-const COST = "w-[34%] py-2 pl-1 pr-4 text-right tabular-nums";
 const HEAD = "border-b border-card-line bg-card-strip";
 /** Colours down, sizes across. It slides inside its box, the colours stay. */
 export function VariantGrid(props: GridProps) {
@@ -221,24 +229,18 @@ export function VariantGrid(props: GridProps) {
   const sum = (list: readonly (string | null)[], of: readonly (string | null)[]) =>
     amount(Math.round(list.reduce((all, colour) => all + of.reduce((part, size) => part + value(colour, size), 0), 0) * 1000) / 1000);
   const rows = across(colours);
-  const prices = props.mode === "read" ? props.prices : undefined;
-  // beside the stock while there is one column, below it while there is one row; both together have a table of their own
-  const beside = prices !== undefined && columns.length === 1;
-  const below = prices !== undefined && !beside && rows.length === 1;
-  const price = (colour: string | null, size: string | null) => amount(prices?.get(cellKey(colour, size)));
   const first = "sticky left-0 z-[1] w-[112px] max-lg:w-[98px]";
   const last = "w-[62px] pr-3 text-right tabular-nums max-lg:w-[54px]";
   return (
     <div className={`${BOX} shrink-0`}>
       <div className="chat-scrollbar overflow-x-auto overscroll-x-contain">
-        <table className="w-full table-fixed border-collapse" style={{ minWidth: 152 + columns.length * 52 + (beside ? 60 : 0) }}>
+        <table className="w-full table-fixed border-collapse" style={{ minWidth: 152 + columns.length * 52 }}>
           <thead>
             <tr className={`h-9 text-[12.5px] text-text-secondary max-lg:text-[13.5px] ${HEAD}`}>
               <th scope="col" className={`${first} bg-card-strip pl-4 text-left max-lg:pl-3 font-medium`}>{colours.length === 0 ? "" : "Colour"}</th>
               {columns.map((size) => (
                 <th key={size ?? ""} scope="col" className="truncate px-1 text-center font-medium">{size ?? only}</th>
               ))}
-              {beside && <th scope="col" className={`${COST} font-medium`}>Buy price</th>}
               {sums && <th scope="col" className={`${last} font-medium`}>Total</th>}
             </tr>
           </thead>
@@ -278,26 +280,15 @@ export function VariantGrid(props: GridProps) {
                     </td>
                   );
                 })}
-                {beside && <td className={COST}>{price(colour, columns[0])}</td>}
                 {sums && <td className={`${last} align-middle font-medium`}>{sum([colour], columns)}</td>}
               </tr>
             ))}
-            {below && (
-              <tr className="border-t border-row-line">
-                <th scope="row" className={`${first} bg-card py-2 pl-4 pr-1 text-left max-lg:pl-3 font-medium`}>Buy price</th>
-                {columns.map((size) => (
-                  <td key={size ?? ""} className="px-0.5 py-2 text-center tabular-nums">{price(rows[0], size)}</td>
-                ))}
-                {sums && <td />}
-              </tr>
-            )}
             {total && rows.length > 1 && (
               <tr className="border-t border-card-line bg-card-strip text-text-secondary">
                 <th scope="row" className={`${first} bg-card-strip py-2 pl-4 text-left max-lg:pl-3 font-medium`}>Total</th>
                 {columns.map((size) => (
                   <td key={size ?? ""} className={`px-1.5 py-2 text-center tabular-nums ${sums ? "" : "font-semibold text-text"}`}>{sum(rows, [size])}</td>
                 ))}
-                {beside && <td />}
                 {sums && <td className={`${last} font-semibold text-text`}>{sum(rows, columns)}</td>}
               </tr>
             )}
@@ -308,13 +299,13 @@ export function VariantGrid(props: GridProps) {
   );
 }
 
-/** The buy prices of a product in sizes and colours, when they are not all the same. */
-export function PriceGrid({ sizes, colours, prices }: { sizes: readonly string[]; colours: readonly string[]; prices: ReadonlyMap<string, number | null> }) {
+/** The purchase rates of a product in sizes and colours, when they are not all the same. */
+export function PriceGrid({ sizes, colours, prices }: { sizes: readonly string[]; colours: readonly string[]; prices: ReadonlyMap<string, string | null> }) {
   return (
     <div className={`${BOX} shrink-0`}>
-      <p className={`px-4 py-2 text-[13px] font-medium max-lg:px-3 max-lg:text-[14px] ${HEAD}`}>Buy price</p>
+      <p className={`px-4 py-2 text-[13px] font-medium max-lg:px-3 max-lg:text-[14px] ${HEAD}`}>Purchase rate</p>
       <div className="chat-scrollbar overflow-x-auto overscroll-x-contain">
-        <table aria-label="Buy price" className="w-full table-fixed border-collapse" style={{ minWidth: 112 + sizes.length * 60 }}>
+        <table aria-label="Purchase rate" className="w-full table-fixed border-collapse" style={{ minWidth: 112 + sizes.length * 86 }}>
           <thead>
             <tr className={`h-9 text-[12.5px] text-text-secondary max-lg:text-[13.5px] ${HEAD}`}>
               <th scope="col" className="sticky left-0 z-[1] w-[112px] bg-card-strip pl-4 text-left font-medium max-lg:w-[98px] max-lg:pl-3">Colour</th>
@@ -331,8 +322,8 @@ export function PriceGrid({ sizes, colours, prices }: { sizes: readonly string[]
                   </span>
                 </th>
                 {sizes.map((size) => {
-                  const price = prices.get(cellKey(colour, size));
-                  return <td key={size} className={`px-0.5 py-2 text-center tabular-nums ${price === undefined ? "text-text-secondary" : ""}`}>{amount(price)}</td>;
+                  const price = prices.get(cellKey(colour, size)) ?? "—";
+                  return <td key={size} className={`px-0.5 py-2 text-center tabular-nums ${price === "—" ? "text-text-secondary" : ""}`}>{price}</td>;
                 })}
               </tr>
             ))}

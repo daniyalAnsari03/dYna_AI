@@ -37,8 +37,8 @@ export const KIND: Record<NoticeKind, { icon: IconName; label: string; sub?: str
   stock: { icon: "box", label: "Stock is low or finished" },
   sale_undone: { icon: "sale", label: "Sale cancelled or goods back" },
   joined: { icon: "users", label: "New person in the team" },
-  summary: { icon: "clock", label: "Night summary", sub: "Sales, profit and udhaar of the day" },
-  udhaar_old: { icon: "cash", label: "Old udhaar of customers", sub: "After the promised day, or after 30 days" },
+  summary: { icon: "clock", label: "Night summary", sub: "Sales, profit and credit of the day" },
+  udhaar_old: { icon: "cash", label: "Old unpaid bills of customers", sub: "After the promised day, or after 30 days" },
   supplier_due: { icon: "truck", label: "Supplier payment is old", sub: "After 30 days" },
   sale: { icon: "sale", label: "Every sale" },
 };

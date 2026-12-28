@@ -13,7 +13,7 @@ const TITLE_LINES = ["Your team works.", "AI keeps", "the records."];
 const ABOUT = "Invite your whole team to one shop. They write what they sold, bought or paid, and AI updates your stock and cash. Nothing is saved until someone presses Allow.";
 const TEAM: readonly { icon: IconName; title: string; sub: string }[] = [
   { icon: "chat", title: "Front desk", sub: "Reads your message and calls the right helper" },
-  { icon: "sale", title: "Sales", sub: "Writes sales, udhaar and orders" },
+  { icon: "sale", title: "Sales", sub: "Writes sales, credit and orders" },
   { icon: "box", title: "Stock", sub: "Knows what is left and what is finishing" },
   { icon: "truck", title: "Buying", sub: "Reads supplier bills, even from a photo" },
   { icon: "cash", title: "Accounts", sub: "Keeps cash, bank, expenses and salaries" },

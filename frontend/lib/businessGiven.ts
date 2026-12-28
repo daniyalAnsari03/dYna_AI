@@ -1,7 +1,7 @@
 import { tsRequest } from "./api";
 import { leads, type MyBusiness } from "./business";
 import type { Method, Page } from "./businessSales";
-import { amount, type ShownCard } from "./businessWork";
+import { amount, send as sendWith, type ShownCard } from "./businessWork";
 
 /** Goods another shop took to show to a customer: the shapes and the calls. They stay in stock until they are sold there or come back. */
 
@@ -35,7 +35,7 @@ export const givesGoods = (business: MyBusiness) => leads(business) && business.
 
 type Item = { given_id: string; qty: number | null; unit: string | null };
 const send = (path: string, requestId: string, body: object) =>
-  tsRequest<{ card: ShownCard }>(`/business/given${path}`, { method: "POST", body: JSON.stringify({ request_id: requestId, ...body }) });
+  sendWith<{ card: ShownCard }>(`/business/given${path}`, "POST", { request_id: requestId, ...body });
 
 export const listGiven = (state: "open" | "done", offset: number) =>
   tsRequest<GivenList>(`/business/given?${new URLSearchParams({ state, limit: "50", offset: String(offset) })}`);

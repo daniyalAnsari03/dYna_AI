@@ -218,7 +218,7 @@ export function readRows(sheet: Sheet, columns: Columns): { rows: ImportRow[]; p
     }
     const numbers: Partial<Record<Field, number | null>> = {};
     let wrong: string | null = null;
-    for (const [field, max, label] of [["qty", MAX_QTY, "quantity"], ["cost", MAX_MONEY, "buy price"], ["retail", MAX_MONEY, "retail price"], ["wholesale", MAX_MONEY, "wholesale price"]] as const) {
+    for (const [field, max, label] of [["qty", MAX_QTY, "quantity"], ["cost", MAX_MONEY, "purchase rate"], ["retail", MAX_MONEY, "retail rate"], ["wholesale", MAX_MONEY, "wholesale rate"]] as const) {
       const value = readNumber(cell(field));
       if (value === "unreadable") wrong ??= `${label} is not a number`;
       else if (value !== null && (value < 0 || value > max)) wrong ??= `${label} is ${value < 0 ? "below zero" : "too large"}`;

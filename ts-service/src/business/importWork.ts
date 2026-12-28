@@ -143,7 +143,7 @@ export async function importFile(input: ImportInput, desk: Desk): Promise<Worked
   ];
   card.table = {
     columns: [
-      { label: "Product", number: false }, { label: "Stock", number: true }, { label: "Buy", number: true },
+      { label: "Product", number: false }, { label: "Stock", number: true }, { label: "Purchase rate", number: true },
       { label: "Retail", number: true }, { label: "Wholesale", number: true },
     ],
     rows: table.slice(0, SHOWN_ROWS), more: Math.max(0, table.length - SHOWN_ROWS),
@@ -154,9 +154,9 @@ export async function importFile(input: ImportInput, desk: Desk): Promise<Worked
   if (problems.length > 5) card.warnings.push(`${problems.length - 5} more rows have a problem.`);
   if (sheet.left_out > 0) card.warnings.push(`${qty(sheet.left_out)} rows at the end were not read. One file can hold ${qty(sheet.rows.length)} products.`);
   const noCost = all.filter((row) => (row.qty ?? 0) > 0 && row.cost === null).length;
-  if (noCost > 0) card.warnings.push(`${noCost} ${noCost === 1 ? "product has" : "products have"} stock but no buy price.`);
+  if (noCost > 0) card.warnings.push(`${noCost} ${noCost === 1 ? "product has" : "products have"} stock but no purchase rate.`);
   const below = all.filter((row) => row.cost !== null && row.retail !== null && row.retail < row.cost).length;
-  if (below > 0) card.warnings.push(`${below} ${below === 1 ? "product has" : "products have"} a retail price below the buy price.`);
+  if (below > 0) card.warnings.push(`${below} ${below === 1 ? "product has" : "products have"} a retail rate below the purchase rate.`);
   return {
     payload: {
       file: file.name,

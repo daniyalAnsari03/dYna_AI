@@ -68,7 +68,7 @@ export function readSets(picks: readonly SetPick[], kind: Which): { sets: SetSol
     const price = typedNumber(pick.price);
     if (qty === null || !(qty > 0) || !Number.isInteger(qty)) return { mistake: `${set.name}: write how many full sets.` };
     if (Number.isNaN(price)) return { mistake: `${set.name}: write the price as a number.` };
-    if (price === null && set[kind] === null) return { mistake: `${set.name} has no ${kind} price. Write one.` };
+    if (price === null && set[kind] === null) return { mistake: `${set.name} has no ${kind} rate. Write one.` };
     sets.push({ set_id: set.id, colour, qty, price });
   }
   return { sets };

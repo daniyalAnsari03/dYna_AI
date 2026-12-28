@@ -151,7 +151,7 @@ function Customers({ business }: { business: MyBusiness }) {
           </label>
           <button type="button" aria-pressed={owing} onClick={() => setOwing((now) => !now)} className={`${TOGGLE} ${owing ? "!bg-sel" : ""}`}>
             {owing && <Icon name="check" size={15} strokeWidth={2} />}
-            Has udhaar
+            Has to pay
           </button>
           {list !== null && list.owed > 0 && (
             <p className="text-[13px] tabular-nums text-text-secondary max-lg:basis-full">
@@ -166,7 +166,7 @@ function Customers({ business }: { business: MyBusiness }) {
       ) : list.total === 0 ? (
         <Empty
           icon="users"
-          text={nothingYet ? "No customers yet. Add people who buy on udhaar or come often." : owing && query === "" ? "Nobody has udhaar." : "No customer found."}
+          text={nothingYet ? "No customers yet. Add people who buy on credit or come often." : owing && query === "" ? "Nobody has to pay." : "No customer found."}
           button={nothingYet && seller ? "Add customer" : null}
           onClick={add}
         />
@@ -187,7 +187,7 @@ function Customers({ business }: { business: MyBusiness }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Name" }, { label: "Phone" }, { label: "Area" }, { label: "Udhaar limit", number: true }, { label: "Balance", number: true }]}
+              columns={[{ label: "Name" }, { label: "Phone" }, { label: "Area" }, { label: "Credit limit", number: true }, { label: "Balance", number: true }]}
               rows={list.rows.map((row) => ({
                 key: row.id,
                 open: () => open(row),

@@ -14,6 +14,7 @@ import { amount, downloadProducts, listProducts } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row, TITLE } from "./parts";
 import { SetsTab } from "./SetForms";
+import { Shades } from "./DataView";
 import { Seg } from "./variantParts";
 import { Leave, WithBusiness } from "./WithBusiness";
 
@@ -214,8 +215,20 @@ const about = (row: Goods) =>
     ? { sub: styleText(row), unit: baseUnit(row), stock: stockOf(row), mark: styleMark(row) }
     : { sub: null, unit: row.base_unit, stock: row.stock, mark: row.state === "ok" ? null : row.state === "out" ? "Out" : "Low" };
 
+const coloursIn = (row: Goods): string[] => (isStyle(row) ? row.colours : row.colour ? [row.colour] : []);
+/** The name with the boxes of its colours. */
+const WithColours = ({ row }: { row: Goods }) => {
+  const colours = coloursIn(row);
+  return colours.length === 0 ? <>{row.name}</> : (
+    <span className="flex items-center gap-2">
+      <span className="min-w-0">{row.name}</span>
+      <Shades colours={colours} />
+    </span>
+  );
+};
+
 function DeskTable({ rows }: { rows: Goods[] }) {
-  // a role that may not see buy prices gets none from the server
+  // a role that may not see purchase rates gets none from the server
   const costs = rows.some((row) => row.cost !== undefined);
   const number = "px-2.5 py-2 text-right tabular-nums whitespace-nowrap";
   return (
@@ -227,9 +240,9 @@ function DeskTable({ rows }: { rows: Goods[] }) {
               <th scope="col" className="w-[25%] pl-[17px] pr-2.5">Product</th>
               <th scope="col" className="w-[17%] px-2.5">Category</th>
               <th scope="col" className="px-2.5 text-right">In stock</th>
-              {costs && <th scope="col" className="px-2.5 text-right">Buy</th>}
-              <th scope="col" className="px-2.5 text-right">Retail</th>
-              <th scope="col" className="px-2.5 text-right">Wholesale</th>
+              {costs && <th scope="col" className="px-2.5 text-right">Purchase rate</th>}
+              <th scope="col" className="px-2.5 text-right">Retail rate</th>
+              <th scope="col" className="px-2.5 text-right">Wholesale rate</th>
               <th scope="col" className="w-[86px]"><span className="sr-only">State</span></th>
             </tr>
           </thead>
@@ -251,7 +264,7 @@ function DeskTable({ rows }: { rows: Goods[] }) {
                     }}
                     className="text-left outline-none"
                   >
-                    {row.name}
+                    <WithColours row={row} />
                     {sub !== null && <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{sub}</span>}
                   </button>
                 </td>
@@ -260,7 +273,7 @@ function DeskTable({ rows }: { rows: Goods[] }) {
                   {amount(stock)}
                   {unit !== "piece" && <span className="ml-1 text-text-secondary">{unit}</span>}
                 </td>
-                {costs && <td className={`${number} text-text-secondary`}>{isStyle(row) ? costText(row) : amount(row.cost)}</td>}
+                {costs && <td className={`${number} text-text-secondary`}>{costText(isStyle(row) ? row : { rows: [row] })}</td>}
                 <td className={number}>{amount(row.retail)}</td>
                 <td className={number}>{amount(row.wholesale)}</td>
                 <td className="py-2 pr-[17px] text-right">{mark !== null && <Pill tone="bad">{mark}</Pill>}</td>
@@ -284,7 +297,7 @@ function PhoneList({ rows }: { rows: Goods[] }) {
           <Row
             key={row.id}
             left={<IconBox name="box" />}
-            title={row.name}
+            title={<WithColours row={row} />}
             sub={sub === null ? left : <>{sub}<br />{left}</>}
             right={
               <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">

@@ -41,6 +41,10 @@ export type Run = {
   said: string;
   /** what the person wrote in this chat, the newest last */
   heard: readonly string[];
+  /** the messages about the work of now: everything since the last card that was saved, the newest last */
+  job: readonly string[];
+  /** the newest bill that was saved in this chat */
+  sold: number | null;
   known: KnownFigures;
   /** products that were named, for the next message of this chat */
   named: Map<string, string>;
@@ -65,6 +69,8 @@ export type Answer = {
   data: Record<string, unknown>;
   /** drawn by the server when the model asked for it */
   view?: View;
+  /** several lists that were asked for at once */
+  views?: View[];
 };
 
 const SHOW = {
@@ -226,10 +232,11 @@ async function call(item: Tool, input: unknown, run: Run): Promise<unknown> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       const answer = await item.execute(input, run);
-      if (isProblem(answer)) return answer;
+      if (isProblem(answer)) return problem(answer.problem, answer.say, answer.next);
       // an empty table says nothing that the answer does not say
-      if (answer.view === undefined || (answer.view.type === "table" && answer.view.rows.length === 0)) return answer.data;
-      run.drawn(answer.view);
+      const views = [...answer.views ?? [], ...(answer.view === undefined ? [] : [answer.view])].filter((view) => view.type !== "table" || view.rows.length > 0);
+      if (views.length === 0) return answer.data;
+      for (const view of views) run.drawn(view);
       return { ...answer.data, shown: "The person sees these rows on the screen now. Do not write them again." };
     } catch (error) {
       if (error instanceof BusinessProblem) {

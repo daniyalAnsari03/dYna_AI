@@ -33,7 +33,7 @@ import { AddMore, BackRows, ColourLine, goodsRow, SizedLine } from "./StyleLines
 type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
 
 /** "Rs 500 to pay", "Rs 200 in advance" without the currency, which stands once below a list */
-export const balanceLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} paid early` : balance === 0 ? "No udhaar" : `${amount(balance)} to get`);
+export const balanceLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} paid early` : balance === 0 ? "Nothing to pay" : `${amount(balance)} to get`);
 export const personLine = ({ phone, area }: Pick<Customer, "phone" | "area">) => [area, phone].filter((part) => part !== null).join(", ");
 
 export function DayField({ label, value, onChange, max }: { label: string; value: string; onChange: (value: string) => void; max?: string }) {
@@ -249,7 +249,7 @@ export function readLines(lines: readonly Line[], kind: PriceKind, special: Spec
     const price = typedNumber(line.price);
     if (qty === null || !(qty > 0)) return { mistake: `${line.product.name}: write how many, as a number.` };
     if (Number.isNaN(price)) return { mistake: `${line.product.name}: write the price as a number.` };
-    if (price === null && savedPrice(line, kind, special) === null) return { mistake: `${line.product.name} has no ${kind} price. Write one.` };
+    if (price === null && savedPrice(line, kind, special) === null) return { mistake: `${line.product.name} has no ${kind} rate. Write one.` };
     items.push({ product_id: line.product.id, qty, unit: line.unit, price, discount: line.discount ?? null });
   }
   if (items.length > 200) return { mistake: "This is too much for one bill. Make two." };
@@ -275,7 +275,7 @@ export function readSale(draft: SaleDraft): { form: SaleBody } | { mistake: stri
 }
 
 /** After saving, the sale opens, because its bill is wanted next. */
-export const saleNumber = (saved: string | null) => Number(/This is sale (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
+export const saleNumber = (saved: string | null) => Number(/\bsale (\d+)(?: is saved)?\.$/i.exec(saved ?? "")?.[1] ?? Number.NaN);
 
 /** Search a customer, or the chosen one with a cross. */
 export function CustomerField({ customer, label, onPick }: { customer: Customer | null; label: string; onPick: (customer: Customer | null) => void }) {
@@ -534,10 +534,10 @@ export function SaleForm({ person, shopKind, customers, variants = false, curren
         {customers && (
           <ChoiceField
             label="Payment"
-            value={part ? "Udhaar" : "All paid"}
+            value={part ? "Pay later" : "All paid"}
             choices={[
               { label: "All paid", on: !part, pick: () => setPart(false) },
-              { label: "Udhaar", hint: "Pays later or pays some now", on: part, pick: () => setPart(true) },
+              { label: "Pay later", hint: "Pays later or pays some now", on: part, pick: () => setPart(true) },
             ]}
           />
         )}
@@ -556,7 +556,7 @@ export function SaleForm({ person, shopKind, customers, variants = false, curren
 }
 
 const REFUNDS = [
-  { refund: "credit", label: "Less udhaar", hint: "The customer has to pay less" },
+  { refund: "credit", label: "Take off the balance", hint: "The customer has to pay less" },
   { refund: "cash", label: "Cash back", hint: undefined },
   { refund: "bank", label: "Money back by bank", hint: undefined },
 ] as const;

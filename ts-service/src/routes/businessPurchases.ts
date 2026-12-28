@@ -6,7 +6,7 @@ import { isProblem } from "../business/problems.js";
 import { dayIn, isDay, zoneOf } from "../business/rules/dates.js";
 import type { Role } from "../business/rules/roles.js";
 import type { DraftKind } from "../business/store.js";
-import { idSchema, line, parse, parseId, type Door, type Entry } from "./businessDoor.js";
+import { idSchema, line, parse, parseStock, parseId, type Door, type Entry } from "./businessDoor.js";
 import { refuse, shownStyle } from "./businessStock.js";
 
 /** Supplier bills and suppliers on the screens. No model: the checks, the cards and the SQL of the chat. */
@@ -92,8 +92,8 @@ export function purchaseRoutes(app: FastifyInstance, door: Door): void {
   app.post("/business/purchases/:no/return", async (request, reply) => {
     const entry = await enter(request, BOOKS);
     const { no } = parseId(noSchema, request.params);
-    const { request_id, ...input } = parse(returnSchema, request.body);
-    return card(entry, reply, "purchase_return", request_id, { purchase_no: no, ...input });
+    const { body: { request_id, ...input }, chosen } = parseStock(returnSchema, request.body);
+    return card(entry, reply, "purchase_return", request_id, { purchase_no: no, ...input, items: input.items.map(chosen) });
   });
 
   app.post("/business/purchases/:no/cancel", async (request, reply) => {

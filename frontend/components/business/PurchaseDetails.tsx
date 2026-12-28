@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { openDialog } from "@/lib/businessDialogs";
 import { getBillPhoto, getPurchase, type Purchase } from "@/lib/businessPurchases";
+import { countOf, rateOf } from "@/lib/businessLines";
 import { dayLabel, returnable } from "@/lib/businessSales";
 import { amount } from "@/lib/businessWork";
 import { Facts } from "./CustomerDialogs";
@@ -52,11 +53,11 @@ export default function PurchaseDetails({ no, leader, currency }: { no: number; 
         <DataTable
           label="Products"
           columns={[
-            { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true },
+            { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Rate", number: true },
             ...(expiring ? [{ label: "Expires", number: true }] : []), { label: "Amount", number: true },
           ]}
           rows={bill.items.map((item) => [
-            item.name, `${amount(item.qty)} ${item.unit}`, amount(item.price),
+            item.name, countOf(item), rateOf(item, null, currency),
             ...(expiring ? [item.expiry === null ? "—" : dayLabel(item.expiry)] : []), amount(item.net),
           ])}
         />

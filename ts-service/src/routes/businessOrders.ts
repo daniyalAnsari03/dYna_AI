@@ -8,7 +8,7 @@ import { dayIn, isDay, zoneOf } from "../business/rules/dates.js";
 import type { Role } from "../business/rules/roles.js";
 import type { DraftKind } from "../business/store.js";
 import { PDF_MIME } from "../tools/fileSupport.js";
-import { idSchema, line, parse, parseId, type Door, type Entry } from "./businessDoor.js";
+import { idSchema, line, parse, parseStock, parseId, type Door, type Entry } from "./businessDoor.js";
 import { setsSchema } from "./businessSales.js";
 import { refuse } from "./businessStock.js";
 
@@ -80,8 +80,8 @@ export function orderRoutes(app: FastifyInstance, door: Door): void {
   app.post("/business/orders/order/:no/status", async (request, reply) => {
     const entry = await enter(request, HEADS);
     const { no } = parseId(oneSchema, { kind: "order", ...(request.params as object) });
-    const { request_id, ...input } = parse(statusSchema, request.body);
-    return card(entry, reply, "order_status", request_id, { order_no: no, ...input });
+    const { body: { request_id, ...input }, choices } = parseStock(statusSchema, request.body);
+    return card(entry, reply, "order_status", request_id, { order_no: no, ...input, stock: choices });
   });
 
   app.get("/business/rates", async (request) => {

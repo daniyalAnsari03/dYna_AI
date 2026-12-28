@@ -26,6 +26,7 @@ import { DataTable } from "./DataView";
 import { Bar, Empty, Filter, Head, Lines, More, PressTable, TOGGLE, usePages } from "./listParts";
 import { BOX, ErrorLine, IconBox, Pill, Row } from "./parts";
 import { useLoaded } from "./useLoaded";
+import { Named } from "./variantParts";
 import { Leave, WithBusiness } from "./WithBusiness";
 
 /** Where the goods lie, and which of them expire. */
@@ -110,7 +111,7 @@ function Goods({ place }: { place: Place }) {
                 <Row
                   key={row.product_id}
                   left={<IconBox name="box" />}
-                  title={row.name}
+                  title={<Named name={row.name} />}
                   sub={`${text(row.stock, row.base_unit)} in all`}
                   right={<span className="shrink-0 tabular-nums">{text(row.qty, row.base_unit)}</span>}
                   onClick={() => open(row)}
@@ -120,7 +121,7 @@ function Goods({ place }: { place: Place }) {
           ) : (
             <PressTable
               columns={[{ label: "Product" }, { label: `In ${place.name}`, number: true }, { label: "Stock in all", number: true }]}
-              rows={list.rows.map((row) => ({ key: row.product_id, open: () => open(row), cells: [row.name, text(row.qty, row.base_unit), text(row.stock, row.base_unit)] }))}
+              rows={list.rows.map((row) => ({ key: row.product_id, open: () => open(row), cells: [<Named key="name" name={row.name} />, text(row.qty, row.base_unit), text(row.stock, row.base_unit)] }))}
             />
           )}
           {list.rows.length < list.total && <More onClick={() => void more()} />}
@@ -145,7 +146,7 @@ function Moves() {
           <div className={`${BOX} shrink-0`}>
             {phone ? (
               list.rows.map((row, index) => (
-                <Row key={index} title={row.name} sub={`${row.from} to ${row.to}, ${whenText(row.at)}, ${row.by}`} right={<span className="shrink-0 tabular-nums">{amount(row.qty)} {row.unit}</span>} />
+                <Row key={index} title={<Named name={row.name} />} sub={`${row.from} to ${row.to}, ${whenText(row.at)}, ${row.by}`} right={<span className="shrink-0 tabular-nums">{amount(row.qty)} {row.unit}</span>} />
               ))
             ) : (
               <DataTable
@@ -206,7 +207,7 @@ function Expiry({ business }: { business: MyBusiness }) {
                 <Row
                   key={index}
                   left={<IconBox name="clock" />}
-                  title={row.name}
+                  title={<Named name={row.name} />}
                   sub={`${dayLabel(row.expiry)}, ${leftText(row.days_left)}`}
                   right={
                     <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
@@ -220,11 +221,11 @@ function Expiry({ business }: { business: MyBusiness }) {
             </div>
           ) : leader ? (
             <PressTable
-              columns={[{ label: "Product" }, { label: "Good until" }, { label: "Left" }, { label: "Quantity", number: true }, { label: "Bought for", number: true }, { label: "Supplier" }, { label: "State", number: true }]}
+              columns={[{ label: "Product" }, { label: "Good until" }, { label: "Left" }, { label: "Quantity", number: true }, { label: "Purchase cost", number: true }, { label: "Supplier" }, { label: "State", number: true }]}
               rows={list.rows.map((row, index) => ({
                 key: index,
                 open: open(row) ?? (() => undefined),
-                cells: [row.name, <span key="day" className="whitespace-nowrap">{dayLabel(row.expiry)}</span>, leftText(row.days_left), quantity(row), amount(row.value), row.supplier ?? "—", state(row)],
+                cells: [<Named key="name" name={row.name} />, <span key="day" className="whitespace-nowrap">{dayLabel(row.expiry)}</span>, leftText(row.days_left), quantity(row), amount(row.value), row.supplier ?? "—", state(row)],
               }))}
             />
           ) : (

@@ -5,10 +5,12 @@ import { wasCounted } from "../mentions.js";
 import { defineTool, usesSizes } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { categoryTable, goodsTable, historyTable, productTable, REASONS as REASON_TEXT, styleHistoryTable } from "../views.js";
+import { choiceOf, rateNotSaid } from "../said.js";
+import { thaanUnit } from "../thaanWork.js";
 import { ALL_SIZES, colourWord, eachSize, goodsForModel, isStyle, sizeWord, styleChange, styleId } from "./goods.js";
 import { expiryTable, placeTable } from "../staffViews.js";
 import { countByCategory, PLACES, sees, SOON, sorted } from "./reading.js";
-import { HEADS, maybeMoney, note, page, per, productId, qty, range, SELLERS, unit } from "./fields.js";
+import { fromStock, HEADS, maybeMoney, money, note, page, per, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { forModel, remember } from "./shared.js";
 
 /** the most the database gives in one answer */
@@ -30,7 +32,7 @@ export const listProducts = defineTool({
     within_days: z.number().int().min(0).max(1000).nullable().describe("Only with expiring: up to how many days from today, 0 for goods that are expired by today. null for the usual 30 days and for every other filter."),
     place: z.string().max(60).nullable().describe("Only for 'what is in this godown': the name of one place exactly as the facts write it, together with the filter all. null for the whole business."),
     category: z.string().max(60).nullable().describe("The category as the shop writes it; null for all categories."),
-    order: z.enum(["name", "price_low", "price_high", "stock_low", "stock_high"]).describe("The app sorts all products before it cuts the list. price_low = lowest retail price first; stock_high = most in stock first; name when no order was asked. For 'the cheapest' take price_low with limit 1."),
+    order: z.enum(["name", "price_low", "price_high", "stock_low", "stock_high"]).describe("The app sorts all products before it cuts the list. price_low = lowest retail rate first; stock_high = most in stock first; name when no order was asked. For 'the cheapest' take price_low with limit 1."),
     by_category: z.boolean().describe("true only for 'how many products are in each category': the answer is then one row per category with its number of products. Otherwise false."),
     ...page,
   },
@@ -94,7 +96,7 @@ export const listProducts = defineTool({
       remember(run, rows.slice(0, 5).map((row) => ("rows" in row ? { id: row.id, name: `${row.name} (style_id, all sizes and colours)` } : row)).reverse());
       return {
         data: { rows: rows.map((row) => ("rows" in row ? goodsForModel(row, filter) : forModel(row))), total_count: found.total, complete: offset + rows.length >= found.total },
-        ...(show === "table" ? { view: goodsTable({ all: "Products", low: "Low stock", out: "Out of stock" }[filter], rows, found.total, run.mine.shop.currency, category) } : {}),
+        ...(show === "table" ? { view: goodsTable({ all: "Products", low: "Low stock", out: "Out of stock" }[filter], await run.shop.withRates(rows), found.total, run.mine.shop.currency, category) } : {}),
       };
     }
     const found = await run.shop.listProducts({ filter, category, query: null, limit: whole ? WHOLE_SHOP : limit, offset: whole ? 0 : offset });
@@ -112,8 +114,8 @@ export const listProducts = defineTool({
     remember(run, rows.slice(0, 5).reverse());
     const title = { all: "Products", low: "Low stock", out: "Out of stock" }[filter];
     return {
-      data: { rows: rows.map(forModel), total_count: total, complete: offset + rows.length >= total },
-      ...(show === "table" ? { view: productTable(title, rows, total, run.mine.shop.currency, category) } : {}),
+      data: { rows: rows.map((row) => forModel(row)), total_count: total, complete: offset + rows.length >= total },
+      ...(show === "table" ? { view: productTable(title, await run.shop.withRates(rows), total, run.mine.shop.currency, category) } : {}),
     };
   },
 });
@@ -166,14 +168,16 @@ export const getStockHistory = defineTool({
   },
 });
 
+const aboutIt = z.string().max(500).nullable().describe("A few words about the product, such as the cloth, the width or what it is for, only when the person gave them. null when nothing was said or it stays; an empty text takes it away.");
+
 export const prepareProduct = defineTool({
   name: "prepare_product",
   does: "prepare",
   agents: ["stock"],
-  short: "add a product, or change its name, category, units or low stock mark",
+  short: "add a product, or change its name, category, units, description or low stock mark",
   description:
     "Prepares a card that adds one new product, or changes the details of one product. Nothing is saved until the person presses Allow. " +
-    "Use it for 'add a product' and for changes of name, category, units, nicknames or the low stock mark. " +
+    "Use it for 'add a product' and for changes of name, category, units, nicknames, description or the low stock mark. " +
     "Do not use it for the price of a product that exists (prepare_price_change), for its stock (prepare_stock_adjustment or prepare_stock_count) or for a file with many products (prepare_import). " +
     "Call find_product first: for a change to get the product_id, for a new product to be sure that it is not there already. " +
     "For a change, send null for everything that stays as it is. " +
@@ -193,11 +197,12 @@ export const prepareProduct = defineTool({
     opening: z.object({
       qty: qty.describe("How many are in the shop now, in the unit beside it."),
       unit: unit.describe("The unit of this quantity: the base unit or one of units."),
-      cost: maybeMoney("The buy price as it was said; null when the person did not say it. Never guess it from the selling price."),
-      cost_per: per("this buy price"),
+      cost: maybeMoney("The purchase rate as it was said; null when the person did not say it. Never guess it from the selling rate."),
+      cost_per: per("this purchase rate"),
     }).nullable().describe("The stock that is there now; only for a new product, null when none was said."),
-    retail: maybeMoney("Selling price per base unit to walk-in customers; only for a new product, otherwise null."),
-    wholesale: maybeMoney("Selling price per base unit to shops; only for a new product, otherwise null."),
+    description: aboutIt,
+    retail: maybeMoney("Selling rate per base unit to walk-in customers; only for a new product, otherwise null."),
+    wholesale: maybeMoney("Selling rate per base unit to shops; only for a new product, otherwise null."),
   },
   roles: HEADS,
   sections: ["products"],
@@ -206,7 +211,7 @@ export const prepareProduct = defineTool({
     say: "add Blue Mug, 40 pieces bought at 320, sell at 450, wholesale 400",
     input: {
       product_id: null, name: "Blue Mug", category: null, base_unit: "piece", units: null, nicknames: null, low_stock_at: null,
-      opening: { qty: 40, unit: "piece", cost: 320, cost_per: null }, retail: 450, wholesale: 400,
+      opening: { qty: 40, unit: "piece", cost: 320, cost_per: null }, description: null, retail: 450, wholesale: 400,
     },
   },
   busy: "Making the card",
@@ -221,32 +226,36 @@ export const preparePriceChange = defineTool({
   name: "prepare_price_change",
   does: "prepare",
   agents: ["stock"],
-  short: "change retail or wholesale prices",
+  short: "change retail or wholesale rates",
   description:
-    "Prepares one card with new selling prices for one or more products. Nothing is saved until the person presses Allow. " +
-    "Use it whenever a retail or wholesale price of an existing product changes or is set for the first time, also when somebody says what it will be sold for from now on; put all products of one message on one card. " +
-    "Do not use it for the buy price, which comes with the goods, or for a new product (prepare_product). " +
+    "Prepares one card with new selling rates for one or more products. Nothing is saved until the person presses Allow. " +
+    "Use it whenever a retail or wholesale rate of an existing product changes or is set for the first time, also when somebody says what it will be sold for from now on; put all products of one message on one card. " +
+    "Do not use it for the purchase rate (prepare_buy_price) or for a new product (prepare_product). " +
     "Call find_product first for every product. " +
     "Prices are per base unit. For 'raise by 10 percent' use by_percent and leave the prices null; the app calculates. " +
-    "It returns the old and the new prices and warns when a price is below the buy price.",
+    "It returns the old and the new prices and warns when a price is below the purchase rate.",
   input: {
     items: z.array(z.object({
       product_id: productId,
-      retail: maybeMoney("The new retail price per base unit; null when it stays."),
-      wholesale: maybeMoney("The new wholesale price per base unit; null when it stays."),
-    })).min(1).max(200).describe("One entry per product. When the person says only 'price', it is the retail price."),
+      retail: maybeMoney("The new retail rate per base unit; null when it stays."),
+      wholesale: maybeMoney("The new wholesale rate per base unit; null when it stays."),
+    })).min(1).max(200).describe("One entry per product. When the person says only 'price', it is not known which rate is meant: ask retail or wholesale, never choose."),
     by_percent: z.object({
       percent: z.number().min(-90).max(500).describe("10 raises by 10 percent, -5 lowers by 5 percent."),
-      which: z.enum(["retail", "wholesale", "both"]).describe("Which prices change; retail when the person says only 'price'."),
+      which: z.enum(["retail", "wholesale", "both"]).describe("Which rates change. When the person says only 'price', ask."),
     }).nullable().describe("Only when the person gave a percentage instead of new prices; otherwise null."),
   },
   roles: HEADS,
   sections: ["products"],
   step: 2,
-  example: { say: "make the blue mug 480", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", retail: 480, wholesale: null }], by_percent: null } },
+  example: { say: "make the retail rate of the blue mug 480", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", retail: 480, wholesale: null }], by_percent: null } },
   busy: "Making the card",
   card: "prices",
   toInput: async (input, run) => {
+    const { by_percent } = input;
+    const unsaid = rateNotSaid(run, by_percent === null ? { retail: input.items.some((item) => item.retail !== null), wholesale: input.items.some((item) => item.wholesale !== null) }
+      : { retail: by_percent.which !== "wholesale", wholesale: by_percent.which !== "retail" });
+    if (unsaid !== null) return unsaid;
     const items = await eachSize(run, input.items);
     return "problem" in items ? items : { ...input, items };
   },
@@ -256,13 +265,15 @@ export const preparePriceChange = defineTool({
       items: z.array(z.object({
         product_id: productId.describe("The style_id for the whole product or for one size of it in every colour; the product_id for one size and colour, and for a product without sizes."),
         size: sizeWord.nullable().describe("Only with a style_id: the one size whose price changes, in every colour. null for all sizes."),
-        retail: maybeMoney("The new retail price per base unit; null when it stays."),
-        wholesale: maybeMoney("The new wholesale price per base unit; null when it stays."),
-      })).min(1).max(200).describe("One entry per product or size with a new price. When the person says only 'price', it is the retail price."),
+        retail: maybeMoney("The new retail rate per base unit; null when it stays."),
+        wholesale: maybeMoney("The new wholesale rate per base unit; null when it stays."),
+      })).min(1).max(200).describe("One entry per product or size with a new price. When the person says only 'price', it is the retail rate."),
     },
     example: { say: "make the XL of the example suit 3800", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000009", size: "XL", retail: 3800, wholesale: null }], by_percent: null } },
   },
 });
+
+const lengths = z.array(z.number().positive().max(1_000_000)).max(500).nullable().describe("Only for goods that come in as thaans of different length: one number per thaan in base units. null when the thaans are equal, when nothing was said about them, and for goods that leave.");
 
 export const prepareStockAdjustment = defineTool({
   name: "prepare_stock_adjustment",
@@ -280,30 +291,113 @@ export const prepareStockAdjustment = defineTool({
     change: z.number().positive().max(1_000_000).describe("How many came or went, always above zero; the reason says in which direction."),
     unit,
     reason: z.enum(REASONS).describe("received = goods came in from outside; found = turned up again; damaged = broken; lost = missing or stolen; own_use = used in the shop or taken home; expired = past its date. Ask when it is not clear why stock went down."),
-    cost: maybeMoney("The buy price as it was said; only with received, null when it was not said."),
-    cost_per: per("this buy price"),
+    cost: maybeMoney("The purchase rate as it was said; only with received, null when it was not said."),
+    cost_per: per("this purchase rate"),
+    from_stock: fromStock, thaans: lengths,
     note,
   },
   roles: HEADS,
   sections: ["stock"],
   step: 2,
-  example: { say: "3 blue mugs broke", input: { product_id: "00000000-0000-4000-8000-000000000001", change: 3, unit: "piece", reason: "damaged", cost: null, cost_per: null, note: null } },
+  example: { say: "3 blue mugs broke", input: { product_id: "00000000-0000-4000-8000-000000000001", change: 3, unit: "piece", reason: "damaged", cost: null, cost_per: null, from_stock: null, thaans: null, note: null } },
   busy: "Making the card",
   card: "adjust",
-  toInput: (input) => {
-    const { others, ...first } = input as typeof input & { others?: { product_id: string; change: number; unit: string }[] | null };
-    return (others ?? []).length === 0 ? first : { ...first, items: [{ product_id: first.product_id, change: first.change, unit: first.unit }, ...others!] };
+  toInput: (input, run) => {
+    const { others, from_stock, ...first } = input as typeof input & { others?: { product_id: string; change: number; unit: string }[] | null };
+    const stock = choiceOf(run, from_stock);
+    return (others ?? []).length === 0 ? { ...first, stock }
+      : { ...first, stock, items: [{ product_id: first.product_id, change: first.change, unit: first.unit, stock, thaans: first.thaans }, ...others!.map((item) => ({ ...item, stock }))] };
   },
   sizes: {
     text: "Each size and colour has its own product_id. Put several of them that came or went for the same reason on one card: the first in the fields above, the rest in others.",
     input: {
       others: z.array(z.object({ product_id: productId, change: z.number().positive().max(1_000_000).describe("How many of this one."), unit })).max(200).nullable()
-        .describe("More sizes and colours of the same product with the same reason and buy price; null when it is only one."),
+        .describe("More sizes and colours of the same product with the same reason and purchase rate; null when it is only one."),
     },
     example: { say: "the blue suit in M and L got damaged, one each", input: {
-      product_id: "00000000-0000-4000-8000-000000000001", change: 1, unit: "piece", reason: "damaged", cost: null, cost_per: null, note: null,
+      product_id: "00000000-0000-4000-8000-000000000001", change: 1, unit: "piece", reason: "damaged", cost: null, cost_per: null, from_stock: null, thaans: null, note: null,
       others: [{ product_id: "00000000-0000-4000-8000-000000000002", change: 1, unit: "piece" }],
     } },
+  },
+});
+
+const S1 = "00000000-0000-4000-8000-000000000001";
+export const prepareThaans = defineTool({
+  name: "prepare_thaans",
+  does: "prepare",
+  agents: ["stock"],
+  short: "write how the stock is divided into thaans, each with its own length",
+  description:
+    "Prepares one card that writes down how the stock that is there lies in thaans: how many there are and how long each one is. Quantity, value and rates stay the same. Nothing is saved until the person presses Allow. " +
+    "Use it for 'divide my stock into thaans', 'the red one has 3 thaan of 25 gaz and one of 18', and when a sale needs a thaan but the stock is not divided yet. " +
+    "Do not use it for goods that come in (they are divided on their own card), for a new quantity (prepare_stock_count) or for how many gaz a thaan has in general (units of prepare_product). " +
+    "Call find_product first. " +
+    "When all thaans are equal send each; when lengths were said one by one send lengths; when nothing was said about the length send null in both, then the app takes the length of the unit thaan and the card shows it. " +
+    "It returns what is divided and what is left over without a thaan.",
+  input: {
+    items: z.array(z.object({
+      product_id: productId,
+      from_stock: fromStock,
+      each: z.number().positive().max(1_000_000).nullable().describe("The length when every thaan is the same, in base units; otherwise null."),
+      lengths: z.array(z.number().positive().max(1_000_000)).max(500).nullable().describe("One number per thaan, in base units, when they differ: 3 of 25 and one of 18 is 25, 25, 25, 18. Otherwise null."),
+    })).min(1).max(200).describe("One entry per product, size and colour."),
+    again: z.boolean().describe("true only when the stock is divided already and the person wants another division; otherwise false."),
+  },
+  roles: HEADS,
+  sections: ["stock"],
+  step: 2,
+  example: { say: "the blue cotton has 3 thaan of 25 gaz and one of 18", input: { items: [{ product_id: S1, from_stock: null, each: null, lengths: [25, 25, 25, 18] }], again: false } },
+  busy: "Making the card",
+  card: "thaans",
+  sizes: { text: `${ALL_SIZES} Send the style_id when all its colours are divided in the same way.` },
+  async toInput({ items, again }, run) {
+    const all = await eachSize(run, items);
+    if ("problem" in all) return all;
+    const products = new Map((await run.shop.products([...new Set(all.map((item) => item.product_id))])).map((row) => [row.id, row]));
+    const missing = all.find((item) => item.each === null && (item.lengths ?? []).length === 0 && thaanUnit(products.get(item.product_id) ?? { base_unit: "", units: [] }) === null);
+    if (missing !== undefined) return problem("missing_thaans", `How long is one thaan of ${products.get(missing.product_id)?.name ?? "this product"}?`, "Ask how many thaans there are and how long each one is.");
+    // a colour that is finished has nothing to divide
+    const kept = items.length < all.length ? all.filter((item) => (products.get(item.product_id)?.stock ?? 0) > 0) : all;
+    return {
+      again, items: kept.map(({ product_id, from_stock, each, lengths: long }) => {
+        const stock = choiceOf(run, from_stock);
+        return { product_id, which: stock?.which ?? null, rate: stock?.rate ?? null, thaans: long, each: (long ?? []).length > 0 ? null : each ?? thaanUnit(products.get(product_id)!)!.contains };
+      }),
+    };
+  },
+});
+
+export const prepareBuyPrice = defineTool({
+  name: "prepare_buy_price",
+  does: "prepare",
+  agents: ["stock", "purchase"],
+  short: "set or change the purchase rate of goods that are in the shop",
+  description:
+    "Prepares one card with a purchase rate (purchase rate) for goods that are in stock. Nothing is saved until the person presses Allow. " +
+    "Use it when the purchase rate was never written or is wrong: 'kharid ka rate 500 karo', 'set the purchase rate'. " +
+    "Do not use it for selling rates (prepare_price_change) or for new goods, whose rate is on their own card. " +
+    "Call find_product first; stock_by_purchase_rate shows whether there is old and new stock. " +
+    "Earlier sales keep their cost and profit; money and suppliers do not change. " +
+    "It returns the rate before and after.",
+  input: {
+    items: z.array(z.object({
+      product_id: productId,
+      price: money("The new purchase rate as it was said."),
+      price_per: per("this purchase rate"),
+      which: z.enum(["old", "new", "all"]).nullable().describe("Only when goods lie there at different rates: the old stock, the new stock, or all of it, as the person said it. null when nothing was said."),
+      rate_now: maybeMoney("The rate of the stock that is changed, when the person named it: from 'the 550 one was 540' take 550. Otherwise null."),
+    })).min(1).max(200).describe("One entry per product, size and colour."),
+  },
+  roles: HEADS,
+  sections: ["products"],
+  step: 2,
+  example: { say: "the blue mug was bought at 320", input: { items: [{ product_id: S1, price: 320, price_per: null, which: null, rate_now: null }] } },
+  busy: "Making the card",
+  card: "buy_price",
+  sizes: { text: ALL_SIZES },
+  async toInput({ items }, run) {
+    const all = await eachSize(run, items);
+    return "problem" in all ? all : { items: all.map(({ rate_now, ...item }) => ({ ...item, rate: rate_now })) };
   },
 });
 
@@ -324,15 +418,17 @@ export const prepareStockCount = defineTool({
       product_id: productId,
       counted: z.number().min(0).max(1_000_000).describe("The number that was counted, in the unit beside it; 0 when nothing is left."),
       unit,
+      from_stock: fromStock,
     })).min(1).max(200).describe("One entry per product and unit that was counted. Leave out products that were not counted; never send 0 for them."),
   },
   roles: HEADS,
   sections: ["stock"],
   step: 2,
-  example: { say: "I counted 38 blue mugs", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", counted: 38, unit: "piece" }] } },
+  example: { say: "I counted 38 blue mugs", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", counted: 38, unit: "piece", from_stock: null }] } },
   busy: "Making the card",
   card: "count",
-  toInput: (input, run) => (input.items.every((item) => item.counted !== 0 || wasCounted(run.heard, 0)) ? input
+  toInput: (input, run) => (input.items.every((item) => item.counted !== 0 || wasCounted(run.heard, 0))
+    ? { items: input.items.map(({ from_stock, ...item }) => ({ ...item, stock: choiceOf(run, from_stock) })) }
     : problem("not_counted", "Nobody said that a count was zero.", "Leave out products that were not counted. When no number was said at all, ask for it.")),
 });
 
@@ -387,11 +483,12 @@ export const prepareSizedProduct = defineTool({
       sizes: z.array(sizeWord).max(20).describe("Sizes the shop no longer sells; empty for none."),
       colours: z.array(colourWord).max(30).describe("Colours the shop no longer sells; empty for none."),
     }).nullable().describe("Only for a change that takes sizes or colours off; otherwise null."),
-    retail: maybeMoney("Selling price per base unit to walk-in customers, the same for all sizes; null when none was said."),
-    wholesale: maybeMoney("Selling price per base unit to shops; null when none was said."),
+    description: aboutIt,
+    retail: maybeMoney("Selling rate per base unit to walk-in customers, the same for all sizes; null when none was said."),
+    wholesale: maybeMoney("Selling rate per base unit to shops; null when none was said."),
     size_prices: z.array(z.object({
       size: sizeWord.describe("A size with another price."),
-      retail: maybeMoney("Its retail price; null when it is the same."), wholesale: maybeMoney("Its wholesale price; null when it is the same."),
+      retail: maybeMoney("Its retail rate; null when it is the same."), wholesale: maybeMoney("Its wholesale rate; null when it is the same."),
     })).max(20).nullable().describe("Only sizes the person gave another price; null when all sizes cost the same or the prices stay."),
     low_stock_at: z.number().min(0).max(1_000_000).nullable().describe("Warn when one size and colour falls to this many base units; null when it was not said."),
     opening: z.object({
@@ -399,8 +496,8 @@ export const prepareSizedProduct = defineTool({
       cells: z.array(z.object({ ...part, qty: z.number().min(0).max(1_000_000).describe("How many of this size and colour are there.") })).max(200)
         .describe("One entry per size and colour with a number of its own; empty when each says it all. It wins over each."),
       unit: unit.describe("The unit of these numbers: the base unit or one of units."),
-      cost: maybeMoney("The buy price as it was said; null when it was not said."),
-      cost_per: per("this buy price"),
+      cost: maybeMoney("The purchase rate as it was said; null when it was not said."),
+      cost_per: per("this purchase rate"),
     }).nullable().describe("The stock that is there now; only for a new product, null when none was said."),
   },
   roles: HEADS,
@@ -410,7 +507,7 @@ export const prepareSizedProduct = defineTool({
     say: "new kurta, black and white, S to XL, 5 of each, sells at 1800",
     input: {
       style_id: null, name: "Kurta", category: null, base_unit: "piece", units: null, sizes: ["S", "M", "L", "XL"], colours: ["Black", "White"], take_off: null,
-      retail: 1800, wholesale: null, size_prices: null, low_stock_at: null, opening: { each: 5, cells: [], unit: "piece", cost: null, cost_per: null },
+      description: null, retail: 1800, wholesale: null, size_prices: null, low_stock_at: null, opening: { each: 5, cells: [], unit: "piece", cost: null, cost_per: null },
     },
   },
   busy: "Making the card",
@@ -432,8 +529,8 @@ export const prepareSet = defineTool({
   input: {
     set_id: z.string().uuid().nullable().describe("null for a new set; for a change the set_id from find_product."),
     name: z.string().min(1).max(80).describe("Name of the set. When none was said, the name of the product with the word set, for example 'Kurta set'. For a change without a new name, the name it has now."),
-    retail: maybeMoney("Retail price of one full set; null when none was said, and for a change that leaves it."),
-    wholesale: maybeMoney("Wholesale price of one full set; null when none was said, and for a change that leaves it."),
+    retail: maybeMoney("Retail rate of one full set; null when none was said, and for a change that leaves it."),
+    wholesale: maybeMoney("Wholesale rate of one full set; null when none was said, and for a change that leaves it."),
     items: z.array(z.object({
       style_id: styleId.nullable().describe("The style_id of a product in sizes and colours; null for a product without them."),
       product_id: Id.nullable().describe("The product_id of a product without sizes and colours; null when style_id is set."),
@@ -472,9 +569,9 @@ const fileColumns = {
   category: column("the category"),
   unit: column("the unit"),
   qty: column("the stock that is there now"),
-  cost: column("the buy price"),
-  retail: column("the retail price"),
-  wholesale: column("the wholesale price"),
+  cost: column("the purchase rate"),
+  retail: column("the retail rate"),
+  wholesale: column("the wholesale rate"),
 };
 
 export const prepareImport = defineTool({
@@ -526,7 +623,7 @@ export const prepareWarehouseTransfer = defineTool({
     "Call find_product first; the warehouses with their ids are in the facts. " +
     "It returns the stock of both places before and after.",
   input: {
-    product_id: productId, qty, unit,
+    product_id: productId, qty, unit, from_stock: fromStock,
     from_id: Id.describe("The warehouse the goods leave, from the facts."),
     to_id: Id.describe("The warehouse the goods go to, from the facts."),
   },
@@ -536,10 +633,11 @@ export const prepareWarehouseTransfer = defineTool({
   example: {
     say: "move 2 cartons of blue mugs to the second godown",
     input: {
-      product_id: "00000000-0000-4000-8000-000000000001", qty: 2, unit: "carton",
+      product_id: "00000000-0000-4000-8000-000000000001", qty: 2, unit: "carton", from_stock: null,
       from_id: "00000000-0000-4000-8000-000000000004", to_id: "00000000-0000-4000-8000-000000000005",
     },
   },
   busy: "Making the card",
   card: "transfer",
+  toInput: ({ from_stock, ...input }, run) => ({ ...input, stock: choiceOf(run, from_stock) }),
 });

@@ -1,7 +1,7 @@
 import { tsRequest } from "./api";
 import { today, type Customer, type Method, type Page, type SaleState } from "./businessSales";
 import type { Goods } from "./businessStyles";
-import { readPicture, type ShownCard } from "./businessWork";
+import { readPicture, send as sendWith, type ShownCard } from "./businessWork";
 
 /** Supplier bills and suppliers of dYna Business: the shapes and the calls. Every figure comes finished from the server. */
 
@@ -25,6 +25,7 @@ export type PurchaseItem = {
   qty: number;
   unit: string;
   base_qty: number;
+  base_unit?: string;
   price: number;
   discount: number;
   net: number;
@@ -84,7 +85,7 @@ export type PurchaseForm = {
 
 type Made = { card: ShownCard };
 const send = (path: string, method: string, requestId: string, body: object) =>
-  tsRequest<Made>(path, { method, body: JSON.stringify({ request_id: requestId, ...body }) });
+  sendWith<Made>(path, method, { request_id: requestId, ...body });
 
 export function listPurchases(query: { from: string; to: string; state: SaleState; offset: number }) {
   const params = new URLSearchParams({ from: query.from, to: query.to, state: query.state, limit: "50", offset: String(query.offset) });

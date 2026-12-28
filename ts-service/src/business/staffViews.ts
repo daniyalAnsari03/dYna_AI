@@ -1,7 +1,8 @@
-import { monthName, shortDay } from "./rules/dates.js";
+import { dayIn, monthName, shortDay } from "./rules/dates.js";
 import { money, qty } from "./rules/money.js";
 import { STATE_NAMES } from "./staffWork.js";
-import type { Employee, ExpiryRow, GstReport, PlaceStock, SalarySheet } from "./store.js";
+import { ROLE_WORDS } from "./rules/roles.js";
+import type { Areas, Employee, ExpiryRow, GstReport, Member, PlaceStock, SalarySheet } from "./store.js";
 import type { View } from "./views.js";
 
 /** Tables of attendance, GST, expiry and places of goods. */
@@ -84,3 +85,20 @@ export function expiryTable(rows: readonly ExpiryRow[], total: number, note: str
 export const placeTable = (place: PlaceStock): View => table(`Goods in ${place.name}`, null, [
   { label: "Product", number: false }, { label: `In ${place.name}`, number: true }, { label: "Stock in all", number: true },
 ], place.rows.map((row) => [row.name, `${qty(row.qty)} ${row.base_unit}`, `${qty(row.stock)} ${row.base_unit}`]), place.total);
+
+/** Who works here. */
+export function staffTable(rows: readonly Employee[], currency: string): View {
+  const gone = rows.some((row) => row.left_on !== null);
+  return table("Staff", null, [
+    { label: "Name", number: false }, { label: "Work", number: false }, { label: "Phone", number: false }, { label: "Salary for one month", number: true }, { label: "First day", number: false }, ...(gone ? [{ label: "Last day", number: false }] : []),
+  ], rows.map((row) => [row.name, row.job ?? "—", row.phone ?? "—", money(row.salary, currency), shortDay(row.started_on), ...(gone ? [row.left_on === null ? "—" : shortDay(row.left_on)] : [])]));
+}
+
+/** Who can open the shop in the app. */
+export const teamTable = (rows: readonly Member[], zone: string): View => table("Team", null, [
+  { label: "Name", number: false }, { label: "Job", number: false }, { label: "Discount limit", number: true }, { label: "Joined", number: false },
+], rows.map((row) => [row.name, ROLE_WORDS[row.role], row.role === "owner" ? "—" : row.discount_limit === null ? "No limit" : `${qty(row.discount_limit)}%`, shortDay(dayIn(zone, new Date(row.joined_at)))]));
+
+export const areaTable = (rows: Areas["rows"], currency: string): View => table("Areas", null, [
+  { label: "Area", number: false }, { label: "Customers", number: true }, { label: "To pay", number: true }, { label: "Who takes care of it", number: false },
+], rows.map((row) => [row.name, qty(row.customers), money(row.owed, currency), row.seller ?? "—"]));

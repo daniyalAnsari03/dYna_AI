@@ -148,7 +148,7 @@ export async function profitReport(desk: ReportDesk, options: { from: string; to
   ];
   if (now.unknown_pieces > 0) {
     const names = now.unknown_products;
-    report.remarks.push(`Profit is not full: ${plural(now.unknown_pieces, "piece was", "pieces were")} sold with no buy price (${names.slice(0, 5).join(", ")}${names.length > 5 ? " and more" : ""}). Their cost is counted as 0.`);
+    report.remarks.push(`Profit is not full: ${plural(now.unknown_pieces, "piece was", "pieces were")} sold with no purchase rate (${names.slice(0, 5).join(", ")}${names.length > 5 ? " and more" : ""}). Their cost is counted as 0.`);
   }
   if (now.waiting_pieces > 0) report.remarks.push("Some goods were sold before stock was added. Their cost comes with the supplier bill.");
   if (before.known) report.remarks.push(`Compared with ${comparedText(before)}.`);
@@ -206,8 +206,8 @@ export async function monthProfit({ shop, currency, today }: Omit<ReportDesk, "z
   const now = await shop.profitReport(`${today.slice(0, 8)}01`, today, "none");
   const profit = profitOf(now);
   return {
-    tile: { label: "Profit this month", value: money(profit, currency), note: now.unknown_pieces > 0 ? "some buy prices are missing" : null },
-    data: { profit_this_month: profit, expenses_this_month: now.expenses, ...(now.unknown_pieces > 0 ? { profit_is_not_complete: "pieces were sold without a known buy price" } : {}) },
+    tile: { label: "Profit this month", value: money(profit, currency), note: now.unknown_pieces > 0 ? "some purchase rates are missing" : null },
+    data: { profit_this_month: profit, expenses_this_month: now.expenses, ...(now.unknown_pieces > 0 ? { profit_is_not_complete: "pieces were sold without a known purchase rate" } : {}) },
   };
 }
 
@@ -294,7 +294,7 @@ export async function duesReport(desk: ReportDesk, options: { kind: "collect" | 
     row.name, row.phone, row.area, row.owed, ...(older === null ? [] : [row.older]), row.to_30, row.to_60, row.over_60, row.oldest_day, row.last_payment?.day ?? null,
   ]);
   report.total = rows.length;
-  if (rows.length > 0) report.remarks.push("Each bill is counted from its own date. Old udhaar is counted from the day you wrote it.");
+  if (rows.length > 0) report.remarks.push("Each bill is counted from its own date. An old balance is counted from the day you wrote it.");
   return {
     report,
     data: {
@@ -342,7 +342,7 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
   const idle = kind === "not_selling";
   const report = base(idle ? "Goods not selling" : "Stock value", idle ? `no sale for ${plural(days, "day", "days")}, ${shortDay(today)}` : shortDay(today));
   report.tiles = [
-    { label: idle ? "Money stuck in stock" : "Stock value", value: money(found.value, currency), note: "at buy price" },
+    { label: idle ? "Money stuck in stock" : "Stock value", value: money(found.value, currency), note: "at purchase rate" },
     { label: "Products", value: qty(found.products ?? found.total), note: null },
   ];
   report.columns = [
@@ -355,7 +355,7 @@ export async function stockReport(desk: ReportDesk, options: { kind: "value" | "
   const fresh = idle ? (await shop.stockWorth("value", days, today, zone)).rows
     .filter((row) => row.last_sale === null && !found.rows.some((old) => old.product_id === row.product_id)).map((row) => row.name) : [];
   if (fresh.length > 0) report.remarks.push(`Not sold yet, but in the shop for less than ${plural(days, "day", "days")}: ${fresh.slice(0, 12).join(", ")}${fresh.length > 12 ? ` and ${fresh.length - 12} more` : ""}.`);
-  if (found.unknown_products > 0) report.remarks.push(`${plural(found.unknown_products, "product has", "products have")} goods have no buy price. They are counted as 0.`);
+  if (found.unknown_products > 0) report.remarks.push(`${plural(found.unknown_products, "product has", "products have")} goods have no purchase rate. They are counted as 0.`);
   return {
     report,
     data: {
@@ -443,7 +443,7 @@ export async function changesReport(desk: ReportDesk, options: { from: string; t
 
 // ------------------------------------------------------------------- each person
 
-/** Below the buy price stands only here and on "Please check": both are for the owner and managers. */
+/** Below the purchase rate stands only here and on "Please check": both are for the owner and managers. */
 export async function peopleReport(desk: ReportDesk, options: { from: string; to: string; member: string | null }): Promise<Made> {
   const { shop, currency, zone } = desk;
   const { from, to, member } = options;
@@ -461,7 +461,7 @@ export async function peopleReport(desk: ReportDesk, options: { from: string; to
   report.columns = [
     { label: "Name", type: "text" }, { label: "Bills", type: "number" }, { label: "Sales", type: "money" }, { label: "Cancelled", type: "number" },
     { label: "Low price bills", type: "number" }, { label: "Below normal", type: "money" }, { label: "Most on a bill", type: "percent" },
-    { label: "Below buy price", type: "money" }, { label: "Asked", type: "number" }, { label: "Allowed", type: "number" },
+    { label: "Below purchase rate", type: "money" }, { label: "Asked", type: "number" }, { label: "Allowed", type: "number" },
     { label: "Not allowed", type: "number", file: true }, { label: "No answer", type: "number", file: true }, { label: "Returned", type: "money", file: true }, { label: "Limit", type: "percent", file: true },
   ];
   report.rows = rows.map((row) => [

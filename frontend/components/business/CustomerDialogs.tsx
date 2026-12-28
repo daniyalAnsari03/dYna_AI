@@ -6,7 +6,7 @@ import { openDialog } from "@/lib/businessDialogs";
 import { addCustomer, dayLabel, editCustomer, getLedger, type Customer, type LedgerKind } from "@/lib/businessSales";
 import { amount, typedNumber, zone } from "@/lib/businessWork";
 import { DataTable } from "./DataView";
-import { NumberField, TextField, useSaver } from "./forms";
+import { NumberField, PhoneField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { balanceLabel } from "./SaleForms";
 import { useLoaded } from "./useLoaded";
@@ -25,8 +25,8 @@ export function CustomerForm({ person, leader, currency, busy, setBusy }: Form) 
   const submit = () => {
     const [credit, before] = [typedNumber(limit), typedNumber(opening)];
     if (name.trim() === "") return setError("Write the name of the customer.");
-    if (Number.isNaN(credit)) return setError("Udhaar limit: write only a number.");
-    if (Number.isNaN(before)) return setError("Old udhaar: write only a number.");
+    if (Number.isNaN(credit)) return setError("Credit limit: write only a number.");
+    if (Number.isNaN(before)) return setError("Old unpaid bills: write only a number.");
     const form = { name: name.trim(), phone: phone.trim() || null, area: area.trim() || null, credit_limit: credit };
     void save({ form, before }, (id) => (person === null ? addCustomer(id, form, before) : editCustomer(id, person, form)));
   };
@@ -40,16 +40,16 @@ export function CustomerForm({ person, leader, currency, busy, setBusy }: Form) 
     >
       <TextField label="Name" value={name} maxLength={80} autoFocus={person === null} onChange={setName} />
       <div className="flex gap-3">
-        <TextField label="Phone" value={phone} maxLength={30} onChange={setPhone} />
+        <PhoneField value={phone} onChange={setPhone} />
         <TextField label="Area" value={area} maxLength={60} onChange={setArea} />
       </div>
       {leader && (
         <div className="flex gap-3">
-          <NumberField label="Udhaar limit" value={limit} after={currency} onChange={setLimit} />
-          {person === null && <NumberField label="Old udhaar" value={opening} after={currency} onChange={setOpening} />}
+          <NumberField label="Credit limit" value={limit} after={currency} onChange={setLimit} />
+          {person === null && <NumberField label="Old balance" value={opening} after={currency} onChange={setOpening} />}
         </div>
       )}
-      {leader && <p className="text-[12.5px] leading-[1.45] text-text-secondary">Leave it empty for no limit. If udhaar goes over it, dYna tells you.</p>}
+      {leader && <p className="text-[12.5px] leading-[1.45] text-text-secondary">Leave it empty for no limit. If the customer has to pay more than this, dYna tells you.</p>}
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
         {busy ? "Saving…" : "Save"}
@@ -65,7 +65,7 @@ export function CustomerDetails({ person, role, orders, currency }: { person: Cu
     ["Balance", balanceLabel(person.balance)],
     ...(person.phone === null ? [] : [["Phone", person.phone] as [string, string]]),
     ...(person.area === null ? [] : [["Area", person.area] as [string, string]]),
-    ["Udhaar limit", person.credit_limit === null ? "No limit" : amount(person.credit_limit)],
+    ["Credit limit", person.credit_limit === null ? "No limit" : amount(person.credit_limit)],
     ...(person.rate_list ? [["Special prices", person.rate_list.name] as [string, string]] : []),
   ];
   return (
@@ -88,7 +88,7 @@ export function CustomerDetails({ person, role, orders, currency }: { person: Cu
         <div className={`${BOX} shrink-0`}>
           {orders && <Row left={<IconBox name="truck" />} title="New order" sub="Goods for another day" onClick={() => openDialog({ kind: "new-order", paper: "order", person, from: null })} />}
           {books && <Row left={<IconBox name="file" />} title="Money history" sub="Sales, payments and goods back, last 90 days" onClick={() => openDialog({ kind: "ledger", person })} />}
-          {leader && <Row left={<IconBox name="pencil" />} title="Change" sub="Name, phone, area and udhaar limit" onClick={() => openDialog({ kind: "customer-form", person })} />}
+          {leader && <Row left={<IconBox name="pencil" />} title="Change" sub="Name, phone, area and credit limit" onClick={() => openDialog({ kind: "customer-form", person })} />}
         </div>
       )}
     </>
@@ -110,7 +110,7 @@ export function Facts({ rows }: { rows: readonly [string, string][] }) {
 }
 
 const WORDS: Record<LedgerKind, string> = {
-  opening: "Old udhaar",
+  opening: "Old balance",
   sale: "Sale",
   payment: "Payment",
   return: "Goods came back",
@@ -124,7 +124,7 @@ export function LedgerView({ person, currency }: { person: Customer; currency: s
   if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
   return (
     <>
-      <Facts rows={[["90 days ago", plain(data.opening)], ["Today", balanceLabel(data.closing)]]} />
+      <Facts rows={[...(data.opening === 0 && data.rows.length > 0 ? [] : [["90 days ago", plain(data.opening)] as [string, string]]), ["Today", balanceLabel(data.closing)]]} />
       {data.rows.length === 0 ? (
         <p className="leading-[1.5]">Nothing in these days.</p>
       ) : (
@@ -134,7 +134,7 @@ export function LedgerView({ person, currency }: { person: Customer; currency: s
             columns={[{ label: "Day", number: false }, { label: "What", number: false }, { label: "Amount", number: true }, { label: "Balance", number: true }]}
             rows={data.rows.map((row) => [
               dayLabel(row.day),
-              `${WORDS[row.kind]}${row.sale_no === null ? "" : row.kind === "payment" ? ` with sale ${row.sale_no}` : ` ${row.sale_no}`}${row.note === null ? "" : `: ${row.note}`}`,
+              `${row.kind === "cancel" && row.sale_no === null ? "Payment cancelled" : WORDS[row.kind]}${row.sale_no === null ? "" : row.kind === "payment" ? ` with sale ${row.sale_no}` : ` ${row.sale_no}`}${row.note === null ? "" : `: ${row.note}`}`,
               amount(row.amount),
               plain(row.balance),
             ])}

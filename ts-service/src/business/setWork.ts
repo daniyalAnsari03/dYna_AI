@@ -122,7 +122,7 @@ export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Whi
     const total = roundMoney(roundMoney(price) * count);
     if (total > MAX_MONEY) return problem("wrong_quantity", "This bill is too large.", "Ask for the quantity and price again.");
     const cost = singly(parts, "cost");
-    if (cost !== null && roundMoney(price) < cost) warnings.push(`${set.name}: this price is below the buy price ${money(cost, desk.currency)} for 1 set.`);
+    if (cost !== null && roundMoney(price) < cost) warnings.push(`${set.name}: this price is below the purchase rate ${money(cost, desk.currency)} for 1 set.`);
     const weights = parts.map(({ product, qty: each, unit }) => (product[which] ?? product.retail ?? product.wholesale ?? 0) * each * one(product, unit));
     // shared out for one set, so that one of several sets can come back at exactly its price
     const split = shares(roundMoney(price), weights).map((share) => roundMoney(share * count));
@@ -208,7 +208,7 @@ export async function set(input: SetInput, desk: Desk, extra: Extra): Promise<Wo
   );
   const cost = singly(sample, "cost");
   const lowest = Math.min(retail ?? Infinity, wholesale ?? Infinity);
-  if (cost !== null && lowest < cost) card.warnings.push(`This price is below the buy price ${money(cost, currency)} for 1 set.`);
+  if (cost !== null && lowest < cost) card.warnings.push(`This price is below the purchase rate ${money(cost, currency)} for 1 set.`);
   if (retail === null && wholesale === null) card.warnings.push("This set has no price yet.");
   return {
     payload: {

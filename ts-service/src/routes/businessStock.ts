@@ -13,7 +13,7 @@ import { salesToday } from "../business/tools/reading.js";
 import { stylePrices } from "../business/styleWork.js";
 import { attention, historyTable, overviewTiles, styleHistoryTable } from "../business/views.js";
 import { XLSX_MIME } from "../tools/fileSupport.js";
-import { idSchema, line, parse, parseId, Refused, type Door, type Entry } from "./businessDoor.js";
+import { idSchema, line, parse, parseStock, parseId, Refused, type Door, type Entry } from "./businessDoor.js";
 
 /** Products and stock on the screens. No model: the checks and the SQL of the cards. */
 
@@ -30,6 +30,16 @@ const listSchema = z.strictObject({
 const unitName = line(30);
 /** The id is made when the form opens: pressing Save twice saves once. */
 const requestId = z.string().uuid();
+const thaansSchema = z.strictObject({
+  request_id: requestId, again: z.boolean(), items: z.array(z.strictObject({
+    product_id: z.string().uuid(), which: z.enum(["old", "new"]).nullable(), rate: Money.nullable(), each: Qty.nullable(), thaans: z.array(Qty).max(500).nullable(),
+  })).min(1).max(100),
+});
+const buyPriceSchema = z.strictObject({
+  request_id: requestId, items: z.array(z.strictObject({ product_id: z.string().uuid(), price: Money, which: z.enum(["old", "new", "all"]).nullable(), rate: Money.nullable() })).min(1).max(100),
+});
+/** missing: as it is; empty: take it away */
+const description = z.string().max(500).optional();
 const productSchema = z.strictObject({
   request_id: requestId,
   name: line(120),
@@ -40,6 +50,7 @@ const productSchema = z.strictObject({
   low_stock_at: z.number().min(0).max(1_000_000).nullable(),
   retail: Money.nullable(),
   wholesale: Money.nullable(),
+  description,
 });
 const newProductSchema = productSchema.extend({
   opening: z.strictObject({ qty: Qty, unit: unitName, cost: Money.nullable() }).nullable(),
@@ -84,6 +95,7 @@ const styleSchema = z.strictObject({
   wholesale: Money.nullable(),
   size_prices: z.array(z.strictObject({ size: line(12), retail: Money.nullable(), wholesale: Money.nullable() })).max(20),
   low_stock_at: z.number().min(0).max(1_000_000).nullable(),
+  description,
 });
 const newStyleSchema = styleSchema.extend({
   opening: z.strictObject({ cells: z.array(z.strictObject({ ...part, qty: Qty })).min(1).max(200), unit: unitName, cost: Money.nullable() }).nullable(),
@@ -111,8 +123,8 @@ async function toCheck({ shop, mine }: Pick<Entry, "shop" | "mine">): Promise<{ 
   return { checks: open, asks: rows.length };
 }
 
-export const refuse = (reply: FastifyReply, { problem, say }: Problem) =>
-  reply.code(problem === "not_found" ? 404 : problem === "not_allowed" ? 403 : 409).send({ error: problem, say });
+export const refuse = (reply: FastifyReply, { problem, say, about }: Problem) =>
+  reply.code(problem === "not_found" ? 404 : problem === "not_allowed" ? 403 : 409).send({ error: problem, say, ...(about === undefined ? {} : { about }) });
 
 export function stockRoutes(app: FastifyInstance, door: Door): void {
   const { deps, enter } = door;
@@ -136,6 +148,34 @@ export function stockRoutes(app: FastifyInstance, door: Door): void {
     return shop.listProducts({ filter, query: query.trim() || null, category: category ?? null, limit, offset });
   });
 
+  async function card<K extends DraftKind>({ shop, mine }: Entry, reply: FastifyReply, kind: K, id: string, input: Inputs[K]) {
+    const made = await new Cards(shop, mine, deps.files()).prepare(kind, input, { chatId: null, answerId: null, id });
+    return isProblem(made) ? refuse(reply, made) : { card: made.draft };
+  }
+
+  /** Every purchase rate in stock with its thaans, and what open orders hold; of one product or of all its colours. */
+  app.get("/business/stock/:id", async (request) => {
+    const { shop, mine } = await enter(request, SELLERS);
+    const { id } = parseId(idSchema, request.params);
+    const [style] = mine.shop.sections.includes("variants") ? await shop.styles([id]) : [];
+    const parts = await shop.parts(style === undefined ? [id] : style.rows.map((row) => row.id));
+    if (Object.keys(parts).length === 0) throw new Refused(404, "not_found");
+    return { parts };
+  });
+
+  /** Only the card: today's stock is never divided or priced without the Save of the person. */
+  app.post("/business/thaans", async (request, reply) => {
+    const entry = await enter(request, HEADS);
+    const { request_id, ...input } = parse(thaansSchema, request.body);
+    return card(entry, reply, "thaans", request_id, input);
+  });
+
+  app.post("/business/purchase-rates", async (request, reply) => {
+    const entry = await enter(request, HEADS);
+    const { request_id, ...input } = parse(buyPriceSchema, request.body);
+    return card(entry, reply, "buy_price", request_id, input);
+  });
+
   // ---- one product in sizes and colours
 
   /** Only a shop that uses sizes and colours has them; everything else stays as it was. */
@@ -155,7 +195,7 @@ export function stockRoutes(app: FastifyInstance, door: Door): void {
     const { shop } = await styled(request, SELLERS);
     const { filter, query, category, limit, offset } = parse(listSchema, request.query);
     const page = await shop.goods({ filter, query: query.trim() || null, category: category ?? null, limit, offset });
-    return { ...page, rows: page.rows.map((row) => ("rows" in row ? shownStyle(row) : row)) };
+    return { ...page, rows: (await shop.withRates(page.rows)).map((row) => ("rows" in row ? shownStyle(row) : row)) };
   });
 
   app.get("/business/sets", async (request) => ({ rows: (await (await styled(request, SELLERS)).shop.sets()).map(shownSet) }));
@@ -213,18 +253,18 @@ export function stockRoutes(app: FastifyInstance, door: Door): void {
   app.post("/business/styles/:id/stock", async (request, reply) => {
     const entry = await styled(request, HEADS);
     const { id } = parseId(idSchema, request.params);
-    const { request_id, items, unit, ...body } = parse(styleStockSchema, request.body);
+    const { body: { request_id, items, unit, ...body }, chosen } = parseStock(styleStockSchema, request.body);
     await rowsOf(entry, id, items);
-    const list = items.map(({ product_id, amount }) => ({ product_id, change: amount, unit }));
+    const list = items.map(({ product_id, amount }) => chosen({ product_id, change: amount, unit }));
     return save(entry, reply, "adjust", request_id, { ...list[0]!, ...body, items: list });
   });
 
   app.post("/business/styles/:id/count", async (request, reply) => {
     const entry = await styled(request, HEADS);
     const { id } = parseId(idSchema, request.params);
-    const { request_id, items, unit } = parse(styleCountSchema, request.body);
+    const { body: { request_id, items, unit }, chosen } = parseStock(styleCountSchema, request.body);
     await rowsOf(entry, id, items);
-    return save(entry, reply, "count", request_id, { items: items.map(({ product_id, amount }) => ({ product_id, counted: amount, unit })) });
+    return save(entry, reply, "count", request_id, { items: items.map(({ product_id, amount }) => chosen({ product_id, counted: amount, unit })) });
   });
 
   app.post("/business/styles/:id/archive", async (request, reply) => {
@@ -269,15 +309,15 @@ export function stockRoutes(app: FastifyInstance, door: Door): void {
   app.post("/business/products/:id/stock", async (request, reply) => {
     const entry = await enter(request, HEADS);
     const { id } = parseId(idSchema, request.params);
-    const { request_id, ...body } = parse(stockSchema, request.body);
-    return save(entry, reply, "adjust", request_id, { product_id: id, ...body });
+    const { body: { request_id, ...body }, chosen } = parseStock(stockSchema, request.body);
+    return save(entry, reply, "adjust", request_id, chosen({ product_id: id, ...body }));
   });
 
   app.post("/business/products/:id/count", async (request, reply) => {
     const entry = await enter(request, HEADS);
     const { id } = parseId(idSchema, request.params);
-    const { request_id, counted, unit } = parse(countSchema, request.body);
-    return save(entry, reply, "count", request_id, { items: [{ product_id: id, counted, unit }] });
+    const { body: { request_id, counted, unit }, chosen } = parseStock(countSchema, request.body);
+    return save(entry, reply, "count", request_id, { items: [chosen({ product_id: id, counted, unit })] });
   });
 
   app.post("/business/products/:id/archive", async (request, reply) => {

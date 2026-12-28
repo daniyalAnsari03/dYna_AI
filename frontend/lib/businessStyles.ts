@@ -17,8 +17,9 @@ export type Style = {
   rows: Product[];
   retail: number | null;
   wholesale: number | null;
-  /** not sent to a role that may not see buy prices */
+  /** not sent to a role that may not see purchase rates */
   cost?: number | null;
+  description?: string | null;
   size_prices: SizePrice[];
 };
 export type Goods = Product | Style;
@@ -35,6 +36,7 @@ export type StyleForm = {
   wholesale: number | null;
   size_prices: SizePrice[];
   low_stock_at: number | null;
+  description?: string | null;
 };
 export type StyleOpening = { cells: { size: string | null; colour: string | null; qty: number }[]; unit: string; cost: number | null };
 
@@ -71,6 +73,11 @@ export const SIZE_SETS: readonly { name: string; sizes: readonly string[] }[] = 
 export const COLOURS = ["Blue", "Black", "Red", "White", "Green", "Pink", "Maroon", "Beige", "Navy", "Mustard", "Grey", "Peach"];
 /** "Lawn Suit, Blue, M": the colour with a dot, so a bill line can show it. */
 export const colourIn = (name: string): string | null => name.split(", ").slice(1).find((word) => hueOf(word) !== undefined) ?? null;
+/** Also "Lawn Suit: Blue, Red", one line for several colours. */
+export function coloursIn(name: string): string[] {
+  const list = name.split(": ")[1];
+  return list === undefined ? [colourIn(name) ?? []].flat() : list.split(", ").filter((word) => hueOf(word) !== undefined);
+}
 
 export const MAX_SIZES = 20;
 export const MAX_COLOURS = 30;
@@ -130,14 +137,9 @@ export function styleMark(style: Style): string | null {
 export const priceText = (style: Pick<Style, "retail" | "wholesale" | "size_prices">, which: "retail" | "wholesale") =>
   [amount(style[which]), ...style.size_prices.flatMap((row) => (row[which] === null ? [] : [`${row.size} ${amount(row[which])}`]))].join(", ");
 
-/** The buy price of each size and colour, by cellKey; null for a role that gets none from the server. */
-export function costsOf(style: Pick<Style, "rows">): Map<string, number | null> | null {
-  if (!style.rows.some((row) => row.cost !== undefined)) return null;
-  return new Map(style.rows.map((row) => [cellKey(row.colour, row.size), row.cost ?? null]));
-}
 /** "500", or "500 to 550" when the sizes and colours did not cost the same. holds: base units in the unit that is shown */
 export function costText(style: Pick<Style, "rows">, holds = 1): string {
-  const known = style.rows.flatMap((row) => (row.cost === undefined || row.cost === null ? [] : [Math.round(row.cost * holds * 100) / 100]));
+  const known = style.rows.flatMap((row) => (row.costs ?? [row.cost]).flatMap((cost) => (cost === undefined || cost === null ? [] : [Math.round(cost * holds * 100) / 100])));
   const [low, high] = [Math.min(...known), Math.max(...known)];
   return known.length === 0 ? "—" : low === high ? amount(low) : `${amount(low)} to ${amount(high)}`;
 }
@@ -175,6 +177,7 @@ export type StyleDraft = {
   /** units of an old product that this form does not show */
   units: Unit[];
   low: number | null;
+  about?: string;
 };
 
 const shown = (value: number | null) => (value === null ? "" : amount(value));
@@ -201,6 +204,7 @@ export function draftOf(style: Style | null): StyleDraft {
     thaan: thaan === undefined ? "" : amount(thaan.contains),
     units: units.filter((item) => item.name !== other && item !== thaan),
     low: first?.low_stock_at ?? null,
+    about: style?.description ?? "",
   };
 }
 
@@ -227,7 +231,7 @@ export function readStyleForm(draft: StyleDraft, base: string | null = null): { 
   if (draft.kind === "size" && sizes.length === 0) return { mistake: "Choose the sizes." };
   // cloth without colours is an ordinary product, so only an old one needs its colours
   if (sizes.length === 0 && draft.colours.length === 0 && (!length || base !== null)) return { mistake: "Choose the colours." };
-  const main = numbersOf({ retail: ["Retail price", draft.retail], wholesale: ["Wholesale price", draft.wholesale], cost: ["Buy price", draft.cost], thaan: ["Thaan", length ? draft.thaan : ""] });
+  const main = numbersOf({ retail: ["Retail rate", draft.retail], wholesale: ["Wholesale rate", draft.wholesale], cost: ["Purchase rate", draft.cost], thaan: ["Thaan", length ? draft.thaan : ""] });
   if ("mistake" in main) return main;
   const { retail, wholesale, cost, thaan } = main.read;
   const size_prices: SizePrice[] = [];
@@ -245,7 +249,7 @@ export function readStyleForm(draft: StyleDraft, base: string | null = null): { 
       if (qty !== null && qty > 0) cells.push({ size, colour, qty });
     }
   }
-  if (cost !== null && cells.length === 0) return { mistake: "Write how many you have, or leave buy price empty." };
+  if (cost !== null && cells.length === 0) return { mistake: "Write how many you have, or leave purchase rate empty." };
   const other = length && draft.both ? otherLength(unit) : null;
   return {
     form: {
@@ -259,6 +263,7 @@ export function readStyleForm(draft: StyleDraft, base: string | null = null): { 
       wholesale,
       size_prices,
       low_stock_at: draft.low,
+      description: draft.about?.trim() || null,
     },
     opening: cells.length === 0 ? null : { cells, unit, cost },
   };

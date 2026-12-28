@@ -1,7 +1,7 @@
 import { tsRequest } from "./api";
 import { leads, type MyBusiness } from "./business";
 import type { Page } from "./businessSales";
-import { zone, type ShownCard } from "./businessWork";
+import { zone, send as sendWith, type ShownCard } from "./businessWork";
 
 /** Places of goods and expiry dates of dYna Business: the shapes and the calls. */
 
@@ -32,7 +32,7 @@ export const movesGoods = (business: MyBusiness) => leads(business) && hasPlaces
 
 type Made = { card: ShownCard };
 const send = (path: string, requestId: string, body: object) =>
-  tsRequest<Made>(`/business/${path}`, { method: "POST", body: JSON.stringify({ request_id: requestId, ...body }) });
+  sendWith<Made>(`/business/${path}`, "POST", { request_id: requestId, ...body });
 const page = (offset: number) => ({ limit: "50", offset: String(offset) });
 
 export const listPlaces = () => tsRequest<{ rows: Place[] }>("/business/places");

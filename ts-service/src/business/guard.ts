@@ -50,3 +50,13 @@ export const pricedInstead = (said: string, answer: string): boolean =>
 /** Does the answer say that something cannot be done here? */
 export const saysCannot = (text: string): boolean =>
   /\b(?:can ?not|can['’]t|could not|couldn['’]t|unable|not possible|impossible|not supported|no (?:tool|option|way)|mumkin nah\w+|(?:nah\w+|nhi|nai)\s+(?:\w+\s+){0,2}sak(?:t\w+|e|a|i)|sak(?:t\w+)\s+(?:nah\w+|nhi)|(?:tool|option|tareeqa|sahulat)\s+(?:\w+\s+){0,2}(?:nah\w+|nhi))\b|نہیں (?:\S+ )?سکت|ممکن نہیں/i.test(text);
+
+/** Words of the app's own kitchen: names of tools and fields, and the parts of the prompt. */
+const INSIDE = /`?\b[a-z]+(?:_[a-z0-9]+)+\b`?|\b(?:in|from|the|your|my)?\s*\b(?:facts|front desk|tool (?:answers?|calls?)|system prompt|hand-?offs?)\b(?:\s+(?:of this run|mein|main|me|mai|ke mutabiq|ke hisab se|se))?/gi;
+/** Which of them the answer shows, except what the person or the shop wrote like that. */
+export function insideWords(text: string, theirs: string): string[] {
+  const known = theirs.toLowerCase();
+  return [...new Set((text.match(INSIDE) ?? []).map((word) => word.trim()))].filter((word) => !known.includes(word.replace(/`/g, "").toLowerCase()));
+}
+export const withoutInside = (text: string, words: readonly string[]): string =>
+  words.reduce((left, word) => left.split(word).join(""), text).replace(/[ \t]{2,}/g, " ").replace(/\(\s*\)/g, "").replace(/ +([.,;:!?])/g, "$1").trim();

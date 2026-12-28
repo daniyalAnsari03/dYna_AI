@@ -4,12 +4,15 @@ import { useState } from "react";
 import Icon from "@/components/ui/icons";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { openDialog } from "@/lib/businessDialogs";
-import { billRows, dayLabel, downloadBill, getSale, returnable, type Sale } from "@/lib/businessSales";
-import { amount } from "@/lib/businessWork";
+import { countOf, rateOf } from "@/lib/businessLines";
+import { billRows, dayLabel, downloadBill, getSale, returnable, type Sale, type SoldStock } from "@/lib/businessSales";
+import { colourIn } from "@/lib/businessStyles";
+import { amount, cash } from "@/lib/businessWork";
 import { Facts } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
 import { useLoaded } from "./useLoaded";
+import { Dot } from "./variantParts";
 
 export function StatePill({ sale }: { sale: Pick<Sale, "kind" | "cancelled" | "open"> }) {
   if (sale.cancelled) return <Pill tone="bad">Cancelled</Pill>;
@@ -21,6 +24,46 @@ export function StatePill({ sale }: { sale: Pick<Sale, "kind" | "cancelled" | "o
 export const BillButton = ({ sale, className }: { sale: Pick<Sale, "no" | "kind">; className?: string }) => (
   <PdfButton label="Download bill" run={() => downloadBill(sale)} className={className} />
 );
+
+/** For the owner and managers: the stock this sale took, at its purchase rate, and what it earned. */
+function SoldFrom({ sale, currency }: { sale: Sale; currency: string }) {
+  if (sale.stock === undefined || sale.cancelled) return null;
+  const { cost } = sale.stock;
+  const lines = sale.stock.lines.filter((line) => line.qty > 0);
+  if (lines.length === 0) return null;
+  const itemOf = (id: string) => sale.items.find((item) => item.id === id);
+  const rate = (line: SoldStock) => {
+    if (line.waiting) return "More than the stock in the app";
+    const which = line.which === null ? "" : line.which === "old" ? "Old stock, " : "New stock, ";
+    return `${which}${line.cost === null ? "purchase rate not written" : cash(line.cost, currency)}${line.thaan === null ? "" : `, from the thaan of ${amount(line.thaan)}`}`;
+  };
+  return (
+    <section aria-label="Stock sold" className="flex shrink-0 flex-col gap-2">
+      <h3 className="px-0.5 text-[13px] text-text-secondary">Stock sold (only you see this)</h3>
+      <div className={BOX}>
+        {lines.map((line, index) => {
+          const item = itemOf(line.item_id);
+          return (
+            <div key={index} className="flex items-start justify-between gap-4 border-t border-row-line px-[17px] py-2.5 first:border-t-0 max-lg:px-4">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 font-medium">
+                  <Dot colour={colourIn(item?.name ?? "")} />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{item?.name}</span>
+                </p>
+                <p className="mt-0.5 text-[13px] text-text-secondary">{rate(line)}</p>
+              </div>
+              <span className="shrink-0 tabular-nums">{amount(line.qty)} {item?.base_unit ?? ""}</span>
+            </div>
+          );
+        })}
+        <div className="flex justify-between gap-4 border-t border-card-line bg-card-strip px-[17px] py-2.5 font-semibold max-lg:px-4">
+          <span>Profit</span>
+          <span className="text-right tabular-nums">{cost === null ? "Not known, a purchase rate is missing" : cash(sale.total - sale.returned - cost, currency)}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export function PdfButton({ label, run, className = MAIN_BTN }: { label: string; run: () => Promise<void>; className?: string }) {
   const [busy, setBusy] = useState(false);
@@ -77,21 +120,22 @@ export default function SaleDetails({ no, leader, variants = false, currency }: 
       <div className={`${BOX} shrink-0`}>
         <DataTable
           label="Products"
-          columns={[{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true }, { label: "Amount", number: true }]}
+          columns={[{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Rate", number: true }, { label: "Amount", number: true }]}
           rows={billRows(
             sale.items,
             (item) => [
               item.name,
-              `${amount(item.qty)} ${item.unit}`,
-              amount(item.price),
+              countOf(item),
+              rateOf(item, sale.price_kind, currency),
               amount(back ? item.net : Math.round((item.qty * item.price - item.discount) * 100) / 100),
             ],
-            (set) => [set.name, `${amount(set.qty)} set`, amount(set.price), amount(Math.round(set.qty * set.price * 100) / 100)],
-            (item, name) => [name, `${amount(item.qty)} ${item.unit}`, "", ""],
+            (set) => [set.name, `${amount(set.qty)} set`, `${cash(set.price, currency)} per set`, amount(Math.round(set.qty * set.price * 100) / 100)],
+            (item, name) => [name, countOf(item), "", ""],
           )}
         />
       </div>
       <Facts rows={lines} />
+      <SoldFrom sale={sale} currency={currency} />
       <p className="px-0.5 text-[12.5px] text-text-secondary">Amounts in {currency}</p>
       <BillButton sale={sale} className={`${changeable ? GHOST_BTN : MAIN_BTN} shrink-0`} />
       {changeable && (returnable(sale).length > 0 || sale.returns.length === 0) && (

@@ -5,6 +5,7 @@ import { amount, changeStock, countStock, REASONS, typedNumber, type Product, ty
 import { useIsPhone } from "@/lib/useIsPhone";
 import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { ErrorLine, MAIN_BTN } from "./parts";
+import { ThaanPicker } from "./ThaanPicker";
 
 type Props = { product: Product; currency: string; busy: boolean; setBusy: (busy: boolean) => void };
 
@@ -51,7 +52,7 @@ export function StockForm({ product, currency, busy, setBusy }: Props) {
   const [qty, setQty] = useState("");
   const [cost, setCost] = useState("");
   const [note, setNote] = useState("");
-  const { save, error, setError } = useSaver(setBusy);
+  const { save, error, setError, asking } = useSaver(setBusy);
   const about = REASONS.find((item) => item.reason === reason)!;
   const count = typedNumber(qty);
   const good = count !== null && count > 0;
@@ -59,11 +60,12 @@ export function StockForm({ product, currency, busy, setBusy }: Props) {
   const submit = () => {
     const price = typedNumber(cost);
     if (!good) return setError("Write how many, as a number.");
-    if (Number.isNaN(price)) return setError("Buy price: write only a number.");
+    if (Number.isNaN(price)) return setError("Purchase rate: write only a number.");
     const body = { change: count, unit, reason, cost: reason === "received" ? price : null, note: note.trim() || null };
     void save(body, (id) => changeStock(id, product.id, body));
   };
 
+  if (asking.question !== null) return <ThaanPicker asking={asking} busy={busy} />;
   return (
     <form
       className="flex flex-col gap-4"
@@ -82,7 +84,7 @@ export function StockForm({ product, currency, busy, setBusy }: Props) {
         <NumberField label="How many" value={qty} autoFocus={!phone} after={product.units.length === 0 ? product.base_unit : undefined} onChange={setQty} />
         {product.units.length > 0 && <UnitField product={product} unit={unit} onPick={setUnit} />}
       </div>
-      {reason === "received" && <NumberField label={`Buy price per ${unit}`} value={cost} after={currency} onChange={setCost} />}
+      {reason === "received" && <NumberField label={`Purchase rate per ${unit}`} value={cost} after={currency} onChange={setCost} />}
       <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
       <Outlook product={product} after={good ? product.stock + count * factor(product, unit) * (about.comes ? 1 : -1) : null} />
       <ErrorLine>{error}</ErrorLine>
@@ -98,9 +100,10 @@ export function CountForm({ product, busy, setBusy }: Props) {
   const phone = useIsPhone();
   const [unit, setUnit] = useState(product.base_unit);
   const [qty, setQty] = useState("");
-  const { save, error, setError } = useSaver(setBusy);
+  const { save, error, setError, asking } = useSaver(setBusy);
   const count = typedNumber(qty);
   const good = count !== null && !Number.isNaN(count);
+  if (asking.question !== null) return <ThaanPicker asking={asking} busy={busy} />;
   return (
     <form
       className="flex flex-col gap-4"

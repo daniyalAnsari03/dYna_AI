@@ -15,9 +15,9 @@ export async function exportProducts(shop: Shop, products: readonly Product[], d
     ["Category", "text", (p) => p.category],
     ["Unit", "text", (p) => p.base_unit],
     ["In stock", "number", (p) => p.stock],
-    ...(costs ? [["Buy price", "money", (p) => p.cost ?? null] satisfies Line] : []),
-    ["Retail price", "money", (p) => p.retail],
-    ["Wholesale price", "money", (p) => p.wholesale],
+    ...(costs ? [["Purchase rate", "money", (p) => p.cost ?? null] satisfies Line] : []),
+    ["Retail rate", "money", (p) => p.retail],
+    ["Wholesale rate", "money", (p) => p.wholesale],
     ["Low stock at", "number", (p) => p.low_stock_at],
   ];
   const input: SheetInput = {

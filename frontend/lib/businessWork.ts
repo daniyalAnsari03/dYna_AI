@@ -17,6 +17,8 @@ export type Card = {
   table: { columns: Column[]; rows: Cell[][]; more: number } | null;
   total: { label: string; value: string } | null;
   warnings: string[];
+  /** the colour of each row of the table */
+  colours?: (string | null)[];
 };
 export type CardState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type ShownCard = { id: string; kind: string; card: Card; hash: string; state: CardState; saved: string | null; /** above the discount limit */ ok?: NeedsOk | null; /** of the sale this card made; due: null when all is paid, left out when the card does not say */ bill?: { no: number; note: string; total: string; due?: string | null } };
@@ -31,6 +33,8 @@ export type TableView = {
   columns: Column[];
   rows: Cell[][];
   marks: Mark[];
+  /** the colours of the goods in each row */
+  colours?: string[][];
   total: number;
 };
 /** the PDF of a saved sale, or of an order or a quotation, fetched when Download is pressed */
@@ -72,7 +76,24 @@ export type Decision =
   | { outcome: "failed"; say: string };
 
 export const send = <T>(path: string, method: string, body?: unknown) =>
-  tsRequest<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  tsRequest<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(chosen.length === 0 ? body : { ...(body as object), stock: chosen }) }) });
+/** The thaans a person chose go with the one call that is made inside: each form sends its body as it is. */
+let chosen: readonly unknown[] = [];
+export function withChoices<T>(choices: readonly unknown[], call: () => T): T {
+  chosen = choices;
+  try {
+    return call();
+  } finally {
+    chosen = [];
+  }
+}
+
+/** The same words the card has: a phone number with too few digits. */
+export function shortPhone(phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  if (phone.trim() === "" || (digits.length >= 10 && !(digits.startsWith("03") && digits.length < 11))) return null;
+  return `This phone number has only ${digits.length} ${digits.length === 1 ? "digit" : "digits"}. Please check it.`;
+}
 
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -233,8 +254,10 @@ export type Product = {
   retail: number | null;
   wholesale: number | null;
   rev: number;
-  /** not sent to a role that may not see buy prices */
+  /** not sent to a role that may not see purchase rates */
   cost?: number | null;
+  /** every purchase rate in stock, when there is more than one */
+  costs?: number[];
   /** how much of the stock other shops have to show; missing when there is none */
   with_others?: number;
   /** only for one size and colour of a product that has them */
@@ -242,6 +265,7 @@ export type Product = {
   style?: string;
   size?: string | null;
   colour?: string | null;
+  description?: string | null;
 };
 export const unitsOf = (product: Pick<Product, "base_unit" | "units">): Unit[] => [{ name: product.base_unit, contains: 1 }, ...product.units];
 export type ProductList = { total: number; rows: Product[]; categories: string[] };
@@ -255,6 +279,8 @@ export type ProductForm = {
   low_stock_at: number | null;
   retail: number | null;
   wholesale: number | null;
+  /** what the shop wants to remember about it, for itself and its customers */
+  description?: string | null;
 };
 export type Opening = { qty: number; unit: string; cost: number | null };
 export type Reason = "received" | "found" | "damaged" | "lost" | "own_use" | "expired";
@@ -303,6 +329,9 @@ export const downloadProducts = () =>
 
 /** A picture of the server as an address for an img; give it back with URL.revokeObjectURL. */
 export const readPicture = async (path: string) => URL.createObjectURL(await (await open(path, {})).blob());
+
+/** A photo that was sent in a chat, only for the person who sent it. */
+export const getSentPhoto = (id: string) => readPicture(`/business/files/${id}`);
 
 export const readFile = async (path: string): Promise<Blob> => (await open(path, {})).blob();
 

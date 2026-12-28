@@ -15,13 +15,14 @@ export const UNITS = ["piece", "kg", "gram", "litre", "packet", "box", "bottle",
 const shown = (value: number | null) => (value === null ? "" : amount(value));
 
 /** What stays when the person changes how the product is sold. */
-export type Shared = { name: string; category: string; retail: string; wholesale: string; cost: string };
+export type Shared = { name: string; category: string; retail: string; wholesale: string; cost: string; about: string };
 type Draft = Shared & {
   unit: string;
   low: string;
   qty: string;
   units: { name: string; contains: string }[];
   nicknames: string;
+  about: string;
 };
 
 const draftOf = (product: Product | null): Draft => ({
@@ -35,6 +36,7 @@ const draftOf = (product: Product | null): Draft => ({
   cost: "",
   units: (product?.units ?? []).map((unit) => ({ name: unit.name, contains: amount(unit.contains) })),
   nicknames: (product?.nicknames ?? []).join(", "),
+  about: product?.description ?? "",
 });
 
 /** What the form says, ready to send, or a sentence about the first mistake. */
@@ -44,7 +46,7 @@ export function readProductForm(draft: Draft): { form: Form; opening: Opening | 
   if (name === "") return { mistake: "Write the name of the product." };
   if (unit === "") return { mistake: "Write the unit, for example piece or kg." };
   const numbers = { retail: draft.retail, wholesale: draft.wholesale, low: draft.low, qty: draft.qty, cost: draft.cost };
-  const label = { retail: "Retail price", wholesale: "Wholesale price", low: "Low stock at", qty: "Stock now", cost: "Buy price" };
+  const label = { retail: "Retail rate", wholesale: "Wholesale rate", low: "Low stock at", qty: "Stock now", cost: "Purchase rate" };
   const read = {} as Record<keyof typeof numbers, number | null>;
   for (const key of Object.keys(numbers) as (keyof typeof numbers)[]) {
     read[key] = typedNumber(numbers[key]);
@@ -59,7 +61,7 @@ export function readProductForm(draft: Draft): { form: Form; opening: Opening | 
     }
     units.push({ name: row.name.trim(), contains });
   }
-  if (read.cost !== null && (read.qty ?? 0) === 0) return { mistake: "Write how many you have, or leave buy price empty." };
+  if (read.cost !== null && (read.qty ?? 0) === 0) return { mistake: "Write how many you have, or leave purchase rate empty." };
   return {
     form: {
       name,
@@ -70,6 +72,7 @@ export function readProductForm(draft: Draft): { form: Form; opening: Opening | 
       low_stock_at: read.low,
       retail: read.retail,
       wholesale: read.wholesale,
+      description: draft.about.trim() || null,
     },
     opening: read.qty === null || read.qty === 0 ? null : { qty: read.qty, unit, cost: read.cost },
   };
@@ -79,8 +82,8 @@ export function readProductForm(draft: Draft): { form: Form; opening: Opening | 
 function readColours(draft: Draft, colours: string[], cells: Record<string, string>): { form: StyleForm; opening: StyleOpening | null } | { mistake: string } {
   const plain = readProductForm({ ...draft, qty: "", cost: "" });
   if ("mistake" in plain) return plain;
-  const { name, category, retail, wholesale, cost } = draft;
-  const read = readStyleForm({ ...styleDraft(null), kind: "none", name, category, retail, wholesale, cost, colours, cells }, plain.form.base_unit);
+  const { name, category, retail, wholesale, cost, about } = draft;
+  const read = readStyleForm({ ...styleDraft(null), kind: "none", name, category, retail, wholesale, cost, about, colours, cells }, plain.form.base_unit);
   return "mistake" in read ? read : { ...read, form: { ...read.form, units: plain.form.units, low_stock_at: plain.form.low_stock_at } };
 }
 
@@ -116,7 +119,7 @@ export default function ProductForm({
     setError(null);
     const next = { ...draft, ...part };
     setDraft(next);
-    onShared?.({ name: next.name, category: next.category, retail: next.retail, wholesale: next.wholesale, cost: next.cost });
+    onShared?.({ name: next.name, category: next.category, retail: next.retail, wholesale: next.wholesale, cost: next.cost, about: next.about });
   };
   const setUnit = (at: number, part: Partial<Draft["units"][number]>) =>
     set({ units: draft.units.map((unit, index) => (index === at ? { ...unit, ...part } : unit)) });
@@ -156,8 +159,8 @@ export default function ProductForm({
         <TextField label="Unit" value={draft.unit} maxLength={30} suggestions={UNITS} onChange={(next) => set({ unit: next })} />
       </div>
       <div className="flex gap-3">
-        <NumberField label="Retail price" value={draft.retail} after={currency} onChange={(retail) => set({ retail })} />
-        <NumberField label="Wholesale price" value={draft.wholesale} after={currency} onChange={(wholesale) => set({ wholesale })} />
+        <NumberField label="Retail rate" value={draft.retail} after={currency} onChange={(retail) => set({ retail })} />
+        <NumberField label="Wholesale rate" value={draft.wholesale} after={currency} onChange={(wholesale) => set({ wholesale })} />
       </div>
       {words !== undefined && (
         <WordChips
@@ -189,15 +192,16 @@ export default function ProductForm({
               }}
             />
           </div>
-          <NumberField label={`Buy price per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
+          <NumberField label={`Purchase rate per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
         </>
       )}
       {product === null && colours.length === 0 && (
         <div className="flex gap-3">
           <NumberField label="Stock now" value={draft.qty} after={unit} onChange={(qty) => set({ qty })} />
-          <NumberField label={`Buy price per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
+          <NumberField label={`Purchase rate per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
         </div>
       )}
+      <TextField label="About it, if you want" value={draft.about} maxLength={500} onChange={(about) => set({ about })} />
       <NumberField label="Tell me when stock is this or less" value={draft.low} after={unit} onChange={(low) => set({ low })} />
 
       {more ? (

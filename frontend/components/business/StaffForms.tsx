@@ -13,6 +13,7 @@ import {
   savePerson,
   saveTax,
   toPay,
+  type Cut,
   type Person,
   type Salary,
   type TaxReport,
@@ -20,7 +21,7 @@ import {
 import { amount, typedNumber } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
-import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
+import { ChoiceField, NumberField, PhoneField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row } from "./parts";
 import { DayField, MethodField } from "./SaleForms";
 
@@ -57,7 +58,7 @@ export function PersonForm({ person, currency, busy, setBusy }: Money & { person
       <TextField label="Name" value={name} maxLength={80} autoFocus={person === null} onChange={setName} />
       <div className="flex gap-3">
         <TextField label="Work" value={job} maxLength={60} onChange={setJob} />
-        <TextField label="Phone" value={phone} maxLength={30} onChange={setPhone} />
+        <PhoneField value={phone} onChange={setPhone} />
       </div>
       <NumberField label="Salary for one month" value={salary} after={currency} onChange={setSalary} />
       <div className="flex gap-3">
@@ -135,12 +136,20 @@ export function AdvanceForm({ person, currency, busy, setBusy }: Money & { perso
   );
 }
 
+const CUTS: readonly { how: Cut["how"]; label: string; hint: string }[] = [
+  { how: "days", label: "For the days not worked", hint: "One day of salary for each absent day" },
+  { how: "none", label: "Nothing, full salary", hint: "The absent days are paid" },
+  { how: "own", label: "My own amount", hint: "You write how much is cut" },
+];
+
 /** month: chosen here unless the list of a month opened it. children: what stands above the fields until the card is shown */
 export function PaySalaryForm({ id, month: fixed, currency, busy, setBusy, children }: Money & { id: string; month: string | null; children?: ReactNode }) {
   const months = lastMonths(13);
   // until the last week the salary that is due is the one of the month before
   const [month, setMonth] = useState(fixed ?? months[Number(today().slice(8)) < 24 ? 1 : 0]!.key);
   const [bonus, setBonus] = useState("");
+  const [how, setHow] = useState<Cut["how"]>("days");
+  const [own, setOwn] = useState("");
   const [method, setMethod] = useState<Method>("cash");
   const [date, setDate] = useState(today);
   const checked = useChecked(setBusy, closeDialog);
@@ -150,19 +159,27 @@ export function PaySalaryForm({ id, month: fixed, currency, busy, setBusy, child
       busy={busy}
       onCheck={() => {
         const extra = typedNumber(bonus);
+        const off = how === "own" ? typedNumber(own) : null;
         if (Number.isNaN(extra)) checked.setError("Bonus: write only a number.");
+        else if (how === "own" && (off === null || Number.isNaN(off) || off < 0)) checked.setError("Write how much you cut, as a number.");
         else if (date === "") checked.setError("Choose the day.");
-        else void checked.check((request) => checkSalary(request, id, { month, bonus: extra, method, date }));
+        else void checked.check((request) => checkSalary(request, id, { month, bonus: extra, method, date, cut: { how, amount: off } }));
       }}
     >
       {children}
       {fixed === null && <ChoiceField label="Month" value={monthLabel(month)} choices={months.map((item) => ({ label: item.label, on: item.key === month, pick: () => setMonth(item.key) }))} />}
+      <ChoiceField
+        label="Cut from the salary"
+        value={CUTS.find((item) => item.how === how)!.label}
+        choices={CUTS.map((item) => ({ label: item.label, hint: item.hint, on: item.how === how, pick: () => setHow(item.how) }))}
+      />
+      {how === "own" && <NumberField label="How much do you cut?" value={own} after={currency} onChange={setOwn} />}
       <NumberField label="Bonus, if any" value={bonus} after={currency} onChange={setBonus} />
       <div className="flex gap-3">
         <MethodField value={method} onPick={setMethod} />
         <DayField label="Day" value={date} max={today()} onChange={setDate} />
       </div>
-      <p className="text-[12.5px] leading-[1.45] text-text-secondary">dYna cuts absent days and advance. You see everything before you save.</p>
+      <p className="text-[12.5px] leading-[1.45] text-text-secondary">You decide what is cut. An advance is taken off too. You see everything before you save.</p>
     </CheckedForm>
   );
 }
@@ -177,11 +194,11 @@ export function SalaryDetails({ salary, leader, ...form }: Money & { salary: Sal
   const days = (count: number) => `${amount(count)} ${count === 1 ? "day" : "days"}`;
   const rows: [string, string][] = [
     ["Salary", amount(off.salary)],
-    ...(off.off_not_here > 0 ? [[`Not here, ${days(salary.days_not_here)}`, minus(off.off_not_here)] as [string, string]] : []),
-    ...(off.off_absent > 0 ? [[`Absent, ${days(salary.days_absent)}`, minus(off.off_absent)] as [string, string]] : []),
+    ...(off.off_not_here > 0 ? [[`Did not work here yet or no longer, ${days(salary.days_not_here)}`, minus(off.off_not_here)] as [string, string]] : []),
+    ...(off.off_absent > 0 ? [[`Cut for ${days(salary.days_absent)} absent`, minus(off.off_absent)] as [string, string]] : []),
     ...(paid !== null && paid.bonus > 0 ? [["Bonus", `+${amount(paid.bonus)}`] as [string, string]] : []),
     ...(advance > 0 ? [["Advance cut", minus(advance)] as [string, string]] : []),
-    [paid === null ? "To pay" : "Paid", amount(toPay(salary))],
+    [paid === null ? "Salary to give" : "Salary given", amount(toPay(salary))],
     ...(paid === null ? [] : [["Day", dayLabel(paid.day)], ...(paid.method === null ? [] : [["Paid by", PLACE[paid.method]]]), ["By", paid.by]] as [string, string][]),
   ];
   const sheet = (

@@ -6,8 +6,10 @@ import { MAX_MONEY, money, priceRange, qty, roundMoney, roundQty } from "./rules
 import { findUnit } from "./rules/units.js";
 import { billRows } from "./rules/billRows.js";
 import { bySize, manyName, warnTogether } from "./rules/variants.js";
+import { countText } from "./rules/lineText.js";
 import { clean, customerOf, NO_DAY, NO_PERSON, orNull, priced, sale, squash } from "./salesWork.js";
 import type { Customer, RateItem, RateList } from "./store.js";
+import { freeOf, heldText } from "./thaanWork.js";
 import type { Desk, WorkedOut } from "./workOut.js";
 
 /** The cards of orders, price offers, special prices and areas. */
@@ -19,20 +21,20 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
   const { currency } = desk;
   if (!isDay(input.date) || (forDay !== null && !isDay(forDay))) return NO_DAY;
   if (forDay !== null && forDay < input.date) return problem("wrong_dates", `${shortDay(forDay)} is already over.`, "Ask which day is meant.");
-  const ready = await priced(input, buyer, desk, card);
+  const ready = await priced(input, buyer, desk, card, false);
   if ("problem" in ready) return ready;
   const { lines, leaving, rates } = ready;
   const total = roundMoney(lines.reduce((sum, line) => sum + line.total, 0));
   if (total > MAX_MONEY) return problem("wrong_quantity", "This total is too large.", "Ask for the quantities and prices again.");
-  const promised = await desk.shop.promised(leaving.map(({ product }) => product.id));
+  const { parts } = ready.shelf;
   const short: string[] = [];
   const missing = leaving.flatMap(({ product, base }) => {
-    const others = promised[product.id] ?? 0;
-    return base <= product.stock - others - (product.with_others ?? 0) ? [] : [{ ...product, others }];
+    const free = freeOf(product, parts[product.id]);
+    return base <= free ? [] : [{ ...product, part: parts[product.id], short: roundQty(base - Math.max(free, 0)) }];
   });
   short.push(...missing.map((product) => product.name));
   card.warnings.push(...warnTogether(missing,
-    ({ name, stock, base_unit, others, with_others }) => `${name}: ${qty(Math.max(stock, 0))} ${base_unit} are in stock${with_others ? `, ${qty(with_others)} ${base_unit} of them are with another shop` : ""}${others > 0 ? `, and ${qty(others)} ${base_unit} are promised in other orders` : ""}.`,
+    ({ name, stock, base_unit, with_others, part, short: lack }) => `${name}: ${qty(lack)} ${base_unit} short. ${qty(Math.max(stock, 0))} ${base_unit} are in stock${with_others ? `, ${qty(with_others)} ${base_unit} of them are with another shop` : ""}${part !== undefined && part.held > 0 ? `, and ${qty(part.held)} ${base_unit} are held for other orders (${heldText(part, base_unit)})` : ""}.`,
     (name, parts) => `${name}: not enough in stock for ${parts}.`));
   if (buyer === null) card.lines.push({ label: "Customer", value: "Without a name" });
   if (forDay !== null) card.lines.push({ label: forLabel, value: shortDay(forDay) });
@@ -58,7 +60,7 @@ export async function order(input: OrderInput, desk: Desk): Promise<WorkedOut | 
   const card = emptyCard("Save this order?", buyer.name);
   const made = await offer(input, buyer, input.deliver_on, "Wanted on", card, desk);
   if ("problem" in made) return made;
-  return { payload: made.payload, card, facts: { customer: buyer.name, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short, stock_and_balance: "do not change until you give the goods" } };
+  return { payload: made.payload, card, facts: { customer: buyer.name, price_kind: input.price_kind, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short, stock_and_balance: "do not change until you give the goods" } };
 }
 
 export async function quotation(input: QuotationInput, desk: Desk): Promise<WorkedOut | Problem> {
@@ -81,10 +83,12 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     const card = emptyCard("Cancel this order?", old.person.name);
     card.lines.push({ label: "Order", value: String(old.no) }, { label: "Taken on", value: shortDay(old.day) });
     if (old.for_day !== null) card.lines.push({ label: "Wanted on", value: shortDay(old.for_day) });
+    const units = new Map((await desk.shop.products([...new Set(old.items.map((line) => line.product_id))])).map((item) => [item.id, item.base_unit]));
+    const lineCount = (line: (typeof old.items)[number]) => countText(line.qty, line.unit, line.base_qty, units.get(line.product_id) ?? line.unit);
     card.table = {
       columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Amount", number: true }],
-      rows: billRows(old.items, (line) => [line.name, `${qty(line.qty)} ${line.unit}`, money(line.net, currency)],
-        (set) => [set.name, `${qty(set.qty)} set`, money(set.qty * set.price, currency)], (line, name) => [name, `${qty(line.qty)} ${line.unit}`, ""]), more: 0,
+      rows: billRows(old.items, (line) => [line.name, lineCount(line), money(line.net, currency)],
+        (set) => [set.name, `${qty(set.qty)} set`, money(set.qty * set.price, currency)], (line, name) => [name, lineCount(line), ""]), more: 0,
     };
     card.total = { label: "Total", value: money(old.total, currency) };
     return { payload: { order_no: old.no, status: "cancelled", sale: null }, card, facts: { order_no: old.no, customer: old.person.name, total: old.total, status: "cancelled" } };
@@ -99,8 +103,8 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     }
   }
   const made = await sale({
-    person_id: old.person.id, price_kind: old.price_kind, bill_discount: null, paid: input.paid, paid_percent: input.paid_percent ?? null, method: input.method, due_on: null, date: input.date, note: old.note,
-    items: old.items.map(({ product_id, qty: count, unit, price, discount, net, set }) => ({ product_id, qty: count, unit, price, discount, ...(set === undefined ? {} : { as_set: { ...set, total: net } }) })),
+    person_id: old.person.id, price_kind: old.price_kind, bill_discount: null, paid: input.paid, paid_percent: input.paid_percent ?? null, method: input.method, due_on: null, date: input.date, note: old.note, of_order: true,
+    items: old.items.map(({ product_id, qty: count, unit, price, discount, net, set }) => ({ product_id, qty: count, unit, price, discount, fixed: true, stock: input.stock?.find((one) => one.product_id === product_id) ?? null, ...(set === undefined ? {} : { as_set: { ...set, total: net } }) })),
   }, desk);
   if ("problem" in made) return made;
   const card: Card = { ...made.card, title: "Deliver this order?", lines: [{ label: "Order", value: String(old.no) }, ...made.card.lines] };
@@ -161,8 +165,8 @@ export async function rateList(input: RateListInput, desk: Desk): Promise<Worked
   }
   const normal = (item: Changed) => Math.max(item.retail ?? 0, item.wholesale ?? 0);
   card.warnings.push(
-    ...warnTogether(changes.filter((item) => typeof item.cost === "number" && item.price < item.cost), (item) => `${item.name}: ${show(item.price)} is below the buy price ${show(item.cost!)}.`,
-      (style, parts) => `${style}: this price is below the buy price for ${parts}.`),
+    ...warnTogether(changes.filter((item) => typeof item.cost === "number" && item.price < item.cost), (item) => `${item.name}: ${show(item.price)} is below the purchase rate ${show(item.cost!)}.`,
+      (style, parts) => `${style}: this price is below the purchase rate for ${parts}.`),
     ...warnTogether(changes.filter((item) => normal(item) > 0 && item.price > normal(item)), (item) => `${item.name}: ${show(item.price)} is above the normal price ${show(normal(item))}.`,
       (style, parts) => `${style}: this price is above the normal price for ${parts}.`),
   );

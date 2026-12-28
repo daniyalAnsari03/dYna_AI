@@ -96,7 +96,7 @@ export const SECTION_GROUPS: readonly { title: string; items: readonly { key: Se
     title: "Selling",
     items: [
       { key: "sales", label: "Sales & returns" },
-      { key: "customers", label: "Customers & udhaar" },
+      { key: "customers", label: "Customers & credit" },
       { key: "orders", label: "Orders & delivery" },
       { key: "quotations", label: "Price offers & price lists" },
       { key: "salesmen", label: "Salesmen & areas" },

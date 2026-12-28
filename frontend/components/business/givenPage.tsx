@@ -4,11 +4,10 @@ import { useState, type ReactNode } from "react";
 import { openDialog } from "@/lib/businessDialogs";
 import { awayText, givenText, givesGoods, listGiven, moveText, type Given, type GivenList } from "@/lib/businessGiven";
 import { dayLabel } from "@/lib/businessSales";
-import { colourIn } from "@/lib/businessStyles";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { Bar, Empty, Filter, Head, Lines, More, PressTable, usePages } from "./listParts";
 import { BOX, ErrorLine, GHOST_BTN } from "./parts";
-import { Dot } from "./variantParts";
+import { Named } from "./variantParts";
 import { Leave, WithBusiness } from "./WithBusiness";
 
 /** Which shop has goods of this shop to show, and what became of them. */
@@ -44,11 +43,12 @@ function Ends({ row, wide = false }: { row: Given; wide?: boolean }) {
     </span>
   );
 }
-const Goods = ({ name }: { name: string }) => (
-  <span className="inline-flex max-w-full items-center gap-2">
-    <Dot colour={colourIn(name)} />
-    <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-  </span>
+/** The note stands under the shop, so nobody has to open the row for it. */
+const Shop = ({ row }: { row: Given }) => (
+  <>
+    {row.person}
+    {row.note !== null && <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{row.note}</span>}
+  </>
 );
 
 function GivenGoods() {
@@ -91,8 +91,9 @@ function GivenGoods() {
                     <span className="min-w-0">
                       <span className="block font-medium [overflow-wrap:anywhere]">{row.person}</span>
                       <span className="mt-0.5 block text-[13.5px] text-text-secondary">
-                        <Goods name={row.name} />
+                        <Named name={row.name} />
                       </span>
+                      {row.note !== null && <span className="mt-0.5 block text-[13px] text-text-secondary [overflow-wrap:anywhere]">{row.note}</span>}
                     </span>
                     <span className="shrink-0 text-right text-[14px] tabular-nums">
                       {quantity(row)}
@@ -109,7 +110,7 @@ function GivenGoods() {
               rows={list.rows.map((row) => ({
                 key: row.id,
                 open: () => open(row),
-                cells: [row.person, <Goods key="goods" name={row.name} />, quantity(row), <span key="day" className="whitespace-nowrap">{dayLabel(row.day)}</span>, end(row)],
+                cells: [<Shop key="shop" row={row} />, <Named key="goods" name={row.name} />, quantity(row), <span key="day" className="whitespace-nowrap">{dayLabel(row.day)}</span>, end(row)],
               }))}
             />
           )}

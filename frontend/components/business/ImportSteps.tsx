@@ -27,9 +27,9 @@ const FIELD_NAME: Record<Field, string> = {
   category: "Category",
   unit: "Unit",
   qty: "Stock",
-  cost: "Buy price",
-  retail: "Retail price",
-  wholesale: "Wholesale price",
+  cost: "Purchase rate",
+  retail: "Retail rate",
+  wholesale: "Wholesale rate",
 };
 const NOT_THERE = "Not in the file";
 
@@ -118,7 +118,7 @@ export default function ImportSteps({ variants, busy, setBusy }: { variants: boo
           <IconBox name="file" />
           <span className="font-medium">{busy ? "Reading the file…" : "Choose an Excel file"}</span>
           <span className="max-w-[300px] text-[13px] leading-[1.5] text-text-secondary">
-            Put one product in each line. On the top line write Name, Stock, Buy price, Retail price. {variants && "Clothes: one line for each size and colour, and write Size and Colour on the top line too. "}Up to 2,000 {variants ? "lines" : "products"}. Excel file (.xlsx), 3 MB.
+            Put one product in each line. On the top line write Name, Stock, Purchase rate, Retail rate. {variants && "Clothes: one line for each size and colour, and write Size and Colour on the top line too. "}Up to 2,000 {variants ? "lines" : "products"}. Excel file (.xlsx), 3 MB.
           </span>
         </button>
         <ErrorLine>{error}</ErrorLine>

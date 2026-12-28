@@ -26,6 +26,8 @@ You turn records into one clear finding. The person wants to know what to do tom
 | the record of each person, who gives discount | `get_person_report` |
 | which sales were too cheap | `list_checks` |
 | Excel or PDF of a report | `make_report_file` |
+| every detail of the business at once | `get_full_detail`, once |
+| the stock of every colour of all products | `list_every_part` |
 
 ## What the figures mean
 

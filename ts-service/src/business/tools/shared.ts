@@ -4,42 +4,65 @@ import { weOwe, type Customer, type Product, type Style } from "../store.js";
 import { defineTool, type Answer, type Run, type Show } from "../registry.js";
 import { lengthUnit } from "../rules/units.js";
 import { gridTable } from "../styleWork.js";
-import { goodsTable, peopleTable, supplierTable, type View } from "../views.js";
-import { ALL, BOOKS } from "./fields.js";
+import { roundQty } from "../rules/money.js";
+import { freeOf, heldText, sizesText, thaanUnit, which, type StockPart, type StockParts } from "../thaanWork.js";
+import { coloursOf, goodsTable, partsTable, peopleTable, supplierTable, type View } from "../views.js";
+import { ALL, BOOKS, SELLERS } from "./fields.js";
 import { setsFor } from "./goods.js";
 import { liesIn } from "./reading.js";
 
-/** Goods that another shop has to show: in stock, but not free. */
-const awayForModel = ({ stock, with_others }: Product) =>
-  (with_others === undefined ? {} : { of_these_with_other_shops: with_others, free_to_sell: Math.round((stock - with_others) * 1000) / 1000 });
+/** What is not free, by order and by shop, and at which purchase rates the rest was bought. */
+function stockForModel(product: Product, part: StockPart | undefined) {
+  const { with_others } = product;
+  const held = part?.held ?? 0;
+  const groups = part?.groups ?? [];
+  const divided = groups.some((group) => group.thaans.length > 0);
+  return {
+    ...(with_others === undefined ? {} : { of_these_with_other_shops: with_others }),
+    ...(held === 0 ? {} : { held_in_open_orders: held, these_orders: heldText(part!, product.base_unit) }),
+    ...(with_others === undefined && held === 0 ? {} : { free_to_sell: freeOf(product, part) }),
+    ...(groups.length < 2 && !divided ? {} : {
+      stock_by_purchase_rate: groups.map((group, at) => {
+        const loose = roundQty(group.lots.reduce((sum, lot) => sum + lot.loose, 0));
+        return {
+          stock: which(groups, at) ?? "all", ...(group.cost === undefined ? {} : { purchase_rate: group.cost ?? "not known" }), quantity: group.qty,
+          ...(group.thaans.length === 0 ? {} : { thaans: sizesText(group.thaans.map((thaan) => thaan.gaz), product.base_unit) }),
+          ...(loose > 0 && thaanUnit(product) !== null ? { not_divided_into_thaans: loose } : {}),
+        };
+      }),
+    }),
+  };
+}
 
 /** A product as the model reads it: names that explain themselves, no field that its role may not see. */
-export const forModel = (product: Product) => ({
+export const forModel = (product: Product, part?: StockPart) => ({
   product_id: product.id,
   name: product.name,
   other_names: product.nicknames,
   category: product.category,
   base_unit: product.base_unit,
   bigger_units: product.units.map((unit) => ({ unit: unit.name, holds: unit.contains, of: product.base_unit })),
-  in_stock: product.stock, ...awayForModel(product),
+  in_stock: product.stock, ...stockForModel(product, part),
+  ...(product.description ? { description: product.description } : {}),
   stock_state: product.state,
   low_stock_at: product.low_stock_at,
-  retail_price_per_base_unit: product.retail,
-  wholesale_price_per_base_unit: product.wholesale,
-  ...(product.cost === undefined ? {} : { buy_price_per_base_unit: product.cost }),
+  retail_rate_per_base_unit: product.retail,
+  wholesale_rate_per_base_unit: product.wholesale,
+  ...(product.cost === undefined ? {} : { newest_purchase_rate_per_base_unit: product.cost }),
 });
 
 /** A product in sizes and colours: every size and colour is a product of its own, with its own id and stock. */
-export const styleForModel = (style: Style, places: (id: string) => Record<string, unknown> = () => ({})) => {
+export const styleForModel = (style: Style, places: (id: string) => Record<string, unknown> = () => ({}), parts: StockParts = {}) => {
   const first = style.rows[0];
   const length = first === undefined ? null : lengthUnit(first);
   return {
     style_id: style.id, name: style.name, category: style.category, sizes: style.sizes, colours: style.colours, base_unit: first?.base_unit ?? "piece",
     other_units: [...(first?.units ?? []), ...(length === null ? [] : [length])].map((unit) => ({ unit: unit.name, holds: unit.contains, of: first!.base_unit })),
+    ...(style.description ? { description: style.description } : {}),
     in_stock_all_together: Math.round(style.rows.reduce((sum, row) => sum + row.stock, 0) * 1000) / 1000,
     sizes_and_colours: style.rows.map((row) => ({
-      product_id: row.id, ...(row.colour === null ? {} : { colour: row.colour }), ...(row.size === null ? {} : { size: row.size }), in_stock: row.stock, ...awayForModel(row),
-      retail_price: row.retail, wholesale_price: row.wholesale, ...(row.cost === undefined ? {} : { buy_price: row.cost }), ...places(row.id),
+      product_id: row.id, ...(row.colour === null ? {} : { colour: row.colour }), ...(row.size === null ? {} : { size: row.size }), in_stock: row.stock, ...stockForModel(row, parts[row.id]),
+      retail_rate: row.retail, wholesale_rate: row.wholesale, ...(row.cost === undefined ? {} : { newest_purchase_rate: row.cost }), ...places(row.id),
     })),
     choose: "Each entry of sizes_and_colours is one product_id. To sell, buy or count one, take it only when the person named its colour and its size; when one of them is missing and there is more than one to choose from, ask once for everything that is missing. A new price is different: without a colour it is for every colour, so do not ask. Compare sizes letter by letter: XL is not XXL.",
   };
@@ -49,7 +72,7 @@ export const styleForModel = (style: Style, places: (id: string) => Record<strin
 const gridView = (style: Style): View => {
   const { columns, rows } = gridTable(style, style.rows, (row) => amount(row.stock), (mine) => amount(mine.reduce((sum, row) => sum + row.stock, 0)));
   const all = style.rows.reduce((sum, row) => sum + row.stock, 0);
-  return { type: "table", title: style.name, note: `In stock: ${amount(Math.round(all * 1000) / 1000)} ${style.rows[0]?.base_unit ?? ""}`.trim(), columns, rows, marks: rows.map(() => null), total: rows.length };
+  return { type: "table", title: style.name, note: `In stock: ${amount(Math.round(all * 1000) / 1000)} ${style.rows[0]?.base_unit ?? ""}`.trim(), columns, rows, marks: rows.map(() => null), total: rows.length, ...coloursOf(rows.map((row) => (style.colours.includes(String(row[0])) ? [String(row[0])] : []))) };
 };
 
 export function remember(run: Run, products: readonly Pick<Product, "id" | "name">[]): void {
@@ -77,6 +100,58 @@ export function numberedName(query: string, said: string): string | null {
   return number === undefined ? null : `${query.trim()} ${number}`;
 }
 
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** How many pairs of letters two names share, 0 to 1. */
+export function alike(a: string, b: string): number {
+  const pairs = (text: string) => letters(text).split(" ").flatMap((word) => (word.length < 2 ? [word] : [...word].slice(1).map((letter, at) => `${word[at]}${letter}`)));
+  const [x, y] = [pairs(a), pairs(b)];
+  const rest = [...y];
+  const same = x.filter((pair) => {
+    const at = rest.indexOf(pair);
+    if (at >= 0) rest.splice(at, 1);
+    return at >= 0;
+  }).length;
+  return x.length + y.length === 0 ? 0 : (2 * same) / (x.length + y.length);
+}
+
+async function categoryLike(run: Run, query: string): Promise<Record<string, unknown> | null> {
+  if (!["owner", "manager", "salesman"].includes(run.mine.me.role) || !run.mine.shop.sections.includes("stock")) return null;
+  const { categories } = await run.shop.goods({ filter: "all", category: null, query: null, limit: 1, offset: 0 });
+  const [best] = categories.map((name) => ({ name, fit: letters(name) === letters(query) ? 1 : alike(name, query) })).sort((a, b) => b.fit - a.fit);
+  if (best === undefined || best.fit < 0.6) return null;
+  const { rows, total } = await run.shop.goods({ filter: "all", category: best.name, query: null, limit: 12, offset: 0 });
+  if (rows.length === 0) return null;
+  remember(run, rows.map((row) => ({ id: row.id, name: "rows" in row ? `${row.name} (style_id, all sizes and colours)` : row.name })).reverse());
+  return {
+    is: `a category of this shop, not a product: ${best.name}`,
+    in_this_category: rows.map((row) => ("rows" in row
+      ? { style_id: row.id, name: row.name, colours: row.colours, sizes: row.sizes, in_stock: roundQty(row.rows.reduce((sum, part) => sum + part.stock, 0)), base_unit: row.rows[0]?.base_unit ?? "piece" }
+      : { product_id: row.id, name: row.name, in_stock: row.stock, base_unit: row.base_unit })),
+    products_in_it: total,
+    next: total === 1 ? "There is one product in it, so that one is meant. Call find_product with its name." : "Offer these names and ask which one is meant, in one short question together with everything else that is missing. Never say that it is not in the shop.",
+  };
+}
+
+/** Only for the full detail: every colour on its own row. */
+export const listEveryPart = defineTool({
+  name: "list_every_part", does: "read", agents: ["reports"], short: "list every size and colour of every product on a row of its own",
+  description:
+    "Lists every size and every colour of all products on a row of its own, with its stock and its rates. " +
+    "Use it for 'show the stock of every colour' of the whole shop. " +
+    "Do not use it for one product (find_product) or for a list of products (list_products). " +
+    "Nothing has to be called first. " +
+    "It returns the number of products and of rows; the rows are on the screen.",
+  input: { limit: z.number().int().min(1).max(100).describe("How many products; take 100."), offset: z.number().int().min(0).describe("Products to skip; 0 for the first page.") },
+  show: ["table"], roles: SELLERS, sections: ["variants"], step: 2,
+  example: { say: "show the stock of every colour of all products", input: { limit: 100, offset: 0 } },
+  busy: "Reading every colour",
+  async run({ limit, offset }, run) {
+    const { rows, total } = await run.shop.goods({ filter: "all", category: null, query: null, limit, offset });
+    const parts = rows.flatMap((row) => ("rows" in row ? row.rows : [row]));
+    return { data: { products: total, complete: offset + rows.length >= total, rows_on_the_screen: parts.length, out_of_stock: parts.filter((row) => row.state === "out").length }, view: partsTable(await run.shop.withRates(rows), total, run.mine.shop.currency) };
+  },
+});
+
 export const findProduct = defineTool({
   name: "find_product",
   does: "read",
@@ -85,9 +160,10 @@ export const findProduct = defineTool({
   description:
     "Finds products of this shop by name, nickname or code, also when the word is misspelled. " +
     "Use it for every product a person names: to answer a question about its stock or price, and always before a tool that needs a product_id. " +
+    "With table it draws the product with stock and rates: take that for 'show me the mugs' and 'X dikhao'. " +
     "Do not use it to show a whole list or a category; list_products does that. " +
     "Nothing has to be called first. Search with the bare name in Latin letters, without amounts, units or prices. A number can belong to the name: 'mug 5 ke 3 piece' is 3 pieces of the product 'mug 5'; if nothing is found, try once more with a shorter or differently spelled name. " +
-    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1, and lies_in with the quantity in each place when the shop has several places. in_stock answers how many there are; free_to_sell is there only when other shops have some of it to show, and is then what can be sold. The prices answer what it costs. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
+    "It returns the best matches first, each with product_id, units, stock, prices and match from 0 to 1, and lies_in with the quantity in each place when the shop has several places. in_stock answers how many there are; free_to_sell is there when orders or other shops hold some of it, and is then what can be sold. stock_by_purchase_rate is there when goods came at different purchase rates or lie in thaans: it names the old and the new stock with rate, quantity and thaans. The rates answer what it costs. When the word is no product but a category, in_this_category holds the products of it: offer these and ask which one. One row with match 0.9 or more, clearly ahead of the next, is the product; with two close rows ask which one is meant.",
   input: {
     query: z.string().min(1).max(100).describe("The name as the person said it, without amounts and units: from '5 dozen blue mugs' take 'blue mug', from '3 piece of mug 5' take 'mug 5'."),
     limit: z.number().int().min(1).max(10).describe("How many matches to get. Take 5; more only when the person wants to choose."),
@@ -102,7 +178,7 @@ export const findProduct = defineTool({
     text: "A product in sizes and colours is ONE row with a style_id and the list sizes_and_colours, where every size and colour has its own product_id, stock and price. " +
       "Search with the name alone: from 'blue lawn suit M' take 'lawn suit', from 'shirt 40 ke 2 piece' take 'shirt', because 40 can be a size. " +
       "sets holds the sets with this name or with this product inside, each with its set_id, its price and how many full sets can be sold now. " +
-      "With show table and one clear product it draws the grid of its stock, colours down and sizes across: take this for 'what is left of the lawn suit'.",
+      "With show table and one clear product it draws the grid of its stock, colours down and sizes across: take this for 'what is left of the lawn suit', 'lawn suit dikhao' and 'which colours does it have'.",
   },
   async run({ query, limit }, run, show) {
     const longer = numberedName(query, run.said);
@@ -115,20 +191,24 @@ export const findProduct = defineTool({
     const clear = rows.filter((row) => row.match >= 0.8);
     remember(run, clear.slice(0, 5).map((row) => (row.style_id === undefined ? row : { id: row.style_id, name: `${row.style} (style_id, all sizes and colours)` })).reverse());
     const sets = await setsFor(run, query, clear);
-    if (rows.length === 0) return { data: { rows: [], ...(sets.length === 0 ? {} : { sets }), checked: `all products of the shop for "${query}"` } };
+    // "Bumper Shafon" is no product but the category that holds five of them
+    const category = clear.length === 0 ? await categoryLike(run, query) : null;
+    if (category !== null) return { data: { ...category, ...(sets.length === 0 ? {} : { sets }) } };
+    if (rows.length === 0) return { data: { rows: [], ...(sets.length === 0 ? {} : { sets }), checked: `all products and categories of the shop for "${query}"` } };
     const places = await liesIn(run, rows);
     const styleIds = [...new Set(rows.flatMap((row) => row.style_id ?? []))];
     const styles = new Map((styleIds.length === 0 ? [] : await run.shop.styles(styleIds)).map((style) => [style.id, style]));
     const goods = rows.map((row) => styles.get(row.style_id ?? "") ?? row);
+    const parts = await run.shop.parts([...new Set(goods.flatMap((row) => ("rows" in row ? row.rows : [row])).map((row) => row.id))].slice(0, 100));
     const [first] = goods;
     const single = first !== undefined && "rows" in first && (rows.length === 1 || (rows[0]!.match >= 0.9 && rows[1]!.match < 0.9)) ? first : null;
     return {
       data: { rows: rows.map((row) => {
         const style = row.style_id === undefined ? undefined : styles.get(row.style_id);
-        return style === undefined ? { ...forModel(row), ...places(row.id), match: row.match } : { ...styleForModel(style, places), match: row.match };
+        return style === undefined ? { ...forModel(row, parts[row.id]), ...places(row.id), match: row.match } : { ...styleForModel(style, places, parts), match: row.match };
       }), ...(sets.length === 0 ? {} : { sets }), total_count: rows.length, complete: rows.length < limit,
         ...(exact[0] === undefined ? {} : { note: `The message says "${longer}" and a product has exactly this name, so it is the first row. Only when the number can just as well be the amount, ask which one is meant.` }) },
-      ...(show === "table" ? { view: single === null ? goodsTable("Products", goods, rows.length, run.mine.shop.currency, null) : gridView(single) } : {}),
+      ...(show === "table" ? { view: single === null ? goodsTable("Products", await run.shop.withRates(goods), rows.length, run.mine.shop.currency, null) : gridView(single) } : {}),
     };
   },
 });

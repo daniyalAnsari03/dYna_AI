@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { Attention, Cell, ChartView, Column, Mark, Tile, View } from "@/lib/businessWork";
+import { hueOf } from "@/lib/businessColours";
 import { PART } from "@/lib/businessSales";
+import { coloursIn } from "@/lib/businessStyles";
 import { FileCard } from "./FileCard";
 import { BOX, IconBox, Pill, Row } from "./parts";
 import ReportChart from "./ReportChart";
@@ -21,13 +23,41 @@ export function CellText({ value }: { value: Cell }) {
   );
 }
 
+/** The colours of the goods in a row; a name without a known shade shows its first letter. */
+export function Shades({ colours }: { colours: readonly string[] }) {
+  const few = colours.slice(0, 4);
+  return (
+    <span aria-hidden="true" className={`flex shrink-0 ${colours.length > 1 ? "-space-x-1" : ""}`}>
+      {few.map((colour) => {
+        const hue = hueOf(colour);
+        return (
+          <span key={colour} title={colour} className="grid size-[14px] place-items-center rounded-full border border-outline bg-sel text-[8px] font-semibold leading-none" style={hue === undefined ? undefined : { background: hue }}>
+            {hue === undefined && colour.slice(0, 1).toUpperCase()}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 export function MarkPill({ mark, long = false }: { mark: Mark; long?: boolean }) {
   if (mark === null) return null;
   return <Pill tone="bad">{mark === "expired" ? "Expired" : mark === "out" ? "Out" : long ? "Low stock" : "Low"}</Pill>;
 }
 
+/** The columns that hold the names of products. */
+const GOODS: ReadonlySet<string> = new Set(["Product", "In 1 set", "Removed from stock", "Back into stock"]);
+
 /** The rows slide sideways where the screen is too narrow for all columns. */
-export function DataTable({ columns, rows, marks, label }: { columns: Column[]; rows: Cell[][]; marks?: Mark[]; label: string }) {
+export function DataTable({ columns, rows, marks, colours, label }: { columns: Column[]; rows: Cell[][]; marks?: Mark[]; colours?: readonly (readonly string[])[]; label: string }) {
+  // every list of products shows the small boxes of its colours, also where the server sent only names
+  const goods = columns.findIndex((column) => GOODS.has(column.label));
+  const shades = (row: Cell[], at: number): readonly string[] => {
+    const own = colours?.[at] ?? [];
+    const name = row[goods];
+    return own.length > 0 || typeof name !== "string" ? own : coloursIn(name);
+  };
+  const at0 = Math.max(goods, 0);
   const marked = marks?.some((mark) => mark !== null) ?? false;
   const cell = (index: number) =>
     `px-[9px] first:pl-[17px] last:pr-[17px] max-lg:first:pl-4 max-lg:last:pr-4 ${columns[index]?.number ? "text-right tabular-nums whitespace-nowrap" : "text-left"}`;
@@ -52,8 +82,15 @@ export function DataTable({ columns, rows, marks, label }: { columns: Column[]; 
           {rows.map((row, at) => (
             <tr key={at} className={typeof row[0] === "string" && row[0].startsWith(PART) ? "h-[30px] text-[12.5px] text-text-secondary [&>td]:!py-0.5 [&>td:first-child]:!pl-8 [&>td:first-child]:!font-normal" : "h-[42px] border-t border-row-line first:border-t-0"}>
               {row.map((value, index) => (
-                <td key={index} className={`py-2 ${cell(index)} ${index === 0 ? "min-w-[110px] font-medium [overflow-wrap:anywhere]" : ""}`}>
-                  <CellText value={value} />
+                <td key={index} className={`py-2 ${cell(index)} ${index === 0 ? "min-w-[110px] font-medium [overflow-wrap:anywhere]" : typeof value === "string" && /^\d{1,2} \p{L}{3} \d{4}$/u.test(value) ? "whitespace-nowrap" : typeof value === "string" && / per | \(/.test(value) ? "max-sm:whitespace-normal" : ""}`}>
+                  {index === at0 && shades(row, at).length > 0 ? (
+                    <span className="flex items-center gap-2">
+                      <Shades colours={shades(row, at)} />
+                      <span className="min-w-0"><CellText value={value} /></span>
+                    </span>
+                  ) : (
+                    <CellText value={value} />
+                  )}
                 </td>
               ))}
               {marked && (
@@ -129,7 +166,7 @@ export function DataView({ view }: { view: View }) {
           {view.rows.length === 0 ? (
             <p className="px-[17px] py-3.5 text-text-secondary">Nothing here.</p>
           ) : (
-            <DataTable columns={view.columns} rows={view.rows} marks={view.marks} label={view.title} />
+            <DataTable columns={view.columns} rows={view.rows} marks={view.marks} colours={view.colours} label={view.title} />
           )}
           {more > 0 && (
             <p className="border-t border-row-line px-[17px] py-2.5 text-[12.5px] text-text-secondary">

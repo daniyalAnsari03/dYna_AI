@@ -3,6 +3,7 @@ import type { TransferInput, WarehouseInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
 import { MAX_QTY, qty, roundQty } from "./rules/money.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
+import { goesOut, movedTake } from "./thaanWork.js";
 import type { Place, PlaceQty, Product } from "./store.js";
 import type { Desk, WorkedOut } from "./workOut.js";
 
@@ -77,6 +78,9 @@ export async function transfer(input: TransferInput, desk: Desk): Promise<Worked
   if (from.main && base > roundQty(fromQty - (product.with_others ?? 0))) {
     return problem("with_others", `${text(product.with_others!)} of ${product.name} are with another shop. Only ${text(Math.max(roundQty(fromQty - product.with_others!), 0))} can be moved.`, "Say this and ask for a smaller quantity.");
   }
+  const goods = await goesOut([{ product, count, unit, base, choice: input.stock, place: from.main ? null : from.id }], desk.shop, desk.currency, true);
+  if ("problem" in goods) return goods;
+  const take = goods[0] ? movedTake(goods[0], count, unit) : [];
   const after = { from: roundQty(fromQty - base), to: roundQty(toQty + base) };
   const card = emptyCard("Move these goods?", product.name);
   card.lines.push(
@@ -84,10 +88,10 @@ export async function transfer(input: TransferInput, desk: Desk): Promise<Worked
     { label: "From", value: from.name }, { label: "To", value: to.name },
     { label: `In ${from.name}`, value: { from: text(fromQty), to: text(after.from) } },
     { label: `In ${to.name}`, value: { from: text(toQty), to: text(after.to) } },
-    { label: "Stock in all", value: `${text(product.stock)}, no change` },
+    { label: "Stock in all", value: `${text(product.stock)}, no change` }, ...(goods[0]?.lines ?? []),
   );
   return {
-    payload: { id: product.id, qty: base, from_id: from.id, to_id: to.id, from_qty: fromQty, to_qty: toQty },
+    payload: { id: product.id, qty: base, from_id: from.id, to_id: to.id, from_qty: fromQty, to_qty: toQty, ...(take.length === 0 ? {} : { take }) },
     card,
     facts: { name: product.name, moved: base, unit: product.base_unit, from: from.name, from_after: after.from, to: to.name, to_after: after.to, stock_in_all: product.stock },
   };

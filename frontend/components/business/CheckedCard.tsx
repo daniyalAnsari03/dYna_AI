@@ -9,6 +9,7 @@ import { allowCard, denyCard, type ShownCard } from "@/lib/businessWork";
 import { CardContent, CardShell } from "./CardContent";
 import { OkLine, useAnswer } from "./OkParts";
 import { ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
+import { ThaanPicker, useThaanQuestion } from "./ThaanPicker";
 import { halfWritten } from "./variantParts";
 
 /**
@@ -19,6 +20,7 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
   const [card, setCard] = useState<ShownCard | null>(first);
   const [renewed, setRenewed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const asking = useThaanQuestion();
 
   useAnswer(card, setCard);
 
@@ -34,11 +36,19 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
     }
   };
   /** every check is a new card with its own id */
-  const check = (call: (requestId: string) => Promise<{ card: ShownCard }>) =>
+  const send = (call: (requestId: string) => Promise<{ card: ShownCard }>): Promise<void> =>
     work(async () => {
       setRenewed(false);
-      setCard((await call(crypto.randomUUID())).card);
+      try {
+        setCard((await asking.send(() => call(crypto.randomUUID()))).card);
+      } catch (reason) {
+        if (!asking.asked(reason, () => void send(call))) throw reason;
+      }
     });
+  const check = (call: (requestId: string) => Promise<{ card: ShownCard }>) => {
+    asking.fresh();
+    return send(call);
+  };
   const back = () => {
     // the card is not used any more; it would end by itself after a day
     if (card !== null) void denyCard(card).catch(() => undefined);
@@ -65,7 +75,7 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
     work(async () => {
       if (card !== null) setCard((await askFor(card)).card);
     });
-  return { card, renewed, error, setError, check, back, save, ask };
+  return { card, renewed, error, setError, check, back, save, ask, asking };
 }
 
 export type Checked = ReturnType<typeof useChecked>;
@@ -120,6 +130,7 @@ export function CheckedForm({
   children: ReactNode;
 }) {
   if (checked.card !== null) return <CheckedCard checked={checked} busy={busy} saveLabel={saveLabel} />;
+  if (checked.asking.question !== null) return <ThaanPicker asking={checked.asking} busy={busy} />;
   return (
     <form
       className="flex flex-col gap-4"

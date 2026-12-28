@@ -1,7 +1,7 @@
 import { tsRequest } from "./api";
 import type { MyBusiness, Role } from "./business";
 import type { Customer, Method, Page, SaleItem } from "./businessSales";
-import { downloadFile, zone, type ShownCard } from "./businessWork";
+import { downloadFile, zone, send as sendWith, type ShownCard } from "./businessWork";
 
 /** Orders, quotations, price lists and areas of dYna Business: the shapes and the calls. */
 
@@ -28,7 +28,7 @@ export type Order = Omit<OrderRow, "person" | "lines" | "items"> & {
   person: Customer | null;
   note: string | null;
   closed_by: string | null;
-  items: Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "net" | "set">[];
+  items: Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "base_unit" | "price" | "discount" | "net" | "set">[];
 };
 export type OrderForm = {
   kind: OrderKind;
@@ -41,7 +41,7 @@ export type OrderForm = {
   note: string | null;
 };
 export type RateListRow = { id: string; name: string; prices: number; customers: number };
-/** price: of one base unit; cost only for a role that may see buy prices */
+/** price: of one base unit; cost only for a role that may see purchase rates */
 export type RateItem = { product_id: string; name: string; base_unit: string; price: number; retail: number | null; wholesale: number | null; cost?: number | null; style_id?: string; style?: string };
 export type RateList = { id: string; name: string; rev: number; items: RateItem[]; people: { id: string; name: string }[] };
 export type Area = { name: string; customers: number; owed: number; seller_id: string | null; seller: string | null };
@@ -57,7 +57,7 @@ export const hasAreas = (business: MyBusiness) => heads(business) && business.sh
 
 type Made = { card: ShownCard };
 const send = (path: string, requestId: string, body: object) =>
-  tsRequest<Made>(`/business/${path}`, { method: "POST", body: JSON.stringify({ request_id: requestId, ...body }) });
+  sendWith<Made>(`/business/${path}`, "POST", { request_id: requestId, ...body });
 
 export const listOrders = (query: { kind: OrderKind; state: OrderState | "all"; offset: number }) =>
   tsRequest<OrderList>(`/business/orders?${new URLSearchParams({ kind: query.kind, state: query.state, timezone: zone(), limit: "50", offset: String(query.offset) })}`);

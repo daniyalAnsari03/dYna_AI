@@ -3,8 +3,9 @@ import { Day, Id } from "../inputs.js";
 import { defineTool } from "../registry.js";
 import { isDay } from "../rules/dates.js";
 import { checkBill as checked } from "../billCheck.js";
-import { purchaseTable, SUPPLIER_WORDS, supplierLedgerTable } from "../views.js";
-import { BOOKS, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, unit } from "./fields.js";
+import { ledgerWord, purchaseTable, SUPPLIER_WORDS, supplierLedgerTable } from "../views.js";
+import { choiceOf } from "../said.js";
+import { BOOKS, fromStock, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, unit } from "./fields.js";
 import { colourWord, sizeWord } from "./goods.js";
 import { daysOf, WRONG_DAYS } from "./reading.js";
 import { remember, supplierForModel } from "./shared.js";
@@ -116,9 +117,9 @@ export const getSupplierLedger = defineTool({
       data: {
         supplier: supplierForModel(ledger.person), we_owed_at_the_start: ledger.opening, we_owe_at_the_end: ledger.closing,
         total_count: ledger.total, complete: ledger.rows.length >= ledger.total,
-        rows: ledger.rows.map((row) => ({ day: row.day, what: SUPPLIER_WORDS[row.kind], purchase_no: row.purchase_no, amount: row.amount, we_owe_after: row.balance, note: row.note })),
+        rows: ledger.rows.map((row) => ({ day: row.day, what: ledgerWord(SUPPLIER_WORDS, row, row.purchase_no), purchase_no: row.purchase_no, amount: row.amount, we_owe_after: row.balance, note: row.note })),
       },
-      ...(show === "table" ? { view: supplierLedgerTable(ledger, run.mine.shop.currency, daysOf(from, to)) } : {}),
+      ...(show === "table" ? { view: supplierLedgerTable(ledger, run.mine.shop.currency, daysOf(from, to, ledger.rows.map((row) => row.day))) } : {}),
     };
   },
 });
@@ -126,16 +127,17 @@ export const getSupplierLedger = defineTool({
 const purchaseLine = {
   product_id: Id.nullable().describe("The product from find_product; null when it is a new product."),
   qty, unit,
-  cost: money("The buy price as it was said or written, before the discount of the line."),
-  cost_per: per("this buy price"),
+  cost: money("The purchase rate as it was said or written, before the discount of the line."),
+  cost_per: per("this purchase rate"),
   discount: maybeMoney("Discount of this line as an amount of money; null when there is none."),
   expiry: Day.nullable().describe("Expiry date of these goods; null when none is written."),
+  thaans: z.array(z.number().positive().max(1_000_000)).max(500).nullable().describe("Only when the thaans of this line differ: one number per thaan in base units, 25, 25, 18. null when they are equal or nothing was said."),
 };
 const newProduct = {
   name: z.string().min(1).max(120).describe("Name of the new product."),
   category: z.string().max(60).nullable().describe("Category; null when none was said."),
-  retail: maybeMoney("Retail price per base unit; null when none was said."),
-  wholesale: maybeMoney("Wholesale price per base unit; null when none was said."),
+  retail: maybeMoney("Retail rate per base unit; null when none was said."),
+  wholesale: maybeMoney("Wholesale rate per base unit; null when none was said."),
 };
 const purchaseItems = <S extends z.ZodRawShape>(fresh: z.ZodObject<S>, when: string) =>
   z.array(z.object({ ...purchaseLine, new_product: fresh.nullable().describe(when) })).min(1).max(200).describe("One entry per line of the bill.");
@@ -143,7 +145,7 @@ const purchaseItems = <S extends z.ZodRawShape>(fresh: z.ZodObject<S>, when: str
 export const preparePurchase = defineTool({
   name: "prepare_purchase", does: "prepare", agents: ["purchase"], short: "enter a supplier bill, also from a photo",
   description:
-    `Prepares the card of a supplier bill. It adds the goods to the stock at this buy price. ${NOTHING_SAVED}` +
+    `Prepares the card of a supplier bill. It adds the goods to the stock at this purchase rate. ${NOTHING_SAVED}` +
     "Use it when goods come in from a supplier, for cash or on credit. " +
     "Do not use it for rent, electricity or tea; those are expenses. " +
     "Call find_person and find_product first, and check_bill for a photo. A product that is not in the shop yet goes on the same card as new_product. " +
@@ -164,7 +166,7 @@ export const preparePurchase = defineTool({
     say: "24 blue mugs came from Example Wholesale at 320, not paid yet",
     input: {
       person_id: S, bill_no: null, date: "2026-01-15",
-      items: [{ product_id: P, new_product: null, qty: 24, unit: "piece", cost: 320, cost_per: null, discount: null, expiry: null }],
+      items: [{ product_id: P, new_product: null, qty: 24, unit: "piece", cost: 320, cost_per: null, discount: null, expiry: null, thaans: null }],
       extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
     },
   },
@@ -185,7 +187,7 @@ export const preparePurchase = defineTool({
       say: "6 example suits in green, size L, came from Example Wholesale at 1200, on credit",
       input: {
         person_id: S, bill_no: null, date: "2026-01-15",
-        items: [{ product_id: null, new_product: { name: "Example suit", category: null, retail: null, wholesale: null, size: "L", colour: "Green" }, qty: 6, unit: "piece", cost: 1200, cost_per: null, discount: null, expiry: null }],
+        items: [{ product_id: null, new_product: { name: "Example suit", category: null, retail: null, wholesale: null, size: "L", colour: "Green" }, qty: 6, unit: "piece", cost: 1200, cost_per: null, discount: null, expiry: null, thaans: null }],
         extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
       },
     },
@@ -202,14 +204,14 @@ export const preparePurchaseReturn = defineTool({
     "It returns the stock after it and what we owe then.",
   input: {
     purchase_no: purchaseNo,
-    items: z.array(z.object({ product_id: productId, qty, unit })).min(1).max(200).describe("One entry per product that goes back."),
+    items: z.array(z.object({ product_id: productId, qty, unit, from_stock: fromStock })).min(1).max(200).describe("One entry per product that goes back."),
     note,
   },
   roles: BOOKS, sections: ["purchases"], step: 4,
-  example: { say: "send 4 mugs of purchase 88 back", input: { purchase_no: 88, items: [{ product_id: P, qty: 4, unit: "piece" }], note: null } },
+  example: { say: "send 4 mugs of purchase 88 back", input: { purchase_no: 88, items: [{ product_id: P, qty: 4, unit: "piece", from_stock: null }], note: null } },
   busy: "Making the card",
   card: "purchase_return",
-  toInput: (input, run) => ({ ...input, date: run.today }),
+  toInput: (input, run) => ({ ...input, items: input.items.map(({ from_stock, ...item }) => ({ ...item, stock: choiceOf(run, from_stock) })), date: run.today }),
 });
 
 export const preparePurchaseCancel = defineTool({

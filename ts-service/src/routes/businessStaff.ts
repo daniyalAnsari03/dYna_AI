@@ -7,7 +7,7 @@ import { dayIn, isDay, isMonth, monthDays, zoneOf } from "../business/rules/date
 import type { Role } from "../business/rules/roles.js";
 import { BusinessProblem, type DraftKind, type Mine } from "../business/store.js";
 import { SOON } from "../business/tools/reading.js";
-import { idSchema, line, parse, parseId, type Door, type Entry } from "./businessDoor.js";
+import { idSchema, line, parse, parseStock, parseId, type Door, type Entry } from "./businessDoor.js";
 import { refuse } from "./businessStock.js";
 
 /** Places of goods, expiry, staff, attendance, salary and GST on the screens. No model: the checks, the cards and the SQL of the chat. */
@@ -38,7 +38,9 @@ const attendanceSchema = z.strictObject({
 const method = z.enum(METHODS);
 const advanceSchema = z.strictObject({ request_id: id, amount: Money.positive(), method, date: day, note: line(200).nullable() });
 const monthSchema = z.strictObject({ month, timezone: zone });
-const salarySchema = z.strictObject({ request_id: id, month, bonus: Money.nullable(), method, date: day });
+const salarySchema = z.strictObject({ request_id: id, month, bonus: Money.nullable(), method, date: day,
+  cut: z.strictObject({ how: z.enum(["days", "none", "own"]), amount: Money.nullable() }).refine(({ how, amount }) => (how === "own") === (amount !== null)).optional(),
+});
 const cancelSchema = z.strictObject({ request_id: id, month, reason: line(200) });
 const taxSchema = z.strictObject({ request_id: id, rate: z.number().positive().max(100).nullable(), tax_no: line(40).nullable(), rev: z.number().int().min(0) });
 
@@ -91,8 +93,8 @@ export function staffRoutes(app: FastifyInstance, door: Door): void {
 
   app.post("/business/places/move", async (request, reply) => {
     const entry = await enter(request, HEADS);
-    const { request_id, ...input } = parse(transferSchema, request.body);
-    return card(entry, reply, "transfer", request_id, input);
+    const { body: { request_id, ...input }, chosen } = parseStock(transferSchema, request.body);
+    return card(entry, reply, "transfer", request_id, chosen(input));
   });
 
   app.get("/business/expiry", async (request) => {

@@ -7,8 +7,9 @@ import { isApiError } from "@/lib/errors";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged } from "@/lib/businessChats";
 import { closeDialog, say } from "@/lib/businessDialogs";
-import type { ShownCard } from "@/lib/businessWork";
+import { shortPhone, type ShownCard } from "@/lib/businessWork";
 import { FIELD, LABEL } from "./SetupFields";
+import { useThaanQuestion } from "./ThaanPicker";
 
 /** Fields and saving of the business forms. */
 
@@ -48,6 +49,18 @@ export function TextField({
         </datalist>
       )}
     </label>
+  );
+}
+
+/** The phone of a person. A number that is too short can be saved, but it is said right there. */
+export function PhoneField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [left, setLeft] = useState(false);
+  const short = left ? shortPhone(value) : null;
+  return (
+    <div className="min-w-0 flex-1" onBlur={() => setLeft(true)} onFocus={() => setLeft(false)}>
+      <TextField label="Phone" value={value} maxLength={30} onChange={onChange} />
+      {short !== null && <p role="status" className="mt-1.5 text-[12.5px] leading-[1.45] text-text-secondary">{short}</p>}
+    </div>
   );
 }
 
@@ -130,23 +143,28 @@ export function ChoiceField({
 export function useSaver(setBusy: (busy: boolean) => void) {
   const sent = useRef<{ text: string; id: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const save = async (body: unknown, call: (requestId: string) => Promise<{ card: ShownCard }>) => {
+  const asking = useThaanQuestion();
+  const save = (body: unknown, call: (requestId: string) => Promise<{ card: ShownCard }>) => {
+    asking.fresh();
+    return run(body, call);
+  };
+  const run = async (body: unknown, call: (requestId: string) => Promise<{ card: ShownCard }>) => {
     const text = JSON.stringify(body);
     if (sent.current?.text !== text) sent.current = { text, id: crypto.randomUUID() };
     setBusy(true);
     setError(null);
     try {
-      const { card } = await call(sent.current.id);
+      const { card } = await asking.send(() => call(sent.current!.id));
       stockChanged();
       say(card.saved ?? "Saved");
       closeDialog();
     } catch (reason) {
       // refused by a rule: nothing was saved, so the next try is a new one
       if (isApiError(reason) && reason.status < 500) sent.current = null;
-      setError(businessErrorMessage(reason));
+      if (!asking.asked(reason, () => void run(body, call))) setError(businessErrorMessage(reason));
     } finally {
       setBusy(false);
     }
   };
-  return { save, error, setError };
+  return { save, error, setError, asking };
 }

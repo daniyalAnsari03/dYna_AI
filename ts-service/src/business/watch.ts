@@ -22,7 +22,7 @@ export const whoAnswers = (role: Role): string => (role === "manager" ? "the own
 export const upperFirst = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const percent = (value: number) => `${qty(value)}%`;
 
-/** Nothing about the buy price: this is also read by a salesman. */
+/** Nothing about the purchase rate: this is also read by a salesman. */
 export function cutWarning({ kind, watch }: Pick<Draft, "kind" | "watch">, { shop }: Reader): string[] {
   if (!watch || watch.cut <= 0) return [];
   const sold = kind !== "order" && kind !== "quotation";
@@ -30,7 +30,7 @@ export function cutWarning({ kind, watch }: Pick<Draft, "kind" | "watch">, { sho
 }
 
 const creditText = ({ owed, limit }: { owed: number; limit: number }, currency: string) =>
-  `This customer will owe ${money(owed, currency)}. The udhaar limit is ${money(limit, currency)}.`;
+  `This customer will owe ${money(owed, currency)}. The credit limit is ${money(limit, currency)}.`;
 
 export function okFor({ state, watch, ask }: Pick<Draft, "state" | "watch" | "ask">, { me, shop }: Reader): NeedsOk | null {
   const who = whoAnswers(me.role);

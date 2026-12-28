@@ -1,11 +1,13 @@
-import { emptyCard, type Cell } from "./cards.js";
+import { emptyCard, type Card, type Cell } from "./cards.js";
 import type { PurchaseCancelInput, PurchaseInput, PurchaseReturnInput, SupplierInput, SupplierPaymentInput } from "./inputs.js";
-import { problem, type Problem } from "./problems.js";
+import { isProblem, problem, type Problem } from "./problems.js";
 import { isDay, shortDay } from "./rules/dates.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundCost, roundMoney, roundQty } from "./rules/money.js";
 import { rateOf, valueOf } from "./rules/per.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
-import { clean, moved, NO_DAY, orNull, spread, squash } from "./salesWork.js";
+import { goesOut, sizesText, thaansIn, type Take } from "./thaanWork.js";
+import { countText, rateText } from "./rules/lineText.js";
+import { clean, moved, NO_DAY, orNull, phoneWarning, spread, squash } from "./salesWork.js";
 import { stylePrices } from "./styleWork.js";
 import { MAX_COLOURS, MAX_SIZES, partText, sameWord, tidyColour, tidySize, variantName } from "./rules/variants.js";
 import { weOwe, type Customer, type Product, type Purchase, type Style } from "./store.js";
@@ -15,7 +17,7 @@ import type { Desk, Extra, WorkedOut } from "./workOut.js";
 
 const NO_SUPPLIER = problem("not_found", "This supplier is not in the shop.", "Call find_person with kind supplier and use a person_id from its answer. A new supplier is added with prepare_supplier first.");
 const NO_PURCHASE = problem("not_found", "There is no purchase with this number.", "Our own number is meant, not the bill number of the supplier. Look for it with list_purchases.");
-/** From this change on a buy price is worth a sentence. */
+/** From this change on a purchase rate is worth a sentence. */
 const JUMP = 0.1;
 
 async function supplierOf(desk: Desk, id: string): Promise<Customer | null> {
@@ -50,6 +52,7 @@ export async function supplier(input: SupplierInput, desk: Desk, extra: Extra): 
     if (old.phone !== phone) card.lines.push({ label: "Phone", value: { from: old.phone ?? "—", to: phone ?? "—" } });
     if (card.lines.length === 0) return problem("no_change", `Nothing changes for ${old.name}.`, "Tell the person that it is already like this.");
   }
+  if (phone !== (old?.phone ?? null)) card.warnings.push(...phoneWarning(phone));
   return {
     payload: { id: old?.id ?? null, rev: old?.rev ?? null, name, phone, opening_balance: opening, date: input.date },
     card,
@@ -68,6 +71,8 @@ type Line = {
   /** the same for all lines of one product */
   key: string; product: Product | null; fresh: New | null; name: string; qty: number; unit: string; base: number; base_unit: string;
   price: number; discount: number; net: number; expiry: string | null;
+  /** how long each thaan is; null when only the quantity was said */
+  thaans: number[] | null;
 };
 const priceOf = (value: number | null) => (value === null ? null : roundMoney(value));
 
@@ -202,7 +207,10 @@ function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonl
   if (item.expiry !== null && !isDay(item.expiry)) {
     return problem("wrong_dates", `The expiry date of ${line.name} does not exist.`, "Read it again, or send null and say that it could not be read.");
   }
-  return { ...line, qty: count, price, discount, net: roundMoney(full - discount), expiry: item.expiry };
+  const units = { base_unit: line.base_unit, units: line.product?.units ?? line.fresh?.units ?? [] };
+  const thaans = thaansIn(count, findUnit(units, line.unit) ?? { name: line.unit, contains: 1 }, line.base, item.thaans);
+  if (isProblem(thaans)) return thaans;
+  return { ...line, qty: count, price, discount, net: roundMoney(full - discount), expiry: item.expiry, thaans: line.unit === line.base_unit && !item.thaans?.length ? null : thaans };
 }
 
 export async function purchase(input: PurchaseInput, desk: Desk): Promise<WorkedOut | Problem> {
@@ -242,7 +250,7 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   }
   const method = paid === 0 ? null : (input.method ?? "cash");
 
-  // tax and delivery belong to the buy price of the goods
+  // tax and delivery belong to the purchase rate of the goods
   const taxes = spread(tax, lines.map((line) => line.net));
   const values = lines.map((line, i) => roundMoney(line.net + taxes[i]!));
   const landed = spread(extraCost, values).map((share, i) => roundMoney(values[i]! + share));
@@ -257,24 +265,26 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   const [discounted, expiring] = [lines.some((line) => line.discount > 0), lines.some((line) => line.expiry !== null)];
   card.table = {
     columns: [
-      { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Buy price", number: true },
+      { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Purchase rate", number: true },
       ...(discounted ? [{ label: "Discount", number: true }] : []), ...(expiring ? [{ label: "Expires", number: false }] : []), { label: "Amount", number: true },
     ],
     rows: lines.map((line) => [
-      line.product === null ? `${line.name} (new)` : line.name, `${qty(line.qty)} ${line.unit}`, money(line.price, currency),
+      line.product === null ? `${line.name} (new)` : line.name, countText(line.qty, line.unit, line.base, line.base_unit), rateText(line.price, line.qty, line.unit, line.base, line.base_unit, "said", currency),
       ...(discounted ? [line.discount === 0 ? "—" : money(line.discount, currency)] : []),
       ...(expiring ? [line.expiry === null ? "—" : shortDay(line.expiry)] : []), money(line.net, currency),
     ]),
     more: 0,
   };
+  card.colours = lines.map((line) => line.product?.colour ?? line.fresh?.colour ?? null);
   const billNo = clean(input.bill_no, 40);
   if (billNo !== null) card.lines.push({ label: "Bill number", value: billNo });
   card.lines.push({ label: "Day", value: shortDay(input.date) });
+  for (const line of lines) if (line.thaans !== null) card.lines.push({ label: `Thaans of ${line.name}`, value: sizesText(line.thaans, line.base_unit) });
   if (extraCost > 0 || tax > 0) card.lines.push({ label: "Goods", value: money(subtotal, currency) });
   if (extraCost > 0) card.lines.push({ label: "Delivery and other costs", value: money(extraCost, currency) });
   if (tax > 0) card.lines.push({ label: "Tax", value: money(tax, currency) });
   card.lines.push({ label: "Paid now", value: method === null ? money(0, currency) : `${money(paid, currency)} (${method})` });
-  if (total > paid) card.lines.push({ label: "Udhaar", value: money(total - paid, currency) });
+  if (total > paid) card.lines.push({ label: "Still to pay", value: money(total - paid, currency) });
   const after = roundMoney(weOwe(seller) + total - paid);
   card.lines.push({ label: `We have to pay ${seller.name}`, value: moved(weOwe(seller), after, currency) });
   card.total = { label: "Total", value: money(total, currency) };
@@ -296,12 +306,12 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
     const cost = costs[i]!;
     const last = line.product?.cost ?? null;
     if (last !== null && last > 0 && Math.abs(cost - last) / last >= JUMP) {
-      warn(`${who}: the buy price is ${money(cost, currency)} per ${line.base_unit} now, last time it was ${money(last, currency)}.`);
+      warn(`${who}: the purchase rate is ${money(cost, currency)} per ${line.base_unit} now, last time it was ${money(last, currency)}.`);
     }
     const { retail, wholesale } = line.product ?? line.fresh!;
-    if (retail === null && wholesale === null) warn(`${who} has no selling price yet.`);
+    if (retail === null && wholesale === null) warn(`${who} has no selling rate yet.`);
     for (const [what, selling] of [["retail", retail], ["wholesale", wholesale]] as const) {
-      if (selling !== null && selling < cost) warn(`${who}: the ${what} price ${money(selling, currency)} is below the buy price ${money(cost, currency)}.`);
+      if (selling !== null && selling < cost) warn(`${who}: the ${what} rate ${money(selling, currency)} is below the purchase rate ${money(cost, currency)}.`);
     }
     if (line.expiry !== null && line.expiry <= input.date) card.warnings.push(`${line.name} expired on ${shortDay(line.expiry)}.`);
     if (line.product === null && (style === undefined || (style.old === null && !told.has(`style ${style.key}`)))) {
@@ -318,7 +328,7 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
       }),
       items: lines.map((line, i) => ({
         id: line.product?.id ?? null, new: line.fresh, name: line.name, rev: line.product?.rev ?? null, qty: line.qty, unit: line.unit, base_qty: line.base,
-        price: line.price, discount: line.discount, net: line.net, value: values[i]!, cost: costs[i]!, expiry: line.expiry,
+        price: line.price, discount: line.discount, net: line.net, value: values[i]!, cost: costs[i]!, expiry: line.expiry, ...(line.thaans === null ? {} : { thaans: line.thaans }),
       })),
       subtotal, extra_cost: extraCost, tax, total, paid, method, file_id: input.file_id, note: null,
     },
@@ -350,7 +360,9 @@ export async function purchaseReturn(input: PurchaseReturnInput, desk: Desk): Pr
   const old = await openPurchase(input.purchase_no, desk);
   if ("problem" in old) return old;
   const products = await productsOf(desk, input.items.map((item) => item.product_id));
-  const items: { item_id: string; qty: number; unit: string; base_qty: number; value: number }[] = [];
+  const items: { item_id: string; qty: number; unit: string; base_qty: number; value: number; take?: Take[] }[] = [];
+  const parts = await desk.shop.parts([...products.keys()]);
+  const stockLines: Card["lines"] = [];
   const rows: Cell[][] = [];
   const seen = new Set<string>();
   for (const item of input.items) {
@@ -387,7 +399,16 @@ export async function purchaseReturn(input: PurchaseReturnInput, desk: Desk): Pr
       const value = roundQty(line.returned_qty + base) === line.base_qty ? rest : Math.min(roundMoney((line.value * base) / line.base_qty), rest);
       const whole = roundQty(base / size);
       const [count, unit] = roundQty(whole * size) === base ? [whole, squash(item.unit)] : [base, baseUnit];
-      items.push({ item_id: line.id, qty: count, unit, base_qty: base, value });
+      // the thaans that came with this bill; without them the goods leave as before
+      let take: Take[] | undefined;
+      if (product !== undefined && parts[product.id]?.groups.some((group) => group.lots.some((lot) => lot.item === line.id && group.thaans.some((thaan) => thaan.lot === lot.id)))) {
+        const known = findUnit(product, unit) ?? { name: product.base_unit, contains: 1 };
+        const gone = await goesOut([{ product, count, unit: known, base, choice: item.stock, item: line.id }], desk.shop, currency);
+        if (isProblem(gone)) return gone;
+        take = gone[0]?.take;
+        stockLines.push(...gone[0]?.lines ?? []);
+      }
+      items.push({ item_id: line.id, qty: count, unit, base_qty: base, value, ...(take === undefined ? {} : { take }) });
       left = roundQty(left - base);
       worth = roundMoney(worth + value);
     }
@@ -399,7 +420,7 @@ export async function purchaseReturn(input: PurchaseReturnInput, desk: Desk): Pr
     columns: [{ label: "Product", number: false }, { label: "Goes back", number: true }, { label: "Value", number: true }, { label: "In stock", number: true }],
     rows, more: 0,
   };
-  card.lines.push({ label: "From purchase", value: numbers(old) });
+  card.lines.push({ label: "From purchase", value: numbers(old) }, ...stockLines);
   const after = roundMoney(weOwe(old.person) - total);
   card.lines.push({ label: `We have to pay ${old.person.name}`, value: moved(weOwe(old.person), after, currency) });
   if (after < 0) card.warnings.push(`Then ${old.person.name} has to pay the shop ${money(-after, currency)} . It is used on the next bill.`);

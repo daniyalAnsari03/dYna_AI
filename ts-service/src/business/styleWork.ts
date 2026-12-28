@@ -1,14 +1,15 @@
 import { change, emptyCard, orDash, type Card, type Cell } from "./cards.js";
 import type { AdjustInput, StyleInput } from "./inputs.js";
-import { problem, type Problem } from "./problems.js";
+import { isProblem, problem, type Problem } from "./problems.js";
 import { MAX_QTY, money, qty, roundMoney, roundQty, roundUnit } from "./rules/money.js";
 import { costPerBase } from "./rules/per.js";
 import { findUnit, unitKey } from "./rules/units.js";
+import { goesOut, sizesText, thaansIn, type Taken } from "./thaanWork.js";
 import { MAX_CELLS, MAX_COLOURS, MAX_SIZES, partText, sameWord, tidyColour, tidySize, unique, variantName } from "./rules/variants.js";
 import { awayProblem, stillAway } from "./givenWork.js";
 import { warnElsewhere } from "./placeWork.js";
 import type { Product, Style } from "./store.js";
-import { amountText, NO_PRODUCT, priceWarnings, REASON_TEXT, squash, unknownUnit, type Desk, type Extra, type WorkedOut } from "./workOut.js";
+import { amountText, NO_PRODUCT, priceWarnings, REASON_TEXT, squash, unknownUnit, words as wordsAbout, type Desk, type Extra, type WorkedOut } from "./workOut.js";
 
 /** One product in sizes and colours: its card, its stock and taking it off the list. */
 
@@ -137,6 +138,7 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
   });
 
   const opening = new Map<number, number>();
+  const lengths = new Map<number, number[]>();
   let cost: number | null = null;
   if (input.opening !== null) {
     const unit = findUnit({ base_unit: baseUnit, units }, input.opening.unit);
@@ -145,6 +147,8 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
       const base = roundQty(amount * unit.contains);
       if (base > MAX_QTY) return false;
       if (base > 0) opening.set(at, base); else opening.delete(at);
+      const thaans = base > 0 ? thaansIn(amount, unit, base) : null;
+      if (Array.isArray(thaans)) lengths.set(at, thaans); else lengths.delete(at);
       return true;
     };
     if (input.opening.each !== null && !cells.every((_, at) => put(at, input.opening!.each!))) return problem("wrong_quantity", "This quantity is too large.", "Ask for the quantity again.");
@@ -185,10 +189,11 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
     };
     return {
       id: cell.row?.id ?? null, rev: cell.row?.rev ?? null, size: cell.size, colour: cell.colour, name: cell.name, retail: price("retail"), wholesale: price("wholesale"),
-      opening: opening.has(at) ? { qty: opening.get(at)!, cost } : null,
+      opening: opening.has(at) ? { qty: opening.get(at)!, cost, ...(lengths.has(at) ? { thaans: lengths.get(at)! } : {}) } : null,
     };
   });
   const category = input.category === null ? (keep?.category ?? null) : squash(input.category) || null;
+  const description = wordsAbout(input.description, old?.description ?? null);
   const low = input.low_stock_at === null ? (sample?.low_stock_at ?? null) : roundQty(input.low_stock_at);
 
   const unitsText = (items: readonly { name: string; contains: number }[], base: string) => (items.length === 0 ? "—" : items.map((unit) => `1 ${unit.name} = ${qty(unit.contains)} ${base}`).join(", "));
@@ -202,8 +207,9 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
     ["Other units", sample === undefined ? "—" : unitsText(sample.units, sample.base_unit), unitsText(units, baseUnit)],
     ["Colours", list(old?.colours ?? []), list(colours)],
     ["Sizes", list(old?.sizes ?? []), list(sizes)],
-    [`Retail price ${perBase}`, stylePriceText(before ?? nothing, "retail", currency), stylePriceText(next, "retail", currency)],
-    [`Wholesale price ${perBase}`, stylePriceText(before ?? nothing, "wholesale", currency), stylePriceText(next, "wholesale", currency)],
+    [`Retail rate ${perBase}`, stylePriceText(before ?? nothing, "retail", currency), stylePriceText(next, "retail", currency)],
+    [`Wholesale rate ${perBase}`, stylePriceText(before ?? nothing, "wholesale", currency), stylePriceText(next, "wholesale", currency)],
+    ["Description", old?.description ?? "—", description ?? "—"],
     ["Low stock at", lowText(sample?.low_stock_at ?? null, sample?.base_unit ?? ""), lowText(low, baseUnit)],
   ];
   const card = emptyCard(old === null ? "Save this product?" : "Save these changes?", old?.name ?? name);
@@ -211,12 +217,12 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
   if (old === null) {
     for (const [label, , value] of lines) if (label !== "Name" && value !== "—") card.lines.push({ label, value });
     if (pieces > 0) {
-      card.lines.push({ label: "Stock now", value: `${qty(pieces)} ${baseUnit}` }, { label: `Buy price ${perBase}`, value: orDash(cost, (value) => money(value, currency)) });
+      card.lines.push({ label: "Stock now", value: `${qty(pieces)} ${baseUnit}` }, { label: `Purchase rate ${perBase}`, value: orDash(cost, (value) => money(value, currency)) });
       card.table = gridTable({ sizes, colours }, rows, (row) => qty(row.opening?.qty ?? 0), (mine) => qty(mine.reduce((sum, row) => sum + (row.opening?.qty ?? 0), 0)));
       if (cost !== null) card.total = { label: "Value of stock", value: money(pieces * cost, currency) };
-      else card.warnings.push("No buy price, so profit on this stock cannot be counted later.");
+      else card.warnings.push("No purchase rate, so profit on this stock cannot be counted later.");
     }
-    if (rows.every((row) => row.retail === null && row.wholesale === null)) card.warnings.push("No selling price yet.");
+    if (rows.every((row) => row.retail === null && row.wholesale === null)) card.warnings.push("No selling rate yet.");
     const near = (await desk.shop.findProducts(name, 1)).rows[0];
     if (near !== undefined && near.match >= 0.8) card.warnings.push(`A product with a similar name is already there: ${near.style ?? near.name}.`);
   } else {
@@ -233,7 +239,7 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
   card.warnings.push(...priceWarnings(name, cheapest, currency));
   return {
     payload: {
-      id: old?.id ?? null, rev: old?.rev ?? null, name, category, sizes, colours, base_unit: baseUnit, units, low_stock_at: low,
+      id: old?.id ?? null, rev: old?.rev ?? null, name, category, sizes, colours, base_unit: baseUnit, units, low_stock_at: low, description,
       rows, gone: gone.map((row) => ({ id: row.id, stock: row.stock })),
     },
     card,
@@ -247,7 +253,7 @@ const labelOf = (row: Product) => partText({ colour: row.colour ?? null, size: r
 export async function styleStock(input: AdjustInput & { items: NonNullable<AdjustInput["items"]> }, desk: Desk): Promise<WorkedOut | Problem> {
   const found = new Map((await desk.shop.products([...new Set(input.items.map((item) => item.product_id))])).map((row) => [row.id, row]));
   const comes = input.reason === "received" || input.reason === "found";
-  const parts: { row: Product; base: number; after: number; holds: number; cost: number | null; text: string }[] = [];
+  const parts: { thaans: number[] | null; gone: Taken | null; row: Product; base: number; after: number; holds: number; cost: number | null; text: string }[] = [];
   for (const item of input.items) {
     const row = found.get(item.product_id);
     if (row === undefined) return NO_PRODUCT;
@@ -263,7 +269,11 @@ export async function styleStock(input: AdjustInput & { items: NonNullable<Adjus
     }
     const away = comes ? null : awayProblem(row, base);
     if (away !== null) return away;
-    parts.push({ row, base, after, holds: unit.contains, cost: null, text: amountText(Math.abs(item.change), unit.name, base, row.base_unit) });
+    const lengths = comes ? thaansIn(item.change, unit, base, item.thaans) : null;
+    if (isProblem(lengths)) return lengths;
+    const gone = comes ? null : await goesOut([{ product: row, count: Math.abs(item.change), unit, base, choice: item.stock }], desk.shop, desk.currency);
+    if (isProblem(gone)) return gone;
+    parts.push({ thaans: lengths, gone: gone?.[0] ?? null, row, base, after, holds: unit.contains, cost: null, text: amountText(Math.abs(item.change), unit.name, base, row.base_unit) });
   }
   if (input.reason === "received" && input.cost !== null) {
     // one amount for everything is shared by the quantity, so the same units are needed
@@ -288,14 +298,18 @@ export async function styleStock(input: AdjustInput & { items: NonNullable<Adjus
     columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "In stock", number: true }],
     rows: parts.map(({ row, after, text }): Cell[] => [one ? labelOf(row) : row.name, `${comes ? "+" : "-"}${text}`, change(qty(row.stock), qty(after))]), more: 0,
   };
+  card.colours = parts.map(({ row }) => row.colour ?? null);
+  const came = parts.flatMap(({ thaans }) => thaans ?? []);
+  if (came.length > 0) card.lines.push({ label: "Thaans", value: sizesText(came, unit) });
+  card.lines.push(...parts.flatMap(({ gone }) => gone?.lines ?? []));
   if (input.reason === "received") {
-    if (input.cost === null) card.warnings.push("No buy price, so profit on these goods cannot be counted later.");
+    if (input.cost === null) card.warnings.push("No purchase rate, so profit on these goods cannot be counted later.");
     else card.total = { label: "Value of goods", value: money(parts.reduce((sum, part) => sum + part.base * part.cost!, 0), desk.currency) };
   }
   if (note !== null) card.lines.push({ label: "Note", value: note });
   if (!comes) await warnElsewhere(parts.map(({ row, base }) => ({ product: row, base })), desk, card);
   return {
-    payload: { name, reason: input.reason, note, items: parts.map(({ row, base, cost }) => ({ id: row.id, stock: row.stock, change: comes ? base : -base, cost })) },
+    payload: { name, reason: input.reason, note, items: parts.map(({ row, base, cost, thaans, gone }) => ({ id: row.id, stock: row.stock, change: comes ? base : -base, cost, ...(thaans === null ? {} : { thaans }), ...(gone === null ? {} : { take: gone.take }) })) },
     card,
     facts: { name, sizes_and_colours: parts.length },
   };

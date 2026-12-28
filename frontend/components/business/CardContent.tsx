@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { PART } from "@/lib/businessSales";
 import { hueOf } from "@/lib/businessColours";
-import { colourIn } from "@/lib/businessStyles";
+import { colourIn, coloursIn } from "@/lib/businessStyles";
 import type { Card, Cell } from "@/lib/businessWork";
 import { CellText, DataTable } from "./DataView";
 import { Pill } from "./parts";
@@ -9,7 +9,7 @@ import { Pill } from "./parts";
 /** What will be saved: the server wrote every word and figure of it. This file only gives it its look. */
 
 /** Money that is still owed after this card: "Rs 20,000", but not "Rs 0" and not an advance. */
-const OWED = /^(balance of|udhaar$|we have to pay)/i;
+const OWED = /^(balance of|udhaar$|still to pay$|we have to pay)/i;
 export const isOwed = (label: string, value: Cell) => {
   const text = typeof value === "string" ? value : value.to;
   return OWED.test(label) && /^[^\d-]{0,5}[\d,.]+$/.test(text) && /[1-9]/.test(text);
@@ -51,12 +51,12 @@ function Swatch({ colour, dot = false }: { colour: string; dot?: boolean }) {
   );
 }
 
-function ProductBox({ name, what, figure }: { name: string; what: string; figure: string }) {
+function ProductBox({ name, colour, what, figure }: { name: string; colour: string | null; what: string; figure: string }) {
   const [title, ...kind] = name.split(", ");
   const [large, small] = inTwo(figure);
   return (
     <div className="biz-tile biz-one">
-      {kind.length > 0 && <Swatch colour={colourIn(name) ?? kind[0]!} />}
+      {(kind.length > 0 || colour !== null) && <Swatch colour={colour ?? colourIn(name) ?? kind[0]!} />}
       <p className="min-w-0 flex-1">
         <span className="biz-strong block">{title}</span>
         {kind.length > 0 && <span className="biz-sub block">{kind.join(", ")}</span>}
@@ -100,8 +100,8 @@ function ColourBoxes({ boxes, what, unit }: { boxes: { colour: string; figure: s
 }
 
 type CardLine = Card["lines"][number];
-const PRICE = /^(Buy|Retail|Wholesale) price per (.+)$/;
-const PRICE_ORDER = ["Buy", "Retail", "Wholesale"];
+const PRICE = /^((?:Purchase|Retail|Wholesale) rate) per (.+)$/;
+const PRICE_ORDER = ["Purchase rate", "Retail rate", "Wholesale rate"];
 /** The plain prices of a new product. One price alone, an old and a new price, or a price for each size stay lines. */
 export function priceBoxes(lines: readonly CardLine[]): { name: string; unit: string; value: string; line: CardLine }[] {
   const found = lines.flatMap((line) => {
@@ -125,11 +125,6 @@ const wordOf = (card: Card, label: string): string | null => {
 };
 
 /** "Lawn, Red" has one colour, "Lawn: Red, White" has two */
-const coloursIn = (name: string): string[] => {
-  const list = name.split(": ")[1];
-  return list === undefined ? [colourIn(name) ?? []].flat() : list.split(", ").filter((word) => hueOf(word) !== undefined);
-};
-
 /** What a closed card tells at one look: the colours, how much, and the money. Only words the card already holds. */
 export function shortOf(card: Card): { colours: string[]; goods: string | null; money: string | null } {
   const { table, total } = card;
@@ -151,6 +146,7 @@ export function shortOf(card: Card): { colours: string[]; goods: string | null; 
 /** "Saved. Lawn was added." becomes the title "Lawn added"; "This is sale 5" goes to the line under it. */
 export function savedWords(saved: string | null, card: Card): { title: string; sub: string } {
   const text = (saved ?? "").replace(/^Saved\.\s*/, "").replace(/\.$/, "");
+  // cards of the days before wrote "This is sale 5"
   const [, first, extra] = /^(.+)\. (This is .+)$/.exec(text) ?? [null, text, null];
   const title = first!.replace(/^(.*) was (added|changed)$/, "$1 $2");
   const line = card.lines[0]?.value;
@@ -196,18 +192,21 @@ export function CardContent({ card, headed = false }: { card: Card; headed?: boo
       !prices.some((box) => box.line === line),
   );
   // the amount of the only product is the total: it is not written twice
-  const all = [...(one?.rest ?? []).filter((line) => !(line.label === "Amount" && total !== null && line.value === total.value)), ...own.flatMap(unitLines)];
+  const rest = (one?.rest ?? []).filter((line) => !(line.label === "Amount" && total !== null && line.value === total.value));
+  // "Rs 800 per gaz (wholesale)" says already which rate it is
+  const said = (line: CardLine) => line.label === "Rate" && rest.some((other) => other.label === "Rate" && String(other.value).toLowerCase().includes(`(${String(line.value).toLowerCase()})`));
+  const all = [...rest, ...own.filter((line) => !said(line)).flatMap(unitLines)];
   // without a total, what stays with the other shop is the result of the card
   const end = total ?? all.find((line) => line.label.startsWith("Still with ")) ?? null;
   const lines = all.filter((line) => line !== end);
   return (
     <div className="biz-body">
       {!headed && name !== null && <p className="biz-strong">{name}</p>}
-      {one !== null && <ProductBox name={one.name} what={one.what} figure={one.figure} />}
+      {one !== null && <ProductBox name={one.name} colour={card.colours?.[0] ?? null} what={one.what} figure={one.figure} />}
       {colours !== null && <ColourBoxes boxes={colours} what={table!.columns[1]!.label} unit={wordOf(card, "Unit")} />}
       {one === null && colours === null && table !== null && (
         <div className="biz-frame">
-          <DataTable columns={table.columns} rows={table.rows} label={card.title} />
+          <DataTable columns={table.columns} rows={table.rows} colours={card.colours?.map((colour) => (colour === null ? [] : [colour]))} label={card.title} />
           {table.more > 0 && <p className="biz-sub border-t border-input-line px-[17px] py-2.5">and {table.more} more</p>}
         </div>
       )}

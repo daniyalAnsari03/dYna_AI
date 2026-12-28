@@ -142,7 +142,7 @@ function Day({ day, people }: { day: string; people: Person[] }) {
         </button>
       </div>
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-        Absent cuts 1 day salary. Half day cuts half. Leave is paid. A day not marked is counted as present.
+        You decide the salary cut when you pay. Leave is paid. A day not marked is counted as present.
       </p>
     </>
   );
@@ -208,7 +208,7 @@ function Salaries({ leader, currency, onAdd }: Tab & { currency: string }) {
           <Short
             rows={rows}
             icon="users"
-            columns={[{ label: "Name" }, { label: "Salary", number: true }, { label: "Cut", number: true }, { label: "Advance", number: true }, { label: "To pay", number: true }, { label: "State", number: true }]}
+            columns={[{ label: "Name" }, { label: "Salary", number: true }, { label: "Cut for absent days", number: true }, { label: "Advance", number: true }, { label: "Salary to give", number: true }, { label: "State", number: true }]}
             cells={(row) => {
               const off = row.paid ?? row;
               const advance = row.paid?.advance ?? Math.min(row.advance_open, row.earned);

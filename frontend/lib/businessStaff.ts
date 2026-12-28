@@ -61,6 +61,8 @@ export type Salary = {
     by: string;
   };
 };
+/** What is taken off the salary is the decision of the person who pays it. */
+export type Cut = { how: "days" | "none" | "own"; amount: number | null };
 export type PersonForm = { name: string; phone: string | null; job: string | null; salary: number; started_on: string; left_on: string | null };
 type TaxBill = { no: number; day: string; person: string; bill_no: string | null; total: number };
 export type TaxReport = {
@@ -96,7 +98,7 @@ export const listSalaries = (month: string) => tsRequest<{ month: string; rows: 
 /** These only make the card. It is saved with its own Save button. */
 export const checkAdvance = (requestId: string, id: string, body: { amount: number; method: Method; date: string; note: string | null }) =>
   send(`staff/${id}/advance`, requestId, body);
-export const checkSalary = (requestId: string, id: string, body: { month: string; bonus: number | null; method: Method; date: string }) =>
+export const checkSalary = (requestId: string, id: string, body: { month: string; bonus: number | null; method: Method; date: string; cut: Cut }) =>
   send(`staff/${id}/salary`, requestId, body);
 export const checkSalaryCancel = (requestId: string, id: string, body: { month: string; reason: string }) =>
   send(`staff/${id}/salary/cancel`, requestId, body);

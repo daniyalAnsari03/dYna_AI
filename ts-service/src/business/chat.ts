@@ -4,7 +4,7 @@ import { Cards, type Files, type ShownCard } from "./drafts.js";
 import { KnownFigures } from "./figures.js";
 import { isProblem } from "./problems.js";
 import { speechNow, speechOf } from "./rules/speech.js";
-import { claimsCard, ownCalls, passesOn, pricedInstead, saysCannot, withoutClaims } from "./guard.js";
+import { claimsCard, insideWords, ownCalls, passesOn, pricedInstead, saysCannot, withoutClaims, withoutInside } from "./guard.js";
 import { Mentions } from "./mentions.js";
 import { allowed, type Run } from "./registry.js";
 import { reportTitle, type Report } from "./reports.js";
@@ -177,6 +177,9 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       mine, shop, cards, zone: work.zone, today: dayIn(work.zone, now), now, chatId, answerId, known, named,
       said: messages.filter((message) => message.role === "user").at(-1)?.text ?? "",
       heard: messages.filter((message) => message.role === "user").map((message) => message.text),
+      // what was said for a sale that is saved says nothing about the next one
+      job: messages.slice(messages.map((message) => message.cards.some((draft) => draft.state === "saved")).lastIndexOf(true) + 1).filter((message) => message.role === "user").map((message) => message.text),
+      sold: stored.filter((draft) => draft.state === "saved" && draft.kind !== "sale_return" && draft.kind !== "sale_cancel").flatMap((draft) => draft.result?.sale_no ?? []).at(-1) ?? null,
       twins: new Twins(waiting),
       mentions: undefined as unknown as Mentions,
       made: () => made.map((card) => about({ card })),
@@ -292,6 +295,20 @@ export async function answerMessage(work: ChatWork): Promise<void> {
         count(again);
         text = known.onlyKnown(cleanText(again.finalOutput ?? "", views.length > 0)) || text;
       }
+    }
+    // the person never reads how the app works inside
+    const theirs = [...run.heard, ...named.values()].join("\n");
+    const inside = insideWords(text, theirs);
+    if (inside.length > 0 && result.lastAgent !== undefined) {
+      const again = await runAgent(result.lastAgent.clone({ tools: [], handoffs: [] }), [...result.history, system(
+        `Check by the app: your last answer shows inside words (${inside.join(", ")}). The person does not know them. Write the same answer again in easy words, with the same content and figures. Do not mention this check.`,
+      )], { maxTurns: 1, signal }).catch(() => null);
+      signal.throwIfAborted();
+      if (again !== null) {
+        count(again);
+        text = known.onlyKnown(cleanText(again.finalOutput ?? "", views.length > 0)) || text;
+      }
+      text = withoutInside(text, insideWords(text, theirs));
     }
     // "saved" can be true for a card that was allowed before
     const [noCard, noneSaved] = [cardIds.length === 0 && waiting.length === 0, stored.length === 0];

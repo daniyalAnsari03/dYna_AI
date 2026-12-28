@@ -17,7 +17,7 @@ export function valueOf(price: number, per: string, base: number, product: Units
   return unit === null ? null : roundMoney((price * base) / unit.contains);
 }
 
-/** Buy price of one base unit; null when the product does not have this unit. */
+/** Purchase rate of one base unit; null when the product does not have this unit. */
 export function costPerBase(cost: number, per: string | null | undefined, holds: number, base: number, product: Units): number | null {
   if (per === null || per === undefined) return roundCost(cost / holds);
   if (isTotal(per)) return base > 0 ? roundCost(cost / base) : null;

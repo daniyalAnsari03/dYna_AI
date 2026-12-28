@@ -6,7 +6,7 @@ import { isProblem } from "../business/problems.js";
 import { isDay } from "../business/rules/dates.js";
 import type { Role } from "../business/rules/roles.js";
 import type { DraftKind } from "../business/store.js";
-import { line, parse, type Door, type Entry } from "./businessDoor.js";
+import { line, parse, parseStock, type Choice, type Door, type Entry } from "./businessDoor.js";
 import { refuse } from "./businessStock.js";
 
 /** Goods given to show, on the screen. No model: the checks, the cards and the SQL of the chat. */
@@ -39,6 +39,13 @@ export function givenRoutes(app: FastifyInstance, door: Door): void {
     return isProblem(made) ? refuse(reply, made) : { card: made.draft };
   }
 
+  /** The form knows its rows by given_id, the pressed thaans belong to a product. */
+  async function withProduct<I extends { given_id: string }>({ shop }: Entry, items: I[], choices: readonly Choice[]): Promise<(I & { stock: Choice | null })[]> {
+    if (choices.length === 0) return items.map((one) => ({ ...one, stock: null }));
+    const { rows } = await shop.given({ state: "open", person: null, product: null, limit: 1000, offset: 0 });
+    return items.map((one) => ({ ...one, stock: choices.find((choice) => choice.product_id === rows.find((row) => row.id === one.given_id)?.product_id) ?? null }));
+  }
+
   app.get("/business/given", async (request) => {
     const { shop } = await enter(request, HEADS);
     return shop.given(parse(listSchema, request.query));
@@ -46,19 +53,19 @@ export function givenRoutes(app: FastifyInstance, door: Door): void {
 
   app.post("/business/given", async (request, reply) => {
     const entry = await enter(request, HEADS);
-    const { request_id, ...input } = parse(outSchema, request.body);
-    return card(entry, reply, "given_out", request_id, input);
+    const { body: { request_id, ...input }, chosen } = parseStock(outSchema, request.body);
+    return card(entry, reply, "given_out", request_id, { ...input, items: input.items.map(chosen) });
   });
 
   app.post("/business/given/sold", async (request, reply) => {
     const entry = await enter(request, HEADS);
-    const { request_id, ...input } = parse(soldSchema, request.body);
-    return card(entry, reply, "given_sold", request_id, input);
+    const { body: { request_id, ...input }, choices } = parseStock(soldSchema, request.body);
+    return card(entry, reply, "given_sold", request_id, { ...input, items: await withProduct(entry, input.items, choices) });
   });
 
   app.post("/business/given/back", async (request, reply) => {
     const entry = await enter(request, HEADS);
-    const { request_id, ...input } = parse(backSchema, request.body);
-    return card(entry, reply, "given_back", request_id, input);
+    const { body: { request_id, ...input }, choices } = parseStock(backSchema, request.body);
+    return card(entry, reply, "given_back", request_id, { ...input, items: await withProduct(entry, input.items, choices) });
   });
 }

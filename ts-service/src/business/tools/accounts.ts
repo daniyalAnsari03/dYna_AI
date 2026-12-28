@@ -4,6 +4,7 @@ import { METHOD_NAMES } from "../cards.js";
 import { balanceTable, cashTable, expenseTable, whatText } from "../moneyViews.js";
 import { wasCounted } from "../mentions.js";
 import { defineTool } from "../registry.js";
+import { amountSaid } from "../said.js";
 import { cashEnds } from "../reports.js";
 import { problem } from "../problems.js";
 import { isDay, isMonth, monthDays, monthName } from "../rules/dates.js";
@@ -40,7 +41,7 @@ export const getCashBook = defineTool({
   async run({ account_id, from, to }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
     const book = await run.shop.cashBook(account_id, from, to, 100);
-    const [ends, days] = [cashEnds(book), daysOf(from, to)];
+    const [ends, days] = [cashEnds(book), daysOf(from, to, book.rows.map((row) => row.day))];
     const unknown = "not known, it was never counted";
     return {
       data: {
@@ -103,7 +104,7 @@ export const listExpenses = defineTool({
   async run({ from, to, category, limit, offset }, run, show) {
     if (!isDay(from) || !isDay(to) || from > to) return WRONG_DAYS;
     const { total, sum, kinds, used, rows } = await run.shop.expenses({ from, to, category, limit, offset });
-    const days = daysOf(from, to);
+    const days = daysOf(from, to, rows.map((row) => row.day));
     return {
       data: {
         total_count: total, complete: offset + rows.length >= total, sum_without_cancelled_ones: sum, sum_by_kind: kinds,
@@ -115,11 +116,14 @@ export const listExpenses = defineTool({
   },
 });
 
+const SALARY = /^(monthly |staff |employee )?(salary|salaries|wages?|salary advance|staff advance|advance)$/i;
+const SALARY_TOOL = problem("wrong_tool", "Salaries and advances are kept with the person of the staff.", "Call list_attendance for the person, then prepare_salary for a salary or prepare_staff_advance for money before the salary.");
+
 export const prepareExpense = defineTool({
   name: "prepare_expense", does: "prepare", agents: ["accounts"], short: "record an expense such as rent, electricity or tea",
   description:
     `Prepares a card for an expense of the shop. ${NOTHING_SAVED}` +
-    "Use it for rent, electricity, tea, transport, repairs and the like. " +
+    "Use it for one cost: rent, electricity, tea, transport, a repair. For two or more take prepare_expenses. " +
     "Do not use it for goods to sell (a supplier bill), for salary (prepare_salary), for an advance to a worker (prepare_staff_advance) or for money the owner takes home (prepare_owner_money). " +
     "Nothing has to be called first. " +
     "It returns the balance of the account after it.",
@@ -132,9 +136,35 @@ export const prepareExpense = defineTool({
   busy: "Making the card",
   card: "expense",
   // written as a plain expense, the salary or the advance would be missing at the person
-  toInput: (input, run) => (run.mine.shop.sections.includes("salary") && /^(monthly |staff |employee )?(salary|salaries|wages?|salary advance|staff advance|advance)$/i.test(input.category.trim())
-    ? problem("wrong_tool", "Salaries and advances are kept with the person of the staff.", "Call list_attendance for the person, then prepare_salary for a salary or prepare_staff_advance for money before the salary.")
+  toInput: (input, run) => (run.mine.shop.sections.includes("salary") && SALARY.test(input.category.trim())
+    ? SALARY_TOOL
     : input),
+});
+
+export const prepareExpenses = defineTool({
+  name: "prepare_expenses", does: "prepare", agents: ["accounts"], short: "record several expenses at once on one card",
+  description:
+    `Prepares ONE card for several expenses of the shop. ${NOTHING_SAVED}` +
+    "Use it whenever more than one cost was said: petrol 3000, tea 200, rent 25000 and others 10000 is one card with four lines, never four cards. " +
+    "Do not use it for one single expense (prepare_expense), for salaries and advances, or for goods to sell. " +
+    "Nothing has to be called first. When it was not said for which day they are, ask once: today's date? A cost per month or per day is written with the amount that was said, one time; nothing is ever repeated by itself. " +
+    "It returns the total and the balance after it.",
+  input: {
+    date: Day.describe("The day of these costs, as the person said it. Ask when it was not said and it is not plain that they were paid now."),
+    method: method.describe("Where the money came from; cash when nothing was said."),
+    items: z.array(z.object({
+      category: z.string().min(1).max(40).describe("The kind in one or two English words: rent, petrol, tea, other."),
+      amount, note: z.string().max(300).nullable().describe("What was said beside it, such as per month or per day; null when nothing was."),
+    })).min(2).max(40).describe("One entry per cost, with the amount as it was said. Never multiply an amount for a month yourself."),
+  },
+  roles: BOOKS, sections: ["expenses"], step: 5,
+  example: { say: "today: rent 25000 and tea 200", input: { date: "2026-01-15", method: "cash", items: [{ category: "rent", amount: 25000, note: null }, { category: "tea", amount: 200, note: null }] } },
+  busy: "Making the card",
+  card: "expenses",
+  toInput: ({ date, method: paidBy, items }, run) => {
+    if (run.mine.shop.sections.includes("salary") && items.some((item) => SALARY.test(item.category.trim()))) return SALARY_TOOL;
+    return { items: items.map((item) => ({ ...item, method: paidBy, date })) };
+  },
 });
 
 export const prepareExpenseCancel = defineTool({
@@ -187,20 +217,20 @@ export const prepareOwnerMoney = defineTool({
 });
 
 export const prepareDayClosing = defineTool({
-  name: "prepare_day_closing", does: "prepare", agents: ["accounts"], short: "close the day with the counted cash",
+  name: "prepare_day_closing", does: "prepare", agents: ["accounts"], short: "close the day with the counted cash, or write how much is in the bank or a wallet now",
   description:
     `Prepares the card of the day closing: the cash that was counted against the cash of the record. ${NOTHING_SAVED}` +
-    "Use it when the person counted the drawer in the evening. " +
+    "Use it when the person counted the drawer in the evening, and for the first balance of the bank or a wallet: 'there are 80000 in the bank'. " +
     "Do not use it without a counted number; ask for it. " +
     "Nothing has to be called first. " +
     "It returns what the record says and the difference. A difference is named, never explained away. The first count ever has no difference: it is the opening balance.",
-  input: { date: Day.describe("The day that is closed; today unless another day was said."), counted: money("The cash that was really counted."), note },
+  input: { date: Day.describe("The day that is closed; today unless another day was said."), method: method.describe("cash for the drawer; bank, easypaisa or jazzcash when the person says how much is there now."), counted: money("The money that is really there, as the person said it."), note },
   roles: BOOKS, sections: ["cash"], step: 5,
-  example: { say: "close the day, 48200 counted", input: { date: "2026-01-15", counted: 48200, note: null } },
+  example: { say: "close the day, 48200 counted", input: { date: "2026-01-15", method: "cash", counted: 48200, note: null } },
   busy: "Making the card",
   card: "day_closing",
   // the skill asks for a counted number; without it no card may look as if somebody had counted
-  toInput: (input, run) => (wasCounted(run.heard, input.counted) ? { ...input, method: "cash" as const }
+  toInput: (input, run) => (wasCounted(run.heard, input.counted) ? input
     : problem("not_counted", "Nobody said how much cash was counted.", "Make no card. Ask how much cash is in the drawer now, and do not name the amount that the record expects.")),
 });
 
@@ -209,7 +239,7 @@ export const listAttendance = defineTool({
   description:
     "Shows who was present, absent, half a day or on leave in a range of days. " +
     "Use it before a salary is made and for questions about one person. " +
-    "Do not use it for logins or invites. " +
+    "Do not use it for the plain list of the staff (list_staff) or for logins (list_team). " +
     "Nothing has to be called first. " +
     "It returns one row per person with employee_id, the monthly salary, open advances, the counts, the months that are paid and the days without an entry; a missing day is not an absence. For days of one month it also says what the salary of that month comes to.",
   input: {
@@ -241,7 +271,7 @@ export const listAttendance = defineTool({
             : { days_present: row.present, days_absent: row.absent, half_days: row.half, days_of_leave: row.leave }),
           ...(rows.length <= 3 && from !== to ? { not_present_on: Object.entries(row.days).filter(([, state]) => state !== "present").map(([day, state]) => `${day} ${state}`).slice(0, 40) } : {}),
           days_without_an_entry: row.missing.length, ...(row.missing.length > 0 && row.missing.length <= 10 ? { these_days: row.missing } : {}),
-          salaries_paid: row.salaries, ...(sheetOf.has(row.id) ? { salary_of_this_month: salaryNow(sheetOf.get(row.id)!) } : {}),
+          salaries_paid: row.salaries, ...(sheetOf.has(row.id) ? { salary_of_this_month: salaryNow(sheetOf.get(row.id)!, run.mine.shop.currency) } : {}),
         })),
       },
       ...(show !== "table" ? {} : about === "person" && rows.length === 1
@@ -296,19 +326,25 @@ export const prepareSalary = defineTool({
   description:
     `Prepares a card that pays the salary of one person for one month. The app takes off advances and absences. ${NOTHING_SAVED}` +
     "Use it at the end of the month, or when the person says that a salary was paid. " +
+    "Whether something is cut for absent days is the decision of the person: by the days, nothing at all (full salary), or an amount of their own. When the card or a list shows a cut, say the reason that stands in why_cut and that they can choose. " +
     "Do not calculate the salary yourself, and do not write attendance for days that were worked: a day without an entry counts as worked. " +
     "Call list_attendance first. Days without an entry are no reason to ask: the card names them, and the person sees it before Allow. " +
     "It returns the salary, what was taken off and what is paid.",
   input: {
     employee_id: Id.describe("The person from list_attendance."), month,
     bonus: maybeMoney("Extra money for this month; null when none was said."),
+    cut: z.object({
+      how: z.enum(["days", "none", "own"]).describe("days = by the absent days, as the app counts them; none = the full salary, nothing cut; own = the amount the person named."),
+      amount: maybeMoney("Only with own: the amount to cut; otherwise null."),
+    }).nullable().describe("What the person decided about the cut; null when nothing was said; when there are days to cut, the app then gives you the question to ask."),
     method: method.describe("How it is paid; cash when nothing was said."),
   },
   roles: BOOKS, sections: ["salary"], step: 7,
-  example: { say: "pay the helper's salary for January", input: { employee_id: A, month: "2026-01", bonus: null, method: "cash" } },
+  example: { say: "pay the helper's salary for January", input: { employee_id: A, month: "2026-01", bonus: null, cut: null, method: "cash" } },
   busy: "Making the card",
   card: "salary",
-  toInput: (input, run) => ({ ...input, date: run.today }),
+  toInput: (input, run) => (input.cut?.how === "own" && (input.cut.amount === null || !amountSaid(run, input.cut.amount))
+    ? problem("amount_not_said", "How much is cut?", "Nobody named this amount. Ask how much.") : { ...input, ask_cut: input.cut === null, date: run.today }),
 });
 
 export const getGstSummary = defineTool({

@@ -22,10 +22,11 @@ import {
   type RateItem,
   type RateList,
 } from "@/lib/businessOrders";
+import { countOf, rateOf } from "@/lib/businessLines";
 import { billRows, dayLabel, listCustomers, today, type Customer, type Method } from "@/lib/businessSales";
 import { listSets, type SetPick } from "@/lib/businessSets";
 import { baseUnit, isStyle, listGoods, type Goods } from "@/lib/businessStyles";
-import { amount, listProducts, typedNumber } from "@/lib/businessWork";
+import { amount, cash, listProducts, typedNumber } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Facts } from "./CustomerDialogs";
 import { DataTable } from "./DataView";
@@ -71,14 +72,14 @@ export function OrderDetails({ paper, no, leader, orders, currency }: { paper: O
         <DataTable
           label="Products"
           columns={[
-            { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Price", number: true },
+            { label: "Product", number: false }, { label: "Quantity", number: true }, { label: "Rate", number: true },
             ...(discounted ? [{ label: "Discount", number: true }] : []), { label: "Amount", number: true },
           ]}
           rows={billRows(
             order.items,
-            (item) => [item.name, `${amount(item.qty)} ${item.unit}`, amount(item.price), ...(discounted ? [item.discount > 0 ? amount(item.discount) : "—"] : []), amount(item.net)],
-            (set) => [set.name, `${amount(set.qty)} set`, amount(set.price), ...(discounted ? ["—"] : []), amount(Math.round(set.qty * set.price * 100) / 100)],
-            (item, name) => [name, `${amount(item.qty)} ${item.unit}`, "", ...(discounted ? [""] : []), ""],
+            (item) => [item.name, countOf(item), rateOf(item, order.price_kind, currency), ...(discounted ? [item.discount > 0 ? amount(item.discount) : "—"] : []), amount(item.net)],
+            (set) => [set.name, `${amount(set.qty)} set`, `${cash(set.price, currency)} per set`, ...(discounted ? ["—"] : []), amount(Math.round(set.qty * set.price * 100) / 100)],
+            (item, name) => [name, countOf(item), "", ...(discounted ? [""] : []), ""],
           )}
         />
       </div>
@@ -107,7 +108,7 @@ export function OrderDetails({ paper, no, leader, orders, currency }: { paper: O
   );
 }
 
-const savedNumber = (saved: string | null) => Number(/^Saved\. This is (?:order|quotation|price offer) (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
+const savedNumber = (saved: string | null) => Number(/^(?:Order|Price offer) (\d+) is saved\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
 
 /** A new order or quotation; from a quotation its lines and prices are there already. */
 export function OrderForm({
@@ -248,10 +249,10 @@ export function OrderStatusForm({ order, status, currency, busy, setBusy }: Busy
       <div className="flex gap-3">
         <ChoiceField
           label="Payment"
-          value={part ? "Udhaar" : "All paid"}
+          value={part ? "Pay later" : "All paid"}
           choices={[
             { label: "All paid", on: !part, pick: () => setPart(false) },
-            { label: "Udhaar", hint: "Pays later or pays some now", on: part, pick: () => setPart(true) },
+            { label: "Pay later", hint: "Pays later or pays some now", on: part, pick: () => setPart(true) },
           ]}
         />
         <MethodField value={method} onPick={setMethod} />

@@ -7,18 +7,22 @@ import PopMenu from "@/components/ui/PopMenu";
 import Switch from "@/components/ui/Switch";
 import { ApiError } from "@/lib/errors";
 import { businessErrorMessage } from "@/lib/businessApi";
-import { stockChanged } from "@/lib/businessChats";
+import { stockChanged, useStockVersion } from "@/lib/businessChats";
 import { closeDialog, openDialog, say } from "@/lib/businessDialogs";
 import {
-  addStyle, archiveStyle, awayOf, baseUnit, cellKey, changeStyleStock, COLOURS, costsOf, costText, countStyle, draftOf, editStyle, GAZ, holds, isMetre, joined, MAX_COLOURS, MAX_SIZES,
-  otherLength, ownWord, partText, priceText, readCells, readStyle, readStyleForm, same, SIZE_SETS, stockOf, styleHistory, styleWords, type Style, type StyleDraft, type Words,
+  addStyle, archiveStyle, awayOf, baseUnit, cellKey, changeStyleStock, COLOURS, countStyle, draftOf, editStyle, GAZ, holds, inOrder, isMetre, joined, MAX_COLOURS, MAX_SIZES,
+  otherLength, ownWord, partText, readCells, readStyle, readStyleForm, same, SIZE_SETS, stockOf, styleHistory, styleWords, type Style, type StyleDraft, type Words,
 } from "@/lib/businessStyles";
+import { freeOf, rateRange, readStock, thaanOf, type StockParts } from "@/lib/businessStock";
 import { addProduct, amount, REASONS, typedNumber, unitsOf, type Reason } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { DataTable } from "./DataView";
 import { ChoiceField, NumberField, TextField, useSaver } from "./forms";
 import { BOX, Chevron, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import ProductForm, { type Shared } from "./ProductForm";
+import { DivideNote } from "./DivideForm";
+import { RateBox, StockTable } from "./StockTable";
+import { ThaanPicker } from "./ThaanPicker";
 import { useLoaded } from "./useLoaded";
 import { Chip, Dot, halfWritten, Lines, OwnField, PickField, PriceGrid, Seg, VariantGrid, WordChips } from "./variantParts";
 
@@ -34,7 +38,7 @@ const LINK = "ui-focus inline-flex items-center gap-1.5 self-start rounded text-
 export function NewProduct({ currency, busy, setBusy }: Saving) {
   const phone = useIsPhone();
   const [kind, setKind] = useState<Kind>("size");
-  const [shared, setShared] = useState<Shared>({ name: "", category: "", retail: "", wholesale: "", cost: "" });
+  const [shared, setShared] = useState<Shared>({ name: "", category: "", retail: "", wholesale: "", cost: "", about: "" });
   const { data } = useLoaded("style-words", styleWords);
   const words = data ?? NO_WORDS;
   const head = (
@@ -79,7 +83,7 @@ function StyleForm({ style, kind, words, head, start, onShared, currency, busy, 
     setError(null);
     const next = { ...draft, ...part };
     setDraft(next);
-    onShared?.({ name: next.name, category: next.category, retail: next.retail, wholesale: next.wholesale, cost: next.cost });
+    onShared?.({ name: next.name, category: next.category, retail: next.retail, wholesale: next.wholesale, cost: next.cost, about: next.about ?? "" });
   };
   const cell = (key: string, text: string) => set({ cells: { ...draft.cells, [key]: text } });
 
@@ -90,9 +94,9 @@ function StyleForm({ style, kind, words, head, start, onShared, currency, busy, 
     if (!fresh) return void save(form, (id) => editStyle(id, style, form));
     if (form.sizes.length > 0 || form.colours.length > 0) return void save(read, (id) => addStyle(id, form, opening));
     // cloth without colours is one product with its units
-    const { name, category, base_unit, units, low_stock_at, retail, wholesale } = form;
+    const { name, category, base_unit, units, low_stock_at, retail, wholesale, description } = form;
     const first = opening === null ? null : { qty: opening.cells[0]!.qty, unit: opening.unit, cost: opening.cost };
-    void save(read, (id) => addProduct(id, { name, category, base_unit, units, low_stock_at, retail, wholesale, nicknames: [] }, first));
+    void save(read, (id) => addProduct(id, { name, category, base_unit, units, low_stock_at, retail, wholesale, description, nicknames: [] }, first));
   };
 
   return (
@@ -117,7 +121,7 @@ function StyleForm({ style, kind, words, head, start, onShared, currency, busy, 
         <div className="flex gap-3 max-lg:flex-wrap [&>div]:max-lg:min-w-[calc(50%-6px)]">
           <NumberField label={`Retail${per}`} value={draft.retail} after={currency} onChange={(retail) => set({ retail })} />
           <NumberField label={`Wholesale${per}`} value={draft.wholesale} after={currency} onChange={(wholesale) => set({ wholesale })} />
-          {fresh && <NumberField label={`Buy price${byLength ? ` for 1 ${unit}` : ""}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />}
+          {fresh && <NumberField label={`Purchase rate${byLength ? ` for 1 ${unit}` : ""}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />}
         </div>
         <WordChips
           title="Colours"
@@ -143,6 +147,7 @@ function StyleForm({ style, kind, words, head, start, onShared, currency, busy, 
             <LengthStock colours={draft.colours} unit={unit} cells={draft.cells} onChange={cell} />
           </div>
         )}
+        <TextField label="About it, if you want" value={draft.about ?? ""} maxLength={500} onChange={(about) => set({ about })} />
         {draft.sizes.length > 1 && <SizePrices draft={draft} currency={currency} onChange={(prices) => set({ prices })} />}
         <ErrorLine>{error}</ErrorLine>
         <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
@@ -333,7 +338,7 @@ function SizePrices({ draft, currency, onChange }: { draft: StyleDraft; currency
       </div>
       {now !== undefined && (
         <div className="flex gap-3">
-          <NumberField key={`r-${now.size}`} label={`Retail price of ${now.size}`} value={now.retail} after={currency} autoFocus onChange={(retail) => put({ retail })} />
+          <NumberField key={`r-${now.size}`} label={`Retail rate of ${now.size}`} value={now.retail} after={currency} autoFocus onChange={(retail) => put({ retail })} />
           <NumberField key={`w-${now.size}`} label={`Wholesale of ${now.size}`} value={now.wholesale} after={currency} onChange={(wholesale) => put({ wholesale })} />
         </div>
       )}
@@ -366,18 +371,23 @@ function archiveState(style: Style): ConfirmState {
 
 const stockMap = (style: Style) => new Map(style.rows.map((row) => [cellKey(row.colour, row.size), row.stock]));
 
-export function StyleDetails({ style: first, leader, places }: { style: Style; leader: boolean; places: boolean }) {
+export function StyleDetails({ style: first, leader, places, currency }: { style: Style; leader: boolean; places: boolean; currency: string }) {
   const phone = useIsPhone();
-  const { data, error } = useLoaded(first.id, () => readStyle(first.id));
+  const version = useStockVersion();
+  const { data, error } = useLoaded(`${first.id}-${version}`, () => readStyle(first.id));
+  const { data: stock, error: noStock } = useLoaded(`stock-${first.id}-${version}`, () => readStock(first.id));
+  const parts = stock?.parts ?? null;
   const style = data ?? first;
   const unit = baseUnit(style);
   const out = style.rows.filter((row) => row.state === "out").map(partText);
-  const other = unitsOf(style.rows[0] ?? { base_unit: unit, units: [] }).slice(1);
+  const units = style.rows[0]?.units ?? [];
+  const other = units.filter((item) => item !== thaanOf({ units }));
   const away = awayOf(style);
-  const costs = costsOf(style);
-  // sizes and colours together: one line while all cost the same, otherwise a table of their own
-  const both = style.sizes.length > 1 && style.colours.length > 1;
-  const differ = costs !== null && new Set(costs.values()).size > 1;
+  // sizes across, colours down; without sizes every colour is a row that opens
+  const grid = style.sizes.length > 1;
+  const rates = grid ? new Map(style.rows.map((row) => [cellKey(row.colour, row.size), rateRange(row, parts?.[row.id], currency)])) : null;
+  const known = rates === null ? [] : [...rates.values()].flatMap((rate) => rate ?? []);
+  const differ = new Set(known).size > 1;
   const actions = [
     { icon: "box", title: "Goods came or went", sub: "Write it in the table", go: () => openDialog({ kind: "style-stock", style }) },
     { icon: "check", title: "Count the stock", sub: "Write how much is really there", go: () => openDialog({ kind: "style-count", style }) },
@@ -387,21 +397,28 @@ export function StyleDetails({ style: first, leader, places }: { style: Style; l
   ] as const;
   return (
     <>
-      <VariantGrid mode="read" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} prices={both || costs === null ? undefined : costs} />
-      {both && differ && <PriceGrid sizes={style.sizes} colours={style.colours} prices={costs} />}
-      <Lines
+      {grid ? (
+        <>
+          <VariantGrid mode="read" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} />
+          {differ && <PriceGrid sizes={style.sizes} colours={style.colours} prices={rates!} />}
+          <HeldBox style={style} parts={parts} />
+        </>
+      ) : (
+        <StockTable rows={inOrder(style)} parts={parts} head={style.colours.length > 0 ? "Colour" : "Size"} nameOf={(row) => row.colour ?? row.size ?? row.name} total currency={currency} />
+      )}
+      <RateBox product={{ base_unit: unit, units, retail: style.retail, wholesale: style.wholesale }} others={style.size_prices} currency={currency} />
+      {leader && <DivideNote rows={style.rows} parts={parts} id={style.id} name={style.name} />}
+      <Facts
         rows={[
           ...(away === "" ? [] : [["With other shops", away] as const]),
-          ...(unit === "piece" ? [] : [["Unit", unit] as const]),
           ...other.map((item) => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`] as const),
           ...(style.category === null ? [] : [["Category", style.category] as const]),
-          ["Retail price", priceText(style, "retail")],
-          ["Wholesale price", priceText(style, "wholesale")],
-          ...(both && costs !== null && !differ ? [["Buy price", costText(style)] as const] : []),
+          ...(style.description ? [["About it", style.description] as const] : []),
+          ...(known.length > 0 && !differ ? [["Purchase rate", known[0]!] as const] : []),
           ...(out.length === 0 ? [] : [["Out of stock", <span key="out" className="text-bad">{out.slice(0, 8).join(", ")}{out.length > 8 && ` and ${out.length - 8} more`}</span>] as const]),
         ]}
       />
-      <ErrorLine>{error}</ErrorLine>
+      <ErrorLine>{error ?? noStock}</ErrorLine>
       {leader &&
         (phone ? (
           <div className={`${BOX} shrink-0`}>
@@ -420,6 +437,18 @@ export function StyleDetails({ style: first, leader, places }: { style: Style; l
         ))}
     </>
   );
+}
+
+/** The lines of a product; no empty box. */
+const Facts = ({ rows }: Parameters<typeof Lines>[0]) => (rows.length === 0 ? null : <Lines rows={rows} />);
+
+/** Sizes that open orders hold, and what is left to sell; nothing while no order holds one. */
+function HeldBox({ style, parts }: { style: Style; parts: StockParts | null }) {
+  const held = inOrder(style).flatMap((row) => {
+    const part = parts?.[row.id];
+    return part === undefined || part.held <= 0 ? [] : [[partText(row), `${amount(part.held)} in orders, ${amount(freeOf(row, part))} free to sell`] as const];
+  });
+  return held.length === 0 ? null : <Lines rows={held} />;
 }
 
 export function StyleHistory({ style }: { style: Style }) {
@@ -465,17 +494,18 @@ export function StyleStockForm({ style, currency, busy, setBusy }: Saving & { st
   const [cells, setCells] = useState<Record<string, string>>({});
   const [cost, setCost] = useState("");
   const [note, setNote] = useState("");
-  const { save, error, setError } = useSaver(setBusy);
+  const { save, error, setError, asking } = useSaver(setBusy);
   const about = REASONS.find((item) => item.reason === reason)!;
   const submit = () => {
     const read = readCells(style, cells);
     const price = typedNumber(cost);
     if ("mistake" in read) return setError(read.mistake);
     if (read.items.length === 0) return setError(about.comes ? "Write how many came." : "Write how many went.");
-    if (Number.isNaN(price)) return setError("Buy price: write only a number.");
+    if (Number.isNaN(price)) return setError("Purchase rate: write only a number.");
     const body = { items: read.items, unit, reason, cost: reason === "received" ? price : null, note: note.trim() || null };
     void save(body, (id) => changeStyleStock(id, style.id, body));
   };
+  if (asking.question !== null) return <ThaanPicker asking={asking} busy={busy} />;
   return (
     <form
       className="flex flex-col gap-4"
@@ -503,7 +533,7 @@ export function StyleStockForm({ style, currency, busy, setBusy }: Saving & { st
           }}
         />
       </div>
-      {reason === "received" && <NumberField label={`Buy price per ${unit}`} value={cost} after={currency} onChange={setCost} />}
+      {reason === "received" && <NumberField label={`Purchase rate per ${unit}`} value={cost} after={currency} onChange={setCost} />}
       <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
@@ -517,13 +547,14 @@ export function StyleStockForm({ style, currency, busy, setBusy }: Saving & { st
 export function StyleCountForm({ style, busy, setBusy }: Saving & { style: Style }) {
   const [unit, setUnit] = useState(baseUnit(style));
   const [cells, setCells] = useState<Record<string, string>>({});
-  const { save, error, setError } = useSaver(setBusy);
+  const { save, error, setError, asking } = useSaver(setBusy);
   const submit = () => {
     const read = readCells(style, cells, true);
     if ("mistake" in read) return setError(read.mistake);
     if (read.items.length === 0) return setError("Write how many you counted.");
     void save({ ...read, unit }, (id) => countStyle(id, style.id, { items: read.items, unit }));
   };
+  if (asking.question !== null) return <ThaanPicker asking={asking} busy={busy} />;
   return (
     <form
       className="flex flex-col gap-4"

@@ -28,3 +28,5 @@ export const REQUIRED_SECTIONS: readonly Section[] = ["sales", "products", "stoc
 export function cleanSections(chosen: readonly Section[]): Section[] {
   return SECTIONS.filter((section) => REQUIRED_SECTIONS.includes(section) || chosen.includes(section));
 }
+
+export const ROLE_WORDS: Record<Role, string> = { owner: "Owner", manager: "Manager", salesman: "Salesman", accounts: "Accounts" };

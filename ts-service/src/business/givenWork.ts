@@ -4,6 +4,7 @@ import { isProblem, problem, type Problem } from "./problems.js";
 import { isDay, shortDay } from "./rules/dates.js";
 import { MAX_QTY, qty, roundQty } from "./rules/money.js";
 import { findUnit } from "./rules/units.js";
+import { goesOut, movedTake, type Take as ThaanTake } from "./thaanWork.js";
 import { clean, customerOf, NO_DAY, NO_PERSON, sale, squash } from "./salesWork.js";
 import type { Customer, Given, Product } from "./store.js";
 import type { View } from "./views.js";
@@ -85,6 +86,8 @@ export async function givenOut(input: GivenOutInput, desk: Desk): Promise<Worked
     texts.push(amountText(count, unit.name, base, product.base_unit));
   }
   if (items.length === 0) return problem("nothing_given", "Add at least one product.", "Ask what was given.");
+  const goods = await goesOut(items.map((item, at) => ({ product: found.get(item.id)!, count: item.qty, unit: findUnit(found.get(item.id)!, item.unit)!, base: item.base_qty, choice: input.items[at]!.stock })), desk.shop, desk.currency, true);
+  if (isProblem(goods)) return goods;
   card.lines.push({ label: "Day", value: shortDay(input.date) }, { label: "Money", value: "Nothing now. Only when it is sold." });
   card.table = {
     columns: [{ label: "Product", number: false }, { label: "Goes out", number: true }, { label: "Free here after", number: true }],
@@ -93,6 +96,8 @@ export async function givenOut(input: GivenOutInput, desk: Desk): Promise<Worked
       return [item.name, texts[at]!, `${qty(roundQty(freeOf(product) - going.get(item.id)!))} ${product.base_unit}`];
     }), more: 0,
   };
+  card.colours = items.map((item) => found.get(item.id)!.colour ?? null);
+  card.lines.push(...goods.flatMap((one) => one?.lines ?? []));
   if (taker !== null) {
     const { away } = await desk.shop.given({ state: "open", person: taker.id });
     if (away.length > 0) card.warnings.push(`${name} still has ${awayText(away)} from before.`);
@@ -100,7 +105,10 @@ export async function givenOut(input: GivenOutInput, desk: Desk): Promise<Worked
   const note = clean(input.note, 300);
   if (note !== null) card.lines.push({ label: "Note", value: note });
   return {
-    payload: { person_id: taker?.id ?? null, name, date: input.date, note, items }, card,
+    payload: { person_id: taker?.id ?? null, name, date: input.date, note, items: items.map((item, at) => {
+      const take = goods[at] ? movedTake(goods[at], item.qty, findUnit(found.get(item.id)!, item.unit)!) : [];
+      return take.length === 0 ? item : { ...item, take };
+    }) }, card,
     facts: { given_to: name, new_customer: taker === null, stock_and_balance: "do not change; the goods still belong to this shop" },
   };
 }
@@ -168,13 +176,28 @@ export async function givenBack(input: GivenBackInput, desk: Desk): Promise<Work
   const read = await partsOf(input.items, desk);
   if (isProblem(read)) return read;
   const { person_id, person, parts } = read;
-  const takes = takesOf(parts);
+  const takes: (ReturnType<typeof takesOf>[number] & { thaans?: ThaanTake[] })[] = takesOf(parts);
+  // a part of the goods came back: which thaan is it
+  const stockLines: Card["lines"] = [];
+  for (const take of takes) {
+    if (take.qty >= take.left) continue;
+    const at = parts.findIndex((part) => part.takes.some(({ row }) => row.id === take.id));
+    const { product, qty: many, unit, takes: rows } = parts[at]!;
+    const said = rows.length === 1 ? findUnit(product, unit)! : { name: product.base_unit, contains: 1 };
+    const gone = await goesOut([{ product, count: rows.length === 1 ? many : take.qty, unit: said, base: take.qty, choice: input.items[at]!.stock, given: [take.id] }], desk.shop, desk.currency, true);
+    if (isProblem(gone)) return gone;
+    if (!gone[0]) continue;
+    take.thaans = gone[0].take;
+    stockLines.push(...gone[0].lines);
+  }
   const card = emptyCard("Did these goods come back?", person);
   card.lines.push({ label: "Day", value: shortDay(input.date) }, { label: "Money", value: "Nothing to pay" });
   card.table = {
     columns: [{ label: "Product", number: false }, { label: "Came back", number: true }],
     rows: parts.map((part) => [part.product.name, amountText(part.qty, part.unit, part.base, part.product.base_unit)]), more: 0,
   };
+  card.colours = parts.map((part) => part.product.colour ?? null);
+  card.lines.push(...stockLines);
   const { away } = await desk.shop.given({ state: "open", person: person_id });
   const units = new Map<string, number>();
   for (const sum of away) units.set(sum.base_unit, roundQty((units.get(sum.base_unit) ?? 0) + sum.base));
@@ -211,7 +234,8 @@ export async function givenSold(input: GivenSoldInput, desk: Desk): Promise<Work
   const made = await sale({
     person_id, price_kind: input.price_kind, bill_discount: input.bill_discount, paid: input.paid, paid_percent: input.paid_percent ?? null, method: input.method, due_on: input.due_on,
     date: input.date, note: input.note,
-    items: parts.map((part, at) => ({ product_id: part.product.id, qty: part.qty, unit: part.unit, price: input.items[at]!.price, price_per: input.items[at]!.price_per ?? null, discount: null })),
+    items: parts.map((part, at) => ({ product_id: part.product.id, qty: part.qty, unit: part.unit, price: input.items[at]!.price, price_per: input.items[at]!.price_per ?? null, discount: null,
+      stock: input.items[at]!.stock ?? null, fixed: true, given_ids: part.takes.map(({ row }) => row.id) })),
   }, { ...desk, shop });
   if (isProblem(made)) return made;
   const card: Card = { ...made.card, title: "Save these goods as sold?", lines: [{ label: "Given on", value: [...new Set(parts.flatMap((part) => part.takes.map((take) => shortDay(take.row.day))))].join(", ") }, ...made.card.lines] };
@@ -223,13 +247,15 @@ const fate = (row: Given): string => row.moves.map((move) => `${move.what === "s
 
 export function givenTable(title: string, rows: readonly Given[], total: number, note: string | null): View {
   const more = rows.some((row) => row.moves.length > 0);
+  const noted = rows.some((row) => row.note !== null);
   return {
     type: "table", title, note, total,
     columns: [
       { label: "Shop", number: false }, { label: "Product", number: false }, { label: "With them", number: true }, { label: "Given on", number: false },
       ...(more ? [{ label: "What happened", number: false }] : []),
+      ...(noted ? [{ label: "Note", number: false }] : []),
     ],
-    rows: rows.map((row) => [row.person, row.name, row.left > 0 ? givenText(row, row.left) : "Nothing", shortDay(row.day), ...(more ? [fate(row) || "—"] : [])]),
+    rows: rows.map((row) => [row.person, row.name, row.left > 0 ? givenText(row, row.left) : "Nothing", shortDay(row.day), ...(more ? [fate(row) || "—"] : []), ...(noted ? [row.note ?? "—"] : [])]),
     marks: rows.map(() => null),
   };
 }

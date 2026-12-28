@@ -22,6 +22,8 @@ export type BusinessDialogState =
   | { kind: "import" }
   /** one product in sizes and colours */
   | { kind: "style"; style: Style }
+  /** the owner writes how his cloth lies in thaans; id: the product, or all its colours */
+  | { kind: "divide"; id: string; name: string; rows: Product[] }
   | { kind: "style-form"; style: Style }
   | { kind: "style-stock"; style: Style }
   | { kind: "style-count"; style: Style }

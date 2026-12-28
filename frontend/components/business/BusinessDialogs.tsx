@@ -7,12 +7,13 @@ import Icon, { type IconName } from "@/components/ui/icons";
 import { ApiError } from "@/lib/errors";
 import { leads, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
-import { stockChanged } from "@/lib/businessChats";
+import { stockChanged, useStockVersion } from "@/lib/businessChats";
 import { closeDialog, openDialog, say, useBusinessDialog, useSaid, type BusinessDialogState } from "@/lib/businessDialogs";
 import { hasCash, hasExpenses } from "@/lib/businessMoney";
 import { PAPER, takesOrders } from "@/lib/businessOrders";
 import { hasPlaces } from "@/lib/businessPlaces";
 import { hasVariants } from "@/lib/businessStyles";
+import { readStock, thaanOf } from "@/lib/businessStock";
 import { monthLabel } from "@/lib/businessStaff";
 import { amount, archiveProduct, productHistory, type Product } from "@/lib/businessWork";
 import { AskView } from "./AskView";
@@ -30,6 +31,8 @@ import ProductForm from "./ProductForm";
 import PurchaseDetails, { BillPhoto } from "./PurchaseDetails";
 import { PurchaseCancelForm, PurchaseForm, PurchaseReturnForm } from "./PurchaseForms";
 import ExchangeForm from "./ExchangeForm";
+import { DivideForm, DivideNote } from "./DivideForm";
+import { RateBox, StockTable } from "./StockTable";
 import { SetForm } from "./SetForms";
 import SaleDetails from "./SaleDetails";
 import { CancelForm, PaymentForm, ReturnForm, SaleForm } from "./SaleForms";
@@ -110,6 +113,8 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "style":
     case "style-history":
       return dialog.style.name;
+    case "divide":
+      return `Thaans of ${dialog.name}`;
     case "style-form":
       return `Change ${dialog.style.name}`;
     case "style-stock":
@@ -166,7 +171,7 @@ function titleOf(dialog: BusinessDialogState | null): string {
 }
 
 /** dialogs with a table */
-const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "ask", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form", "style", "style-form", "style-stock", "style-count", "style-history", "set-form", "give-goods"];
+const WIDE: readonly BusinessDialogState["kind"][] = ["history", "import", "new-sale", "sale", "ask", "return", "ledger", "new-purchase", "purchase", "purchase-photo", "purchase-return", "supplier-ledger", "new-order", "order", "rates", "rates-form", "product", "divide", "style", "style-form", "style-stock", "style-count", "style-history", "set-form", "give-goods"];
 
 /** Every form of the business pages, and the short line after saving. */
 export default function BusinessDialogs({ business, overInput }: { business: MyBusiness; overInput: boolean }) {
@@ -180,7 +185,8 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
   else if (dialog?.kind === "set-form") content = <SetForm key={dialog.set?.id ?? "new"} set={dialog.set} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "exchange") content = <ExchangeForm sale={dialog.sale} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "form" && dialog.product === null && hasVariants(business)) content = <NewProduct currency={currency} busy={busy} setBusy={setBusy} />;
-  else if (dialog?.kind === "style") content = <StyleDetails style={dialog.style} leader={leads(business)} places={hasPlaces(business)} />;
+  else if (dialog?.kind === "style") content = <StyleDetails style={dialog.style} currency={currency} leader={leads(business)} places={hasPlaces(business)} />;
+  else if (dialog?.kind === "divide") content = <DivideForm key={dialog.id} id={dialog.id} name={dialog.name} rows={dialog.rows} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "style-form") content = <ChangeStyle style={dialog.style} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "style-stock") content = <StyleStockForm style={dialog.style} currency={currency} busy={busy} setBusy={setBusy} />;
   else if (dialog?.kind === "style-count") content = <StyleCountForm style={dialog.style} currency={currency} busy={busy} setBusy={setBusy} />;
@@ -355,28 +361,30 @@ function ProductDetails({
   onArchive: () => void;
 }) {
   const unit = product.base_unit;
+  const { data, error } = useLoaded(`stock-${product.id}-${useStockVersion()}`, () => readStock(product.id));
+  const thaan = thaanOf(product);
   const rows: [string, string][] = [
-    ["In stock", `${amount(product.stock)} ${unit}`],
     ...(product.with_others === undefined ? [] : [["With other shops", `${amount(product.with_others)} ${unit}`] as [string, string]]),
-    ...(product.cost === undefined ? [] : [["Buy price", amount(product.cost)] as [string, string]]),
-    ["Retail price", amount(product.retail)],
-    ["Wholesale price", amount(product.wholesale)],
     ...(product.category === null ? [] : [["Category", product.category] as [string, string]]),
-    ...product.units.map((item): [string, string] => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`]),
+    ...(product.description ? [["About it", product.description] as [string, string]] : []),
+    ...product.units.filter((item) => item !== thaan).map((item): [string, string] => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`]),
     ...(product.low_stock_at === null ? [] : [["Low stock at", `${amount(product.low_stock_at)} ${unit}`] as [string, string]]),
     ...(product.nicknames.length === 0 ? [] : [["Other names", product.nicknames.join(", ")] as [string, string]]),
   ];
   return (
     <>
-      <dl className={`${BOX} shrink-0`}>
+      <StockTable rows={[product]} parts={data?.parts ?? null} head="Product" nameOf={(row) => row.name} total={false} currency={currency} />
+      <RateBox product={product} currency={currency} />
+      <ErrorLine>{error}</ErrorLine>
+      {leader && <DivideNote rows={[product]} parts={data?.parts ?? null} id={product.id} name={product.name} />}
+      {rows.length > 0 && <dl className={`${BOX} shrink-0`}>
         {rows.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-5 border-t border-row-line px-4 py-[13px] first:border-t-0 max-lg:text-[15.5px]">
             <dt className="shrink-0 text-text-secondary">{label}</dt>
             <dd className="min-w-0 text-right font-semibold tabular-nums [overflow-wrap:anywhere]">{value}</dd>
           </div>
         ))}
-      </dl>
-      <p className="px-0.5 text-[12.5px] text-text-secondary">Prices in {currency}, for one {unit}</p>
+      </dl>}
       {places && <LiesIn product={product} />}
       {leader && (
         <>

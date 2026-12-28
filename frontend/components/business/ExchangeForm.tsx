@@ -159,10 +159,10 @@ export default function ExchangeForm({ sale, currency, busy, setBusy }: { sale: 
       <div className="flex gap-3">
         <ChoiceField
           label={diff !== null && diff < 0 && !credit ? "Given back by" : "Paid by"}
-          value={credit ? "Udhaar" : METHODS.find((item) => item.method === method)!.label}
+          value={credit ? "Pay later" : METHODS.find((item) => item.method === method)!.label}
           width={240}
           choices={[
-            ...(sale.person === null ? [] : [{ label: "Udhaar", hint: "The customer owes more or less", on: credit, pick: () => setCredit(true) }]),
+            ...(sale.person === null ? [] : [{ label: "Pay later", hint: "The customer owes more or less", on: credit, pick: () => setCredit(true) }]),
             ...METHODS.map((item) => ({ label: item.label, on: !credit && item.method === method, pick: () => (setCredit(false), setMethod(item.method)) })),
           ]}
         />

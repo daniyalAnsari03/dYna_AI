@@ -1,6 +1,6 @@
-import { emptyCard, METHOD_NAMES, upper, type Card } from "./cards.js";
-import type { DayClosingInput, ExpenseCancelInput, ExpenseInput, MoneyMoveInput, OwnerMoneyInput } from "./inputs.js";
-import { problem, type Problem } from "./problems.js";
+import { emptyCard, METHOD_NAMES, upper, type Card, type Cell } from "./cards.js";
+import type { DayClosingInput, ExpenseCancelInput, ExpenseInput, ExpensesInput, MoneyMoveInput, OwnerMoneyInput } from "./inputs.js";
+import { isProblem, problem, type Problem } from "./problems.js";
 import { isDay, monthName, shortDay } from "./rules/dates.js";
 import { money, roundMoney } from "./rules/money.js";
 import { clean, NO_DAY, orNull, squash } from "./salesWork.js";
@@ -63,6 +63,42 @@ export async function expense(input: ExpenseInput, desk: Desk): Promise<WorkedOu
       ...(same.length === 0 ? {} : { saved_before_on_this_day: same.slice(0, 5).map((row) => ({ expense_no: row.no, amount: row.amount })), if_this_corrects_one: "when the person corrects the amount of one of these, call prepare_expense_cancel for it now too; otherwise both count" }),
       other_kinds_in_use: that.used.filter((kind) => kind !== category).slice(0, 20) },
   };
+}
+
+/** Several costs that were said together: one card, one Allow, each an expense of its own. */
+export async function expenses(input: ExpensesInput, desk: Desk): Promise<WorkedOut | Problem> {
+  const { currency } = desk;
+  if (input.items.length === 0) return problem("empty", "Write at least one cost.", "Ask what was paid.");
+  const card = emptyCard("Save these expenses?");
+  const items: { balance: number | null; account_id: string; amount: number; category: string }[] = [];
+  const days = [...new Set(input.items.map((item) => item.date))], methods = [...new Set(input.items.map((item) => item.method))];
+  const out = new Map<string, number>();
+  const rows: Cell[][] = [];
+  for (const item of input.items) {
+    const one = await expense(item, desk);
+    if (isProblem(one)) return one;
+    const payload = one.payload as (typeof items)[number];
+    const gone = out.get(payload.account_id) ?? 0;
+    // each one is saved after the one before it
+    const account = await accountOf(desk, item.method);
+    const counted = account.last_count !== null && account.last_count.day > item.date;
+    items.push({ ...payload, balance: payload.balance === null ? null : roundMoney(payload.balance - gone) });
+    if (!counted) out.set(payload.account_id, roundMoney(gone + payload.amount));
+    rows.push([payload.category, ...(days.length > 1 ? [shortDay(item.date)] : []), ...(methods.length > 1 ? [METHOD_NAMES[item.method]] : []), money(payload.amount, currency)]);
+    for (const warning of one.card.warnings) if (warning.startsWith("Maybe saved before")) card.warnings.push(`${payload.category}: ${warning.charAt(0).toLowerCase()}${warning.slice(1)}`);
+    if (item.note !== null && clean(item.note, 300) !== null) card.lines.push({ label: `Note, ${payload.category}`, value: clean(item.note, 300)! });
+  }
+  if (days.length === 1) card.lines.unshift({ label: "Day", value: shortDay(days[0]!) });
+  if (methods.length === 1) card.lines.push({ label: "Paid by", value: METHOD_NAMES[methods[0]!] });
+  const facts: Record<string, unknown> = {};
+  for (const method of methods) {
+    const sum = roundMoney(input.items.filter((item) => item.method === method).reduce((all, item) => all + roundMoney(item.amount), 0));
+    facts[method] = showBalance(card, await accountOf(desk, method), days.at(-1)!, -sum, currency);
+  }
+  card.table = { columns: [{ label: "Expense", number: false }, ...(days.length > 1 ? [{ label: "Day", number: false }] : []), ...(methods.length > 1 ? [{ label: "Paid by", number: false }] : []), { label: "Amount", number: true }], rows, more: 0 };
+  const total = roundMoney(items.reduce((all, item) => all + item.amount, 0));
+  card.total = { label: "Total", value: money(total, currency) };
+  return { payload: { items }, card, facts: { expenses: items.length, total, ...facts, repeats: "nothing repeats by itself: next month these costs are written again" } };
 }
 
 export async function expenseCancel(input: ExpenseCancelInput, desk: Desk): Promise<WorkedOut | Problem> {

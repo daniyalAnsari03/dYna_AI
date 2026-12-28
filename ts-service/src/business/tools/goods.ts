@@ -6,7 +6,7 @@ import { roundQty } from "../rules/money.js";
 import { partText, sameWord, tidyColour, tidySize, unique } from "../rules/variants.js";
 import { setColours, setParts, setsLeft, setText } from "../setWork.js";
 import type { GoodsSet, Product, Style } from "../store.js";
-import { maybeMoney, per, productId, qty, unit } from "./fields.js";
+import { fromStock, maybeMoney, per, productId, qty, unit } from "./fields.js";
 
 /** What several tools need for sizes, colours and sets. Not in a file of tools: there, everything that is exported is a tool. */
 
@@ -55,7 +55,7 @@ export const goodsForModel = (style: Style, about: "all" | "low" | "out") => {
     style_id: style.id, name: style.name, category: style.category, base_unit: style.rows[0]?.base_unit ?? "piece",
     ...(about === "all"
       ? { sizes: style.sizes, colours: style.colours, in_stock_all_together: roundQty(style.rows.reduce((sum, row) => sum + row.stock, 0)),
-        retail_price: prices.length === 0 ? null : { from: Math.min(...prices), to: Math.max(...prices) },
+        retail_rate: prices.length === 0 ? null : { from: Math.min(...prices), to: Math.max(...prices) },
         out_of_stock: style.rows.filter((row) => row.state === "out").map((row) => partText({ colour: row.colour ?? null, size: row.size ?? null })) }
       : { sizes_and_colours: style.rows.map((row) => ({ product_id: row.id, is: partText({ colour: row.colour ?? null, size: row.size ?? null }), in_stock: row.stock })) }),
   };
@@ -89,7 +89,8 @@ export const soldSets = z.array(z.object({
   qty: z.number().int().positive().max(10_000).describe("How many full sets."),
   price: maybeMoney("Price of one full set, when the person said one; null takes the saved price of the set."),
 })).max(30).nullable().describe("Full sets that go out, each for the price of a set; null without one. Never write the products of the set into items as well.");
-export const itemsBesideSets = (what: string) => z.array(z.object({
+export const itemsBesideSets = (what: string, leaves = false) => z.array(z.object({
+  ...(leaves ? { from_stock: fromStock } : {}) as { from_stock: typeof fromStock },
   product_id: productId, qty, unit,
   price: maybeMoney("The price the person said, as it was said; null when none was said, then the app takes the saved price."),
   price_per: per("this price"),

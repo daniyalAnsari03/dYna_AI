@@ -293,10 +293,10 @@ export function GivenSoldForm({ row, shopKind, currency, busy, setBusy }: Busy &
       <div className="flex gap-3">
         <ChoiceField
           label="Payment"
-          value={later ? "Udhaar" : "All paid"}
+          value={later ? "Pay later" : "All paid"}
           choices={[
             { label: "All paid", on: !later, pick: () => setLater(false) },
-            { label: "Udhaar", hint: "Pays later or pays some now", on: later, pick: () => setLater(true) },
+            { label: "Pay later", hint: "Pays later or pays some now", on: later, pick: () => setLater(true) },
           ]}
         />
         <MethodField value={method} onPick={setMethod} />

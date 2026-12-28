@@ -3,8 +3,8 @@ import type { AttendanceInput, EmployeeInput, GstInput, SalaryCancelInput, Salar
 import { accountOf, showBalance } from "./moneyWork.js";
 import { problem, type Problem } from "./problems.js";
 import { isDay, isMonth, monthName, shortDay } from "./rules/dates.js";
-import { money, qty, round, roundMoney } from "./rules/money.js";
-import { clean, NO_DAY, orNull, squash } from "./salesWork.js";
+import { money, qty, round, roundMoney, roundQty } from "./rules/money.js";
+import { clean, NO_DAY, orNull, phoneWarning, squash } from "./salesWork.js";
 import type { AttendanceState, Employee, SalarySheet } from "./store.js";
 import type { Desk, WorkedOut } from "./workOut.js";
 
@@ -56,6 +56,7 @@ export async function employee(input: EmployeeInput, desk: Desk): Promise<Worked
     } else if (from !== to) card.lines.push({ label, value: { from, to } });
   }
   if (old !== null && card.lines.length === 0) return problem("no_change", `Nothing changes for ${old.name}.`, "Say that it is already like this.");
+  if (next.phone !== (old?.phone ?? null)) card.warnings.push(...phoneWarning(next.phone));
   if (input.left_on !== null && old !== null && old.advance_open > 0) card.warnings.push(`${money(old.advance_open, currency)} advance is not cut yet.`);
   return {
     payload: { id: old?.id ?? null, rev: old?.rev ?? null, name, ...next, salary, started_on: input.started_on, left_on: input.left_on },
@@ -127,15 +128,28 @@ export async function staffAdvance(input: StaffAdvanceInput, desk: Desk): Promis
 
 const countText = (count: number) => `${qty(count)} ${count === 1 ? "day" : "days"}`;
 
+/** Why something is taken off, in words the person can check. */
+function cutReason(sheet: SalarySheet, how: "days" | "none" | "own", currency: string): object {
+  const reasons = [
+    ...(sheet.days_not_here > 0 ? [`${countText(sheet.days_not_here)} of the month before the first day or after the last day of work: ${money(sheet.off_not_here, currency)}`] : []),
+    ...(sheet.days_absent > 0 ? [`${countText(sheet.days_absent)} absent (a half day counts 0.5): ${money(sheet.off_absent, currency)}`] : []),
+  ];
+  return {
+    why_cut: how === "none" ? "Nothing is cut: the person wants the full salary." : how === "own" ? "The person named the amount."
+      : reasons.length === 0 ? "Nothing is cut." : `${reasons.join("; ")}. One day is ${money(sheet.salary / sheet.days, currency)}: ${money(sheet.salary, currency)} by ${sheet.days} days.`,
+    ...(how === "days" && reasons.length > 0 ? { decision: "Whether this is cut is the person's decision: by days as here, the full salary, or an amount of their own. Say the reason and offer this." } : {}),
+  };
+}
+
 /** What the model may say about the salary of a month before it is paid. The card works it out again. */
-export function salaryNow(sheet: SalarySheet): object {
+export function salaryNow(sheet: SalarySheet, currency: string): object {
   if (sheet.paid !== null) {
     const { paid, day, bonus, advance, off_absent, off_not_here } = sheet.paid;
     return { month: sheet.month.slice(0, 7), is_paid: paid, paid_on: day, bonus, advance_taken_off: advance, taken_off_for_absence: off_absent, taken_off_for_days_not_here: off_not_here };
   }
   const advance = Math.min(sheet.advance_open, sheet.earned);
   return {
-    month: sheet.month.slice(0, 7), not_paid_yet: true, taken_off_for_absence: sheet.off_absent, ...(sheet.off_not_here > 0 ? { taken_off_for_days_not_here: sheet.off_not_here } : {}),
+    month: sheet.month.slice(0, 7), not_paid_yet: true, taken_off_for_absence: sheet.off_absent, ...cutReason(sheet, "days", currency), ...(sheet.off_not_here > 0 ? { taken_off_for_days_not_here: sheet.off_not_here } : {}),
     advance_that_goes_off: advance, to_pay: roundMoney(sheet.earned - advance), holds: "days without an entry and days to come count as worked; an advance goes off only once, with the salary that is paid first",
   };
 }
@@ -154,37 +168,50 @@ export async function salary(input: SalaryInput, desk: Desk): Promise<WorkedOut 
     return problem("is_paid", `The salary of ${name} for ${month} is paid already: ${money(sheet.paid.paid, currency)} on ${shortDay(sheet.paid.day)}.`, "Say so. More money for this month is an advance on the next salary.");
   }
   if (sheet.days_not_here >= sheet.days) return problem("not_here", `${name} did not work here in ${month}.`, "Ask which month is meant.");
+  if (input.ask_cut === true && sheet.off_absent + sheet.off_not_here > 0) {
+    const days = roundQty(sheet.days_absent + sheet.days_not_here);
+    const full = money(sheet.salary, currency), less = money(roundMoney(sheet.salary - sheet.off_absent - sheet.off_not_here), currency);
+    return problem("cut_not_said", `${name} was away ${countText(days)} in ${month}${sheet.days_not_here > 0 ? " (days before the first or after the last day of work count too)" : ""}. Cut by days, that is ${less}, or give the full ${full}, or cut another amount?`,
+      "The person decides this, so there is no card yet. Say the reason and ask this one question.");
+  }
   const bonus = roundMoney(input.bonus ?? 0);
-  const earned = roundMoney(sheet.earned + bonus);
+  // whether something is taken off is the decision of the person, not of the app
+  const how = input.cut?.how ?? "days";
+  const own = roundMoney(input.cut?.amount ?? 0);
+  if (how === "own" && (input.cut?.amount == null || own < 0 || own > sheet.salary)) return problem("wrong_amount", `The cut must be between ${money(0, currency)} and the salary ${money(sheet.salary, currency)}.`, "Ask how much is cut.");
+  const off = how === "none" ? { not_here: 0, absent: 0 } : how === "own" ? { not_here: 0, absent: own } : { not_here: sheet.off_not_here, absent: sheet.off_absent };
+  const earned = roundMoney(sheet.salary - off.not_here - off.absent + bonus);
   const advance = Math.min(sheet.advance_open, earned);
   const paid = roundMoney(earned - advance);
   const left = roundMoney(sheet.advance_open - advance);
 
   const card = emptyCard("Pay this salary?", name);
   card.lines.push({ label: "Month", value: month }, { label: "Salary", value: money(sheet.salary, currency) });
-  if (sheet.off_not_here > 0) card.lines.push({ label: `Not here, ${countText(sheet.days_not_here)}`, value: money(-sheet.off_not_here, currency) });
-  if (sheet.off_absent > 0) card.lines.push({ label: `Absent, ${countText(sheet.days_absent)}`, value: money(-sheet.off_absent, currency) });
+  if (off.not_here > 0) card.lines.push({ label: `Did not work here yet or no longer, ${countText(sheet.days_not_here)}`, value: money(-off.not_here, currency) });
+  if (how === "own" && own > 0) card.lines.push({ label: "Cut, your amount", value: money(-own, currency) });
+  else if (off.absent > 0) card.lines.push({ label: `Absent, ${countText(sheet.days_absent)}`, value: money(-off.absent, currency) });
+  if (how !== "days" && sheet.days_not_here + sheet.days_absent > 0) card.lines.push({ label: "Days away", value: `${countText(roundQty(sheet.days_not_here + sheet.days_absent))}, not cut by days` });
   if (bonus > 0) card.lines.push({ label: "Bonus", value: `+${money(bonus, currency)}` });
   if (advance > 0) card.lines.push({ label: "Advance cut", value: money(-advance, currency) });
   const facts = paid === 0 ? {} : showBalance(card, account, input.date, -paid, currency);
   // the advance is on this card now: what the running month comes to after it, so that it is not taken off twice
   const running = input.month < today.slice(0, 7) && advance > 0 ? await orNull(desk.shop.salarySheet(input.employee_id, `${today.slice(0, 7)}-01`, today)) : null;
   if (paid > 0) card.lines.push({ label: "Paid by", value: METHOD_NAMES[input.method] });
-  card.total = { label: "To pay", value: money(paid, currency) };
+  card.total = { label: "Salary to give", value: money(paid, currency) };
   if (sheet.missing.length > 0) card.warnings.push(`Days not marked: ${daysText(sheet.missing)}. They are counted as present.`);
   if (input.month === today.slice(0, 7) && input.date.slice(8) !== String(sheet.days)) card.warnings.push(`${month} is not finished. The coming days are counted as present.`);
   if (left > 0) card.warnings.push(`${money(left, currency)} advance is left for the next salary.`);
   return {
     payload: {
-      employee_id: sheet.employee_id, month: `${input.month}-01`, salary: sheet.salary, off_not_here: sheet.off_not_here, off_absent: sheet.off_absent,
+      employee_id: sheet.employee_id, month: `${input.month}-01`, salary: sheet.salary, cut: how, off_not_here: off.not_here, off_absent: off.absent,
       bonus, advance, paid, account_id: account.id, balance: account.balance, date: input.date,
     },
     card,
     facts: {
-      name, month: input.month, salary: sheet.salary, absent_days: sheet.days_absent, taken_off_for_absence: sheet.off_absent,
-      ...(sheet.off_not_here > 0 ? { days_not_here_yet_or_no_longer: sheet.days_not_here, taken_off_for_them: sheet.off_not_here } : {}),
+      name, month: input.month, salary: sheet.salary, absent_days: sheet.days_absent, taken_off_for_absence: off.absent, ...cutReason(sheet, how, currency),
+      ...(sheet.off_not_here > 0 ? { days_not_here_yet_or_no_longer: sheet.days_not_here, taken_off_for_them: off.not_here } : {}),
       bonus, advance_taken_off: advance, advance_that_stays_open: left, to_pay: paid, days_without_attendance: sheet.missing.length, ...facts,
-      ...(running !== null && running.paid === null ? { this_month_after_this_card: salaryNow({ ...running, advance_open: left }) } : {}),
+      ...(running !== null && running.paid === null ? { this_month_after_this_card: salaryNow({ ...running, advance_open: left }, currency) } : {}),
     },
   };
 }

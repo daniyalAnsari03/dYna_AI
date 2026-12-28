@@ -2,6 +2,8 @@ import type { Model } from "@openai/agents";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AuthenticatedUser } from "../auth.js";
+import { Money } from "../business/inputs.js";
+import { MAX_QTY } from "../business/rules/money.js";
 import type { Push } from "../business/notices.js";
 import type { Role } from "../business/rules/roles.js";
 import type { BusinessStore, Mine, ProblemCode, ShopDoor } from "../business/store.js";
@@ -50,6 +52,7 @@ export const STATUS: Record<ProblemCode, number> = {
   card_differs: 409,
   over_limit: 409,
   with_others: 409,
+  choose_thaan: 409,
 };
 
 export class Refused extends Error {
@@ -62,6 +65,21 @@ export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<
   const result = schema.safeParse(value);
   if (!result.success) throw new Refused(400, "invalid_request");
   return result.data;
+}
+
+const choiceSchema = z.strictObject({
+  product_id: z.string().uuid(), which: z.enum(["old", "new"]).nullable(), rate: Money.nullable(), thaan_gaz: z.number().min(0).max(MAX_QTY).nullable(),
+  thaans: z.array(z.string().uuid()).max(500).nullable(),
+});
+export type Choice = z.output<typeof choiceSchema>;
+/** Every form where goods leave: beside its own fields it can say in `stock` which thaans the person pressed. */
+export function parseStock<T extends z.ZodType>(schema: T, value: unknown) {
+  const { stock, ...body } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const choices = stock === undefined ? [] : parse(z.array(choiceSchema).max(200), stock);
+  return {
+    body: parse(schema, body), choices,
+    chosen: <I extends { product_id: string }>(item: I): I & { stock: Choice | null } => ({ ...item, stock: choices.find((one) => one.product_id === item.product_id) ?? null }),
+  };
 }
 
 /** An id that is no id is the same as an id that does not exist. */

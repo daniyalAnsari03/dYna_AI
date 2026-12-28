@@ -28,7 +28,7 @@ import { Chip, WordChips } from "./variantParts";
 
 type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
 
-/** product null: something new, with its own selling price */
+/** product null: something new, with its own selling rate */
 export type PurchaseLine = {
   key: number; product: Product | null; name: string; qty: string; unit: string; cost: string; discount: string; retail: string; expiry: string;
   /** a product in sizes or colours that is there; product is one of its rows */
@@ -60,9 +60,9 @@ export function readPurchase(draft: PurchaseDraft): { form: Body } | { mistake: 
     if (!parted(line) && (qty === null || !(qty! > 0))) return { mistake: `${line.name}: write how many came, as a number.` };
     if (line.unit.trim() === "") return { mistake: `${line.name}: write the unit, for example piece or kg.` };
     // an empty price is not free: 0 has to be written
-    if (cost === null || Number.isNaN(cost)) return { mistake: `${line.name}: write the buy price as a number. For free goods write 0.` };
+    if (cost === null || Number.isNaN(cost)) return { mistake: `${line.name}: write the purchase rate as a number. For free goods write 0.` };
     if (Number.isNaN(discount)) return { mistake: `${line.name}: write the discount as a number.` };
-    if (Number.isNaN(retail)) return { mistake: `${line.name}: write the retail price as a number.` };
+    if (Number.isNaN(retail)) return { mistake: `${line.name}: write the retail rate as a number.` };
     if (parted(line)) {
       const { sizes = [], colours = [] } = line;
       if (sizes.length > MAX_SIZES) return { mistake: `${line.name}: at most ${MAX_SIZES} sizes.` };
@@ -104,7 +104,7 @@ export function readPurchase(draft: PurchaseDraft): { form: Body } | { mistake: 
   };
 }
 
-const purchaseNumber = (saved: string | null) => Number(/^Saved\. This is purchase (\d+)\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
+const purchaseNumber = (saved: string | null) => Number(/^Purchase (\d+) is saved\.$/.exec(saved ?? "")?.[1] ?? Number.NaN);
 
 export function PurchaseForm({ person, expiry, variants = false, currency, busy, setBusy }: Busy & { person: Supplier | null; expiry: boolean; variants?: boolean; currency: string }) {
   const [supplier, setSupplier] = useState<Supplier | null>(person);
@@ -199,10 +199,10 @@ export function PurchaseForm({ person, expiry, variants = false, currency, busy,
       <div className="flex gap-3">
         <ChoiceField
           label="Payment"
-          value={part ? "Udhaar" : "All paid"}
+          value={part ? "Pay later" : "All paid"}
           choices={[
             { label: "All paid", on: !part, pick: () => setPart(false) },
-            { label: "Udhaar", hint: "You pay later or pay some now", on: part, pick: () => setPart(true) },
+            { label: "Pay later", hint: "You pay later or pay some now", on: part, pick: () => setPart(true) },
           ]}
         />
         <MethodField value={method} onPick={setMethod} />
@@ -274,13 +274,13 @@ function LineFields({
           )
         )}
         <NumberField
-          label={`Buy price per ${line.unit.trim() || "unit"}`}
+          label={`Purchase rate per ${line.unit.trim() || "unit"}`}
           value={line.cost}
           placeholder={last === null ? "0" : `last ${lastText}`}
           onChange={(cost) => onChange({ cost })}
         />
         {!parts && <NumberField label="Discount" value={line.discount} onChange={(discount) => onChange({ discount })} />}
-        {product === null && <NumberField label={`Retail price per ${line.unit.trim() || "unit"}`} value={line.retail} onChange={(retail) => onChange({ retail })} />}
+        {product === null && <NumberField label={`Retail rate per ${line.unit.trim() || "unit"}`} value={line.retail} onChange={(retail) => onChange({ retail })} />}
         {expiry && <DayField label="Expires" value={line.expiry} onChange={(day) => onChange({ expiry: day })} />}
       </div>
     </fieldset>

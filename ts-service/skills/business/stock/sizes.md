@@ -14,6 +14,8 @@
 
 **A price that names a size but no colour** counts for this size in every colour, so do not ask for the colour. Only a size with another price goes into `size_prices`. For stock, both size and colour have to be known.
 
+**A unit for a product in colours** ("Rose satin ka 1 thaan 25 gaz ka hai") is one `prepare_sized_product` with its `style_id` and `units: [{name: "thaan", contains: 25}]`, everything else null: it counts for every colour, the stock stays the same, and there is nothing to ask.
+
 **Cloth**: `base_unit` gaz or metre, a thaan with its length as a unit. Do not ask for colours nobody named: cloth without them is a plain product.
 
 **A new size or colour later**: send only the new ones; the app keeps the rest, and they start with stock 0. Say it when a size taken off still has stock.

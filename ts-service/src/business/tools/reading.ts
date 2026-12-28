@@ -1,3 +1,4 @@
+import { roundMoney } from "../rules/money.js";
 import type { Run } from "../registry.js";
 import { money } from "../rules/money.js";
 import { problem } from "../problems.js";
@@ -12,7 +13,12 @@ import { personForModel, remember, supplierForModel } from "./shared.js";
 /** What several tools read in the same way. Not in a file of tools: there, everything that is exported is a tool. */
 
 export const WRONG_DAYS = problem("wrong_dates", "These days are not a valid range.", "Work the days out again from today's date in the facts.");
-export const daysOf = (from: string, to: string) => (from === to ? shortDay(from) : `${shortDay(from)} to ${shortDay(to)}`);
+/** "From the beginning" is sent as the year 2000: the person reads the first real day, never that one. */
+export const daysOf = (from: string, to: string, days: readonly string[] = []) => {
+  if (from >= "2015") return from === to ? shortDay(from) : `${shortDay(from)} to ${shortDay(to)}`;
+  const first = [...days].sort()[0];
+  return first === undefined || first === to ? `up to ${shortDay(to)}` : `${shortDay(first)} to ${shortDay(to)}`;
+};
 
 /** One of these sections is on, and the role is one of these. */
 export const sees = ({ me, shop }: Mine, roles: readonly Role[], sections: readonly Section[]): boolean =>
@@ -130,6 +136,14 @@ export const saleForModel = (sale: Sale) => ({
   ...(sale.tax_rate === null ? {} : { gst_percent: sale.tax_rate, gst_inside_the_total: sale.tax }),
   before_discount: sale.subtotal, bill_discount: sale.bill_discount, total: sale.total, returned_value: sale.returned, still_open: sale.open,
   ...(sale.approver == null ? {} : { lower_price_allowed_by: sale.approver }),
+  // the database gives this to the owner and managers only
+  ...(sale.stock === undefined || sale.cancelled ? {} : {
+    stock_that_went_out: sale.stock.lines.map((line) => ({
+      product: sale.items.find((item) => item.id === line.item_id)?.name ?? null, qty: line.qty, purchase_rate: line.cost,
+      ...(line.which === null ? {} : { which: `${line.which} stock` }), ...(line.thaan === null ? {} : { from_a_thaan_of: line.thaan }),
+    })),
+    profit: sale.stock.cost === null ? "not known, a purchase rate is missing" : roundMoney(sale.total - sale.returned - sale.stock.cost),
+  }),
   due_on: sale.due_on, note: sale.note, cancel_reason: sale.cancel_reason, returns: sale.returns, payments: sale.payments,
 });
 
@@ -206,7 +220,7 @@ export async function salesToday({ shop, mine }: Pick<Run, "shop" | "mine">, tod
 
 export type Order = "name" | "price_low" | "price_high" | "stock_low" | "stock_high";
 
-/** By retail price or stock; a product without a price stands at the end in both directions. One in sizes counts with its lowest or highest price and all its stock. */
+/** By retail rate or stock; a product without a price stands at the end in both directions. One in sizes counts with its lowest or highest price and all its stock. */
 export function sorted<T extends Product | Style>(rows: readonly T[], order: Order): T[] {
   if (order === "name") return [...rows];
   const figure = (row: Product | Style) => {

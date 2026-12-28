@@ -75,6 +75,7 @@ export async function exchange(input: ExchangeInput, desk: Desk): Promise<Worked
   );
   const balance = person === null ? null : roundMoney(person.balance + (cash ? 0 : diff));
   if (person !== null && balance !== null && balance !== person.balance) card.lines.push({ label: `Balance of ${person.name}`, value: moved(person.balance, balance, currency) });
+  card.lines.push(...halves.sale.stock ?? []);
   if (cash) card.lines.push({ label: diff > 0 ? "Paid by" : "Given back by", value: input.method });
   if (input.note !== null && input.note.trim() !== "") card.lines.push({ label: "Note", value: input.note.trim() });
   const label = diff === 0 ? "Nothing to pay" : diff > 0 ? (cash ? "Customer pays" : "Added to the open amount") : cash ? "Give back" : "Taken off the open amount";

@@ -32,7 +32,7 @@ function counted({ difference }: Details, cash: Cash): string {
 const named = (what: string): [string, (details: Details) => string[]] => [what, (d) => [text(d.name)]];
 /** An OK is about a low price, about udhaar above the limit of a customer, or both. */
 const asked = (d: Details, cash: Cash) => [text(d.name), ...(typeof d.percent === "number" ? [`${count(d.percent)}% less`] : []),
-  ...(typeof d.owed === "number" ? [`udhaar ${cash(d.owed)}, limit ${cash(d.credit_limit)}`] : [])];
+  ...(typeof d.owed === "number" ? [`to pay ${cash(d.owed)}, limit ${cash(d.credit_limit)}`] : [])];
 /** action: what happened, and how its details are written */
 const WORDS: Record<string, [string, (details: Details, cash: Cash) => string[]]> = {
   "shop.created": named("Created the business"),
@@ -62,6 +62,10 @@ const WORDS: Record<string, [string, (details: Details, cash: Cash) => string[]]
   "customer.paid": ["Saved a payment from a customer", (d, cash) => [text(d.name), cash(d.amount)]],
   "sale.created": ["Made a sale", (d, cash) => [`sale ${count(d.no)}`, text(d.name), cash(d.total)]],
   "sale.returned": ["Took goods back", (d, cash) => [`from sale ${count(d.sale_no)}`, cash(d.total)]],
+  "sale.due": ["Changed a payment day", (d) => [`sale ${count(d.no)}`, text(d.day) === "" ? "no day" : shortDay(text(d.day))]],
+  "payment.cancelled": ["Cancelled a payment", (d, cash) => [text(d.name), cash(d.amount), text(d.reason)]],
+  "customer.removed": named("Removed a customer from the list"),
+  "supplier.removed": named("Removed a supplier from the list"),
   "sale.cancelled": ["Cancelled a sale", (d, cash) => [`sale ${count(d.no)}`, cash(d.total), text(d.reason)]],
   "order.created": ["Took an order", (d, cash) => [`order ${count(d.no)}`, text(d.name), cash(d.total)]],
   "order.delivered": ["Delivered an order", (d, cash) => [`order ${count(d.no)}`, `sale ${count(d.sale_no)}`, text(d.name), cash(d.total)]],

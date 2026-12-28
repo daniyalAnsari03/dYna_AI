@@ -8,7 +8,7 @@ import { dayIn, isDay, zoneOf } from "../business/rules/dates.js";
 import { ROLES, type Role } from "../business/rules/roles.js";
 import type { DraftKind } from "../business/store.js";
 import { PDF_MIME } from "../tools/fileSupport.js";
-import { line, idSchema, parse, parseId, Refused, type Door, type Entry } from "./businessDoor.js";
+import { line, idSchema, parse, parseStock, parseId, Refused, type Door, type Entry } from "./businessDoor.js";
 import { refuse } from "./businessStock.js";
 
 /** Sales and customers on the screens. No model: the checks, the cards and the SQL of the chat. */
@@ -81,8 +81,8 @@ export function salesRoutes(app: FastifyInstance, door: Door): void {
 
   app.post("/business/sales", async (request, reply) => {
     const entry = await enter(request, SELLERS);
-    const { request_id, ...input } = parse(saleSchema, request.body);
-    return card(entry, reply, "sale", request_id, input);
+    const { body: { request_id, ...input }, chosen } = parseStock(saleSchema, request.body);
+    return card(entry, reply, "sale", request_id, { ...input, items: input.items.map(chosen) });
   });
 
   app.post("/business/sales/:no/return", async (request, reply) => {
@@ -96,8 +96,8 @@ export function salesRoutes(app: FastifyInstance, door: Door): void {
     const entry = await enter(request, HEADS);
     const { no } = parseId(noSchema, request.params);
     if (!entry.mine.shop.sections.includes("variants")) throw new Refused(409, "not_in_use");
-    const { request_id, ...input } = parse(exchangeSchema, request.body);
-    return card(entry, reply, "exchange", request_id, { sale_no: no, ...input });
+    const { body: { request_id, ...input }, chosen } = parseStock(exchangeSchema, request.body);
+    return card(entry, reply, "exchange", request_id, { sale_no: no, ...input, out: input.out.map(chosen) });
   });
 
   app.post("/business/sales/:no/cancel", async (request, reply) => {

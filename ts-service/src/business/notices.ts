@@ -31,7 +31,7 @@ export function noticeText(kind: NoticeKind, d: Details, currency: string): Noti
   // one question can have two reasons
   const why = [
     ...(typeof d.cut === "number" ? [`The price is ${less} below normal.`] : []),
-    ...(typeof d.owed === "number" ? [`${text(d.person) || "The customer"} will owe ${cash(d.owed)}, the udhaar limit is ${cash(d.credit_limit)}.`] : []),
+    ...(typeof d.owed === "number" ? [`${text(d.person) || "The customer"} will owe ${cash(d.owed)}, the credit limit is ${cash(d.credit_limit)}.`] : []),
   ].join(" ");
   const make = (title: string, body: string, link = LISTS[kind]): NoticeText => ({ title, body, link });
   switch (kind) {
@@ -47,7 +47,7 @@ export function noticeText(kind: NoticeKind, d: Details, currency: string): Noti
       return make("Nobody answered in 10 minutes", "You can ask again.", link);
     }
     case "cheap_sale": {
-      const parts = [...(typeof d.cut === "number" ? [`${less} less`] : []), ...(typeof d.loss === "number" ? [`${cash(d.loss)} below the buy price`] : [])];
+      const parts = [...(typeof d.cut === "number" ? [`${less} less`] : []), ...(typeof d.loss === "number" ? [`${cash(d.loss)} below the purchase rate`] : [])];
       return make(`${by} sold below the ${typeof d.cut === "number" ? "normal" : "buy"} price`, `Sale ${number(d.no)}: ${parts.join(", ")}.`, `/business/checks?sale=${number(d.no)}`);
     }
     case "stock":
@@ -60,14 +60,14 @@ export function noticeText(kind: NoticeKind, d: Details, currency: string): Noti
       return make(`${by} joined the team`, text(d.role) === "" ? "" : `Job: ${text(d.role)}.`);
     case "summary": {
       const day = text(d.day) === "" ? "" : `, ${shortDay(text(d.day))}`;
-      const profit = `${number(d.profit) < 0 ? `Loss ${cash(-number(d.profit))}` : `Profit ${cash(d.profit)}`}${d.complete === false ? " (some buy prices are missing)" : ""}.`;
-      const owed = number(d.owed) > 0 || number(d.udhaar) > 0 ? ` New udhaar ${cash(d.udhaar)}, all udhaar ${cash(d.owed)}.` : "";
+      const profit = `${number(d.profit) < 0 ? `Loss ${cash(-number(d.profit))}` : `Profit ${cash(d.profit)}`}${d.complete === false ? " (some purchase rates are missing)" : ""}.`;
+      const owed = number(d.owed) > 0 || number(d.udhaar) > 0 ? ` Not paid: ${cash(d.udhaar)}. To pay in all: ${cash(d.owed)}.` : "";
       return make(`Your day${day}`, `${number(d.bills) === 0 ? "No sale." : `Sales ${cash(d.sales)}, ${one(number(d.bills), "bill", "bills")}.`} ${profit}${owed}`);
     }
     case "udhaar_old":
     case "supplier_due": {
       const names = Array.isArray(d.names) ? d.names.map(text) : [];
-      return make(kind === "udhaar_old" ? `Old udhaar: ${cash(d.amount)}` : `Pay suppliers: ${cash(d.amount)}`,
+      return make(kind === "udhaar_old" ? `Old unpaid bills: ${cash(d.amount)}` : `Pay suppliers: ${cash(d.amount)}`,
         `${some(names, number(d.people))}. ${kind === "udhaar_old" ? "Time to ask for it." : "This is old now."}`);
     }
     case "sale":

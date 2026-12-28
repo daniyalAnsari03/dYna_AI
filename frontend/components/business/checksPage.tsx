@@ -76,7 +76,7 @@ function Checks({ business }: { business: MyBusiness }) {
               <Row
                 key={ask.id}
                 left={<IconBox name="hand" />}
-                title={`${ask.name}: ${[ask.limit === null ? "" : `${cash(ask.cut, currency)} (${percentText(ask.percent)}) less`, ask.owed === null ? "" : `udhaar ${cash(ask.owed, currency)}`].filter(Boolean).join(", ")}`}
+                title={`${ask.name}: ${[ask.limit === null ? "" : `${cash(ask.cut, currency)} (${percentText(ask.percent)}) less`, ask.owed === null ? "" : `to pay ${cash(ask.owed, currency)}`].filter(Boolean).join(", ")}`}
                 sub={[ask.person ?? "Without a name", ask.total === null ? "" : `total ${ask.total}`].filter(Boolean).join(", ")}
                 right={<span className="flex items-center gap-2 text-[13.5px]"><TimeLeft key={ask.until} seconds={ask.left} /><Chevron /></span>}
                 onClick={() => openDialog({ kind: "ask", id: ask.id })}
@@ -148,7 +148,7 @@ function Checks({ business }: { business: MyBusiness }) {
 
 function Mark({ check }: { check: Check }) {
   if (check.cancelled) return <Pill tone="bad">Cancelled</Pill>;
-  if (check.loss !== null) return <Pill tone="bad">Below buy price</Pill>;
+  if (check.loss !== null) return <Pill tone="bad">Below purchase rate</Pill>;
   if (check.approver !== null) return <Pill>Allowed</Pill>;
   return check.seen_at === null ? null : <Pill>Seen</Pill>;
 }
@@ -180,7 +180,7 @@ export function CheckDetails({ check, currency, busy, setBusy }: { check: Check;
         if (!busy && !seen) void save();
       }}
     >
-      {check.loss !== null && <p className="font-medium leading-[1.5] text-bad">This sale is {cash(check.loss, currency)} below the buy price.</p>}
+      {check.loss !== null && <p className="font-medium leading-[1.5] text-bad">This sale is {cash(check.loss, currency)} below the purchase rate.</p>}
       <Facts
         rows={[
           ["Day", dayLabel(check.day)],

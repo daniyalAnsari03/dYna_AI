@@ -58,7 +58,7 @@ export function billOf({ kind, state, result, card }: Pick<Draft, "kind" | "stat
   // the total of the card of an exchange is only the difference, and what stays open is not on it
   const swap = kind === "exchange";
   const total = swap ? (result?.total === undefined ? "" : money(result.total, currency)) : String(card.total?.value ?? "");
-  return { no, note: [card.name, line("Day")].filter(Boolean).join(" · "), total, ...(swap ? {} : { due: card.open === undefined ? line("Udhaar") : card.open }) };
+  return { no, note: [card.name, line("Day")].filter(Boolean).join(" · "), total, ...(swap ? {} : { due: card.open === undefined ? line("Still to pay") ?? line("Udhaar") : card.open }) };
 }
 
 export const shownCard = (draft: Draft, mine: Reader): ShownCard => {
@@ -81,6 +81,7 @@ const REFUSED: Partial<Record<string, Problem>> = {
   changed: problem("changed", "The numbers changed.", "Read them again and prepare a new card."),
   card_differs: problem("card_differs", "This card is old.", "Load the page again."),
   with_others: problem("with_others", "Some of these goods are with another shop. Write them as sold or came back first.", "Say this. list_given_goods shows which shop has them."),
+  choose_thaan: problem("choose_thaan", "These goods are in thaans. Say which thaan it is.", "Read the stock again and ask from which thaan."),
   over_limit: problem("over_limit", "This is above the limit.", "Say that the owner or a manager has to allow it."),
 };
 
@@ -89,7 +90,7 @@ export class Cards {
   private readonly sheets = new Map<string, Promise<{ name: string; sheet: Sheet } | Problem>>();
 
   constructor(private readonly shop: ShopDoor, private readonly mine: Reader, private readonly files: Files) {
-    this.desk = { shop, currency: mine.shop.currency, places: mine.shop.sections.includes("warehouse"), sheet: (id) => this.sheet(id) };
+    this.desk = { shop, currency: mine.shop.currency, about: mine.shop, places: mine.shop.sections.includes("warehouse"), sees_profit: ["owner", "manager"].includes(mine.me.role), sheet: (id) => this.sheet(id) };
   }
 
   /** An Excel file of this person; read once per request. */
@@ -110,6 +111,12 @@ export class Cards {
       if (error instanceof FileProblem) return problem(error.code, "This Excel file cannot be read.", "Ask for a normal .xlsx file with headings in the first row.");
       throw error;
     }
+  }
+
+  /** What a card would say, without making one: null when it could be made. */
+  async try<K extends DraftKind>(kind: K, input: Inputs[K]): Promise<Problem | null> {
+    const result = await workOut(kind, input, this.desk);
+    return isProblem(result) ? result : null;
   }
 
   async prepare<K extends DraftKind>(kind: K, input: Inputs[K], place: Place, extra: Extra = {}):
@@ -143,7 +150,7 @@ export class Cards {
     } catch (error) {
       if (!(error instanceof BusinessProblem) || error.code === "not_found" || error.code === "not_allowed") throw error;
       if (error.code === "over_limit") return { outcome: "needs_ok", card: shownCard(await this.shop.draft(id), this.mine) };
-      if (error.code !== "changed") return { outcome: "failed", say: REFUSED[error.code]?.say ?? "This could not be saved." };
+      if (error.code !== "changed" && error.code !== "choose_thaan") return { outcome: "failed", say: REFUSED[error.code]?.say ?? "This could not be saved." };
     }
     // stock or details moved since the card was made: work it out again
     const old = await this.shop.draft(id);

@@ -70,7 +70,7 @@ function Overview({ business }: { business: MyBusiness }) {
     ...(buys(business) ? [{ label: "Photo of a bill", icon: "camera" as const, run: scan.pick }] : []),
     ...(hasExpenses(business) ? [{ label: "New expense", icon: "cash" as const, run: () => openDialog({ kind: "expense-form" }) }] : []),
     ...(shop.sections.includes("customers") && me.role !== "salesman"
-      ? [{ label: "Who has udhaar", icon: "users" as const, run: () => router.push("/business/reports?report=dues") }]
+      ? [{ label: "Who has to pay", icon: "users" as const, run: () => router.push("/business/reports?report=dues") }]
       : []),
     ...(leader
       ? [{ label: "Add product", icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) }]

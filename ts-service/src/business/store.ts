@@ -4,6 +4,7 @@ import type { AttendanceInput, Method } from "./inputs.js";
 import type { Report } from "./reports.js";
 import type { Kind, Role, Section, StaffRole } from "./rules/roles.js";
 import type { Unit } from "./rules/units.js";
+import type { StockParts } from "./thaanWork.js";
 
 /**
  * The only file of dYna Business that talks to Supabase (plan, section 4).
@@ -59,14 +60,17 @@ export type Product = {
   wholesale: number | null;
   rev: number;
   cost?: number | null;
+  /** every purchase rate that is in stock, when there is more than one; never for a role without `cost` */
+  costs?: number[];
   /** only of a size or colour of a style */
   style_id?: string; style?: string; size?: string | null; colour?: string | null;
   /** base units that other shops have to show; still in stock, but not free. Missing when there are none. */
   with_others?: number;
+  description?: string;
 };
 /** One product in sizes and colours; every row is a product with its own stock. */
 export type Style = {
-  id: string; name: string; category: string | null; sizes: string[]; colours: string[]; rev: number; rows: Product[];
+  id: string; name: string; category: string | null; sizes: string[]; colours: string[]; rev: number; rows: Product[]; description?: string | null;
 };
 /** One line of a set. rows: what it can be now; several while the colour is open, none when the product is gone. */
 export type SetLine = {
@@ -113,9 +117,17 @@ export type SaleRow = {
   no: number; kind: "sale" | "return"; day: string; person_id: string | null; person: string | null; total: number; open: number;
   due_on: string | null; cancelled: boolean; by: string;
 };
+/** A sale with its goods and its note; who sold it is asked by name. */
+export type SoldRow = SaleRow & {
+  note: string | null; price_kind: "retail" | "wholesale" | null; paid_now: number;
+  items: (Pick<SaleItem, "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "set"> & { base_unit?: string; colour?: string })[];
+};
+export type Seller = { name: string; role: Role; joined_on: string; here: boolean };
 export type SaleItem = {
   id: string; product_id: string; name: string; qty: number; unit: string; base_qty: number; price: number; discount: number; net: number;
   returned_qty: number; returned_value: number; set?: InSet;
+  /** the smallest unit and the colour of the product */
+  base_unit?: string; colour?: string;
 };
 export type Sale = {
   no: number; kind: "sale" | "return"; day: string; price_kind: "retail" | "wholesale" | null; of_sale: number | null; returns: number[];
@@ -128,6 +140,8 @@ export type Sale = {
   /** who allowed it above the limit of the seller */
   approver?: string | null;
   items: SaleItem[]; payments: { day: string; amount: number; method: string }[];
+  /** for the owner and managers: which goods went and what they cost; cost null when a purchase rate is missing */
+  stock?: { cost: number | null; lines: { item_id: string; which: "old" | "new" | null; thaan: number | null; qty: number; cost: number | null; waiting: boolean }[] };
 };
 
 /** What the shop owes this supplier; below zero it paid in advance. */
@@ -143,7 +157,7 @@ export type PurchaseRow = {
   cancelled: boolean; by: string;
 };
 export type PurchaseItem = {
-  id: string; product_id: string; name: string; qty: number; unit: string; base_qty: number; price: number; discount: number; net: number;
+  id: string; product_id: string; name: string; qty: number; unit: string; base_qty: number; base_unit?: string; colour?: string; price: number; discount: number; net: number;
   /** with its share of the tax: what the supplier takes off for it */
   value: number;
   /** of one base unit, with tax and delivery */
@@ -235,7 +249,7 @@ export type OrderRow = {
 };
 /** due: open orders that are wanted today or were wanted before */
 export type OrderList = { total: number; sum: number; due: number; rows: OrderRow[] };
-export type OrderItem = Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "net" | "set">;
+export type OrderItem = Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "price" | "discount" | "net" | "set" | "base_unit" | "colour">;
 export type Order = {
   no: number; kind: OrderKind; state: OrderState; day: string;
   /** the day the goods are wanted, or the last day of an offer */
@@ -284,7 +298,7 @@ export type SalarySheet = {
   employee_id: string; name: string; job: string | null; month: string; salary: number; days: number; days_not_here: number; days_absent: number;
   off_not_here: number; off_absent: number; earned: number; advance_open: number; entries: number; missing: string[];
   paid: null | {
-    id: string; salary: number; days_not_here: number; days_absent: number; off_not_here: number; off_absent: number; bonus: number; advance: number; paid: number;
+    id: string; salary: number; days_not_here: number; days_absent: number; off_not_here: number; off_absent: number; bonus: number; advance: number; paid: number; cut?: "days" | "none" | "own" | null;
     day: string; method: Method | null; expense_no: number | null; by: string;
   };
 };
@@ -313,18 +327,18 @@ export const DRAFT_KINDS = ["product", "prices", "adjust", "count", "archive", "
   "expense", "expense_cancel", "money_move", "owner_money", "day_closing",
   "order", "order_status", "quotation", "rate_list", "area",
   "warehouse", "transfer", "employee", "attendance", "staff_advance", "salary", "salary_cancel", "gst", "style", "set", "exchange",
-  "given_out", "given_sold", "given_back"] as const;
+  "given_out", "given_sold", "given_back", "thaans", "buy_price", "expenses", "shop", "member", "sale_due", "payment_cancel", "person_archive", "check_seen", "ask_answer", "notice_settings", "notices_read", "chat_delete"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 export type DraftState = "open" | "saved" | "denied" | "replaced" | "expired";
 export type SavedResult = { product_id?: string; set_id?: string; style_id?: string; name?: string; new?: boolean; count?: number; stock?: number; unit?: string;
   sale_no?: number; of_sale?: number; total?: number; balance?: number; person_id?: string;
-  purchase_no?: number; of_purchase?: number; expense_no?: number; order_no?: number; gone?: boolean; to?: string; day?: string; month?: string; rate?: number | null };
+  purchase_no?: number; of_purchase?: number; expense_no?: number; order_no?: number; gone?: boolean; to?: string; day?: string; month?: string; rate?: number | null; do?: "limit" | "role" | "remove"; allowed?: boolean };
 /** How far the bill of an open card is below the normal prices; null while nobody watches. */
 export type Watch = {
   cut: number; percent: number; limit: number | null; over: boolean;
   /** the price alone is above the limit of this person */
   price_over: boolean;
-  /** what the customer would owe, when that is above the udhaar limit and this person may not decide it */
+  /** what the customer would owe, when that is above the credit limit and this person may not decide it */
   credit: { owed: number; limit: number } | null;
 };
 export type AskState = "waiting" | "late" | "allowed" | "refused";
@@ -333,7 +347,7 @@ export type Ask = {
   id: string; state: AskState; cut: number; percent: number;
   /** the discount limit; null when the price is no reason to ask */
   limit: number | null;
-  /** what the customer would owe, and the udhaar limit; null when udhaar is no reason to ask */
+  /** what the customer would owe, and the credit limit; null when udhaar is no reason to ask */
   owed: number | null; credit_limit: number | null;
   asked_at: string; until: string; left: number;
   answer: "allowed" | "refused" | null; answered_at: string | null; by: string | null;
@@ -344,10 +358,10 @@ export type Draft = {
 /** A question as its own person gets it, or as somebody who may answer it. */
 export type OpenAsk =
   | { mine: true; draft: Draft; ask: Ask }
-  /** open: the card still waits; loss: how much below the buy price */
+  /** open: the card still waits; loss: how much below the purchase rate */
   | { mine: false; ask: Ask; kind: DraftKind; card: Card; open: boolean; name: string; loss: number };
 export type AskRow = Ask & { name: string; person: string | null; total: string | null };
-/** A sale that the owner should look at. cut: below the normal price; loss: below the buy price. */
+/** A sale that the owner should look at. cut: below the normal price; loss: below the purchase rate. */
 export type Check = {
   no: number; day: string; at: string; total: number; by: string; person: string | null; cut: number | null; percent: number | null; loss: number | null;
   cancelled: boolean; approver: string | null; seen_by: string | null; seen_at: string | null; note: string | null;
@@ -380,7 +394,7 @@ export type Scope = { shopId: string; userId: string; role: Role };
 
 const PROBLEMS = [
   "not_found", "not_allowed", "has_business", "already_member", "link_invalid", "owner_fixed",
-  "busy", "already_sent", "changed", "name_taken", "too_little", "unit_fixed", "card_differs", "over_limit", "with_others",
+  "busy", "already_sent", "changed", "name_taken", "too_little", "unit_fixed", "card_differs", "over_limit", "with_others", "choose_thaan",
 ] as const;
 export type ProblemCode = (typeof PROBLEMS)[number];
 
@@ -526,6 +540,13 @@ export class BusinessStore {
         this.call<{ total: number; sum: number; open: number; rows: SaleRow[] }>("biz_sale_list", {
           ...who, p_from: list.from, p_to: list.to, p_person: list.person, p_state: list.state, p_limit: list.limit, p_offset: list.offset,
         }),
+      /** seller: the name of somebody of the team; `sellers` holds who that is */
+      sold: (list: { from: string; to: string; person: string | null; seller: string | null; state: SaleState; limit: number; offset: number }) =>
+        this.call<{ sellers: Seller[]; total: number; sum: number; open: number; rows: SoldRow[] }>("biz_sold_goods", {
+          ...who, p_from: list.from, p_to: list.to, p_person: list.person, p_seller: list.seller, p_state: list.state, p_limit: list.limit, p_offset: list.offset,
+        }),
+      payments: (person: string, amount: number | null, day: string | null) =>
+        this.call<{ rows: { id: string; amount: number; method: string; day: string; note: string | null }[] }>("biz_payment_find", { ...who, p_person: person, p_amount: amount, p_day: day }),
       sale: (no: number) => this.call<Sale>("biz_sale_get", { ...who, p_no: no }),
 
       suppliers: (query: string | null, owing: boolean, limit: number, offset: number) =>
@@ -550,6 +571,18 @@ export class BusinessStore {
         }),
       order: (kind: OrderKind, no: number) => this.call<Order>("biz_order_get", { ...who, p_kind: kind, p_no: no }),
       /** base units that open orders hold, by product id */
+      /** every purchase rate and every thaan in stock, and what open orders hold */
+      /** Goods that came at several purchase rates show them all in a list. */
+      withRates: async <T extends Product | Style>(rows: readonly T[]): Promise<T[]> => {
+        const each = rows.flatMap((row) => ("rows" in row ? row.rows : [row as Product])).filter((row) => typeof row.cost === "number" && row.stock > 0);
+        const parts = each.length === 0 ? {} : await this.call<StockParts>("biz_stock_parts", { ...who, p_ids: each.map((row) => row.id) });
+        const rated = <P extends Product>(row: P): P => {
+          const costs = [...new Set((parts[row.id]?.groups ?? []).flatMap(({ cost }) => (typeof cost === "number" ? [cost] : [])))];
+          return row.cost === undefined || costs.length < 2 ? row : { ...row, costs };
+        };
+        return rows.map((row) => ("rows" in row ? { ...row, rows: row.rows.map(rated) } : rated(row as Product)) as T);
+      },
+      parts: async (ids: readonly string[]): Promise<StockParts> => (ids.length === 0 ? {} : this.call<StockParts>("biz_stock_parts", { ...who, p_ids: ids })),
       promised: (ids: readonly string[]) => this.call<Record<string, number>>("biz_order_promised", { ...who, p_ids: ids }),
       /** product: also the id of a product in sizes and colours, for all of them */
       given: (list: { state: "open" | "done" | "all"; person?: string | null; product?: string | null; ids?: readonly string[]; limit?: number; offset?: number }) =>
