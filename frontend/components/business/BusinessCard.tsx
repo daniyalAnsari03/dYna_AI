@@ -6,64 +6,21 @@ import { STEP_MOTION } from "@/components/chat/constants";
 import Icon from "@/components/ui/icons";
 import { askInChat, decide, isRenewed, putCard } from "@/lib/businessChats";
 import { canAsk, mustWait } from "@/lib/businessWatch";
-import type { Card, CardState, ShownCard } from "@/lib/businessWork";
-import { CellText, DataTable } from "./DataView";
+import type { CardState, ShownCard } from "@/lib/businessWork";
+import { CardContent, shortOf, ShortLine } from "./CardContent";
 import { OkLine, useAnswer } from "./OkParts";
 import { ErrorLine, GHOST_BTN, MAIN_BTN, Pill } from "./parts";
-
-/** What will be saved: the server wrote every word and figure of it. */
-export function CardContent({ card }: { card: Card }) {
-  const { name, lines, table, total, warnings } = card;
-  return (
-    <>
-      {name !== null && <p className="px-[17px] pb-3 text-[15px] font-medium [overflow-wrap:anywhere] max-lg:px-4">{name}</p>}
-      {table !== null && (
-        <div className="border-t border-card-line">
-          <DataTable columns={table.columns} rows={table.rows} label={card.title} />
-          {table.more > 0 && (
-            <p className="border-t border-row-line px-[17px] py-2.5 text-[12.5px] text-text-secondary max-lg:px-4">and {table.more} more</p>
-          )}
-        </div>
-      )}
-      {(lines.length > 0 || total !== null) && (
-        <dl className="flex flex-col gap-1.5 border-t border-row-line px-[17px] py-3.5 leading-[1.4] max-lg:px-4 max-lg:text-[15px]">
-          {lines.map((line, index) => (
-            <div key={index} className="flex justify-between gap-5">
-              <dt className="shrink-0 text-text-secondary max-w-[55%]">{line.label}</dt>
-              <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">
-                <CellText value={line.value} />
-              </dd>
-            </div>
-          ))}
-          {total !== null && (
-            <div className="flex justify-between gap-5 font-semibold">
-              <dt>{total.label}</dt>
-              <dd className="text-right tabular-nums">{total.value}</dd>
-            </div>
-          )}
-        </dl>
-      )}
-      {warnings.length > 0 && (
-        <div className="flex items-start gap-2.5 border-t border-row-line px-[17px] py-3 text-[13px] leading-[1.45] max-lg:px-4 max-lg:text-[14px]">
-          <Pill tone="bad">Check</Pill>
-          <ul className="flex min-w-0 flex-col gap-1">
-            {warnings.map((warning, index) => (
-              <li key={index} className="[overflow-wrap:anywhere]">
-                {warning}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </>
-  );
-}
 
 const CLOSED: Record<Exclude<CardState, "open" | "saved">, string> = {
   denied: "Not saved",
   replaced: "Not saved. There is a newer card.",
   expired: "Not saved. This card is more than 1 day old.",
 };
+
+/** "Saved. The goods came back." has a green Saved beside it, so the word is not written twice. */
+const done = (text: string | null) => (text ?? "").replace(/^Saved\.\s*/, "") || "Saved";
+const MARK = "grid size-9 shrink-0 place-items-center rounded-full";
+const HEAD = "flex min-h-[46px] items-center gap-3 px-[17px] max-lg:px-4";
 
 const SMALL = "max-lg:!h-[38px] max-lg:flex-1 max-lg:!rounded-[19px] max-lg:!text-[15px]";
 
@@ -75,6 +32,7 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
   const [unfolded, setUnfolded] = useState(false);
   const { card, state, ok } = shown;
   const open = state === "open";
+  const short = state === "saved" && !unfolded ? shortOf(card) : null;
 
   useAnswer(shown, (next) => putCard(chatId, next));
 
@@ -97,12 +55,31 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
           type="button"
           aria-expanded={unfolded}
           onClick={() => setUnfolded((now) => !now)}
-          className="flex min-h-[46px] w-full items-center gap-2.5 px-[17px] py-2.5 text-left outline-none focus-visible:bg-card-strip max-lg:px-4"
+          className={`${HEAD} w-full text-left outline-none focus-visible:bg-card-strip ${state === "saved" ? "py-3" : "py-2.5"}`}
         >
-          <Icon name={state === "saved" ? "check" : "close"} size={17} strokeWidth={2} className={state === "saved" ? "" : "text-text-secondary"} />
-          <span role="status" className={`min-w-0 flex-1 leading-[1.4] [overflow-wrap:anywhere] ${state === "saved" ? "font-medium" : "text-text-secondary"}`}>
-            {state === "saved" ? (shown.saved ?? "Saved") : `${ok?.state === "refused" ? `Not saved. ${ok.say}` : CLOSED[state]}${card.name === null ? "" : `: ${card.name}`}`}
+          {state === "saved" ? (
+            <span aria-hidden="true" className={`${MARK} bg-ok-bg text-ok`}>
+              <Icon name="check" size={19} strokeWidth={2} />
+            </span>
+          ) : (
+            <Icon name="close" size={17} strokeWidth={2} className="text-text-secondary" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span role="status" className={`block leading-[1.4] [overflow-wrap:anywhere] ${state === "saved" ? "font-semibold" : "text-text-secondary"}`}>
+              {state === "saved" && <span className="sr-only">Saved. </span>}
+              {state === "saved" ? done(shown.saved) : `${ok?.state === "refused" ? `Not saved. ${ok.say}` : CLOSED[state]}${card.name === null ? "" : `: ${card.name}`}`}
+            </span>
+            {short !== null && <ShortLine colours={short.colours} text={short.text} />}
+            {short !== null && short.figure !== null && <span className="mt-1 block text-[16px] font-semibold leading-[1.3] tabular-nums lg:hidden">{short.figure}</span>}
           </span>
+          {state === "saved" && (
+            <span className="flex shrink-0 flex-col items-end gap-1">
+              {short !== null && short.figure !== null && <span className="text-[16px] font-semibold leading-[1.3] tabular-nums max-lg:hidden">{short.figure}</span>}
+              <span aria-hidden="true" className={`rounded-full bg-ok-bg px-[11px] py-0.5 text-[12px] font-medium text-ok max-[359px]:hidden`}>
+                Saved
+              </span>
+            </span>
+          )}
           <Icon name="chevronDown" size={16} className={`text-text-secondary transition-transform duration-200 ${unfolded ? "rotate-180" : ""}`} />
         </button>
       )}
@@ -114,15 +91,20 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
         className="overflow-hidden"
       >
         {open && (
-          <div className="flex min-h-[46px] items-center gap-2.5 px-[17px] py-2.5 max-lg:px-4">
-            <Icon name="shieldPlain" size={17} />
-            <h3 className="min-w-0 flex-1 font-semibold max-lg:text-[16px]">{card.title}</h3>
+          <div className={`${HEAD} py-3`}>
+            <span aria-hidden="true" className={`${MARK} bg-card-icon-bg text-card-icon`}>
+              <Icon name="shieldPlain" size={18} />
+            </span>
+            <div className="min-w-0 flex-1 leading-[1.35]">
+              <h3 className="font-semibold max-lg:text-[16px]">{card.title}</h3>
+              {card.name !== null && <p className="text-[13px] text-text-secondary [overflow-wrap:anywhere]">{card.name}</p>}
+            </div>
             {isRenewed(shown.id) && <Pill>New numbers</Pill>}
           </div>
         )}
-        <CardContent card={card} />
+        <CardContent card={card} named={!open && !(shown.saved ?? "").includes(card.name ?? "")} />
         {open && (
-          <div className="flex flex-col gap-2.5 px-[17px] pb-[17px] pt-1 max-lg:px-4 max-lg:pb-3.5">
+          <div className="flex flex-col gap-2.5 px-[17px] pb-[17px] pt-3.5 max-lg:px-4 max-lg:pb-3.5">
             {isRenewed(shown.id) && (
               <p className="text-[13px] leading-[1.45] text-text-secondary">
                 The numbers are new now. Please check again.

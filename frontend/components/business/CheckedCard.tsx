@@ -6,7 +6,7 @@ import { stockChanged } from "@/lib/businessChats";
 import { say } from "@/lib/businessDialogs";
 import { askFor, canAsk, mustWait } from "@/lib/businessWatch";
 import { allowCard, denyCard, type ShownCard } from "@/lib/businessWork";
-import { CardContent } from "./BusinessCard";
+import { CardContent } from "./CardContent";
 import { OkLine, useAnswer } from "./OkParts";
 import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
 import { halfWritten } from "./variantParts";

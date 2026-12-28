@@ -1,3 +1,4 @@
+import { hueOf } from "./businessColours";
 import { tsRequest } from "./api";
 import type { MyBusiness } from "./business";
 import { amount, send, typedNumber, zone, type Product, type Reason, type Saved, type TableView, type Unit } from "./businessWork";
@@ -68,14 +69,8 @@ export const SIZE_SETS: readonly { name: string; sizes: readonly string[] }[] = 
   { name: "Free size", sizes: ["Free size"] },
 ];
 export const COLOURS = ["Blue", "Black", "Red", "White", "Green", "Pink", "Maroon", "Beige", "Navy", "Mustard", "Grey", "Peach"];
-/** The dot of a known colour; a word the person wrote himself has none. */
-export const HUE: Readonly<Record<string, string>> = {
-  blue: "#3b6fc4", black: "#0c0c0c", red: "#c0392b", white: "#f4f4f2", green: "#3f8a55", pink: "#e08fb0",
-  maroon: "#7a2233", beige: "#d8c3a0", navy: "#24365f", mustard: "#d3a02f", grey: "#8b8b8b", peach: "#f0b594",
-};
-
 /** "Lawn Suit, Blue, M": the colour with a dot, so a bill line can show it. */
-export const colourIn = (name: string): string | null => name.split(", ").slice(1).find((word) => word.toLowerCase() in HUE) ?? null;
+export const colourIn = (name: string): string | null => name.split(", ").slice(1).find((word) => hueOf(word) !== undefined) ?? null;
 
 export const MAX_SIZES = 20;
 export const MAX_COLOURS = 30;

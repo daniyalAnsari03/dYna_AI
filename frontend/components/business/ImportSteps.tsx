@@ -16,7 +16,7 @@ import {
   type SheetFile,
   type ShownCard,
 } from "@/lib/businessWork";
-import { CardContent } from "./BusinessCard";
+import { CardContent } from "./CardContent";
 import { ChoiceField } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN } from "./parts";
 

@@ -8,7 +8,7 @@ import { stockChanged } from "@/lib/businessChats";
 import { closeDialog } from "@/lib/businessDialogs";
 import { answerAsk, percentText, readAsk, type OpenAsk } from "@/lib/businessWatch";
 import { cash } from "@/lib/businessWork";
-import { CardContent } from "./BusinessCard";
+import { CardContent } from "./CardContent";
 import { CheckedCard, useChecked } from "./CheckedCard";
 import { TimeLeft } from "./OkParts";
 import { BOX, ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";

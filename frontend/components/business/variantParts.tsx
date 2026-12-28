@@ -3,7 +3,8 @@
 import { useId, useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
-import { across, cellKey, holds, HUE, ownWord, same } from "@/lib/businessStyles";
+import { across, cellKey, holds, ownWord, same } from "@/lib/businessStyles";
+import { hueOf } from "@/lib/businessColours";
 import { amount } from "@/lib/businessWork";
 import { BOX } from "./parts";
 import { FIELD, LABEL } from "./SetupFields";
@@ -12,7 +13,7 @@ import { FIELD, LABEL } from "./SetupFields";
 
 /** Only a known colour has a dot. */
 export function Dot({ colour }: { colour: string | null | undefined }) {
-  const hue = HUE[(colour ?? "").toLowerCase()];
+  const hue = hueOf(colour);
   if (hue === undefined) return null;
   return <span aria-hidden="true" className="inline-block size-[13px] shrink-0 rounded-full border border-outline" style={{ background: hue }} />;
 }
