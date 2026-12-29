@@ -12,7 +12,7 @@ export async function checkSeen(input: CheckSeenInput, desk: Desk, _extra: Extra
   const { rows } = await desk.shop.checks({ state: "open", member: null, from: null, to: null, no: null, zone: input.zone, limit: 200, offset: 0 });
   const found = input.sale_nos === null ? rows.slice(0, 50) : rows.filter((row) => input.sale_nos!.includes(row.no));
   const missing = (input.sale_nos ?? []).filter((no) => !found.some((row) => row.no === no));
-  if (missing.length > 0) return problem("not_found", `Sale ${missing.join(", ")} is not waiting to be checked.`, "Look with list_checks: it was looked at already, or it is not in this list.");
+  if (missing.length > 0) return problem("not_found", `Sale ${missing.join(", ")} is not waiting to be checked.`, "Look with list_sales_to_check: it was looked at already, or it is not in this list.");
   if (found.length === 0) return problem("not_found", "No sale is waiting to be checked.", "Say so.");
   const note = clean(input.note, 200);
   const card = emptyCard(found.length === 1 ? "Mark this sale as seen?" : `Mark these ${found.length} sales as seen?`, found.length === 1 ? `Sale ${found[0]!.no}` : null);

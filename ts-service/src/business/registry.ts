@@ -9,10 +9,12 @@ import type { Role, Section } from "./rules/roles.js";
 import { BusinessProblem, type DraftKind, type Mine, type ShopDoor } from "./store.js";
 import type { Report } from "./reports.js";
 import type { Mentions } from "./mentions.js";
-import type { Hints } from "./hints.js";
+import { shortHint, type Hints } from "./hints.js";
 import { shortDay } from "./rules/dates.js";
 import { thaanOffer } from "./orderTalk.js";
 import { thaansSaid } from "./said.js";
+import { clearIn, notSaid, requestOf, ruleOf, saidField, saidSample, settle, withUsual, type Clear, type Known, type Turn } from "./request.js";
+import { shortNow } from "./paper.js";
 import { Twins } from "./twins.js";
 import type { View } from "./views.js";
 
@@ -55,9 +57,18 @@ export type Run = {
   kept: "retail" | "wholesale" | null;
   /** an open card is corrected now, so what stands on it was said */
   corrects: boolean;
+  /** what that card says, and its day */
+  openCard: string | null;
+  dayOfCard: string | null;
+  /** every message of the person with the cards of its answer, the newest last: whose job is it? */
+  turns: readonly Turn[];
   /** the newest bill that was saved in this chat */
   sold: number | null;
+  /** what is settled for the card that waits for an answer of the person */
+  cleared: (clear: Clear | null) => void;
   known: KnownFigures;
+  /** only what the records said in this answer: a figure of another job does not become a fact by being in the chat */
+  read: KnownFigures;
   /** products that were named, for the next message of this chat */
   named: Map<string, string>;
   /** what the page shows while a tool works */
@@ -108,11 +119,11 @@ type Common<S extends z.ZodRawShape> = {
   sections: readonly Section[];
   step: Step;
   /** what a person says, and the exact input for it */
-  example: { say: string; input: z.input<z.ZodObject<S>>; /** how these words want it drawn; without it the richest way */ show?: Show };
+  example: { say: string; /** the words of `say` for each value that the person decides */ words?: Record<string, string>; input: z.input<z.ZodObject<S>>; /** how these words want it drawn; without it the richest way */ show?: Show };
   /** for the page while it works */
   busy: string;
   /** what comes to it in a shop that uses sizes and colours; a shop without them never sees it */
-  sizes?: { text: string; input?: z.ZodRawShape; example?: { say: string; input: object } };
+  sizes?: { text: string; input?: z.ZodRawShape; example?: { say: string; words?: Record<string, string>; input: object } };
 };
 type Reads<S extends z.ZodRawShape> = Common<S> & {
   does: "read";
@@ -124,7 +135,9 @@ type Prepares<S extends z.ZodRawShape> = Common<S> & {
   does: "prepare";
   /** missing until its step is built */
   card?: DraftKind;
-  toInput?: (input: z.output<z.ZodObject<S>>, run: Run) => Inputs[DraftKind] | Problem | Promise<Inputs[DraftKind] | Problem>;
+  /** the simple case of this tool: another card, and values that the custom of the shop settles, so they are not asked */
+  single?: { is: (input: z.output<z.ZodObject<S>>) => boolean; card: DraftKind; usual: Readonly<Record<string, string>> };
+  toInput?: (input: Known<z.output<z.ZodObject<S>>>, run: Run) => Inputs[DraftKind] | Problem | Promise<Inputs[DraftKind] | Problem>;
 };
 /** What the model reads of a tool. */
 type Face = { description: string; parameters: z.ZodObject; example: { say: string; input: unknown } };
@@ -148,13 +161,16 @@ export type Tool = {
 };
 
 export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>): Tool {
+  // what only the person decides is read from the form, the same way for every tool that saves
+  const rule = spec.does === "prepare" ? ruleOf(spec.agents, spec.input) : null;
+  const said = rule === null ? null : saidField(rule);
   const extra: z.ZodRawShape = spec.does === "read"
     ? { show: z.enum(spec.show as [Show, ...Show[]]).describe(`How the app draws the rows for the person. ${spec.show.map((item) => SHOW[item]).join("; ")}.`) }
-    : { replaces_card: z.string().uuid().nullable().describe("The id of the open card that this one corrects, from the open cards in the facts; null for anything new.") };
+    : { ...(said === null ? {} : { said }), replaces_card: z.string().uuid().nullable().describe("The id of the open card that this one corrects, from the open cards in the facts; null for anything new.") };
   const parameters = z.object({ ...spec.input, ...extra });
   const { name, agents, short, description, does, roles, sections, step, busy, sizes } = spec;
-  const exampleOf = ({ say, input }: { say: string; input: object }) => ({
-    say, input: { ...input, ...(does === "read" ? { show: spec.example.show ?? (name.startsWith("find_") ? "none" : (spec as Reads<S>).show.at(-1)) } : { replaces_card: null }) },
+  const exampleOf = ({ say, words, input }: { say: string; words?: Record<string, string>; input: object }) => ({
+    say, input: { ...input, ...(does === "read" ? { show: spec.example.show ?? (name.startsWith("find_") ? "none" : (spec as Reads<S>).show.at(-1)) } : { ...(rule === null || said === null ? {} : { said: saidSample(rule, words ?? {}) }), replaces_card: null }) },
   });
   const example = exampleOf(spec.example);
   const sized: Face | null = sizes === undefined ? null : {
@@ -170,12 +186,29 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
         return spec.run(input as never, run, show as Show);
       }
       if (spec.card === undefined) throw new Error(`${name} is not built`);
-      const { card: kind } = spec;
+      const single = spec.single !== undefined && spec.single.is(input as never) ? spec.single : null;
+      const kind = single?.card ?? spec.card;
+      const ruled = single === null ? rule! : withUsual(rule!, single.usual);
       // only a card that is still open can be corrected; an older id is no reason to stop
       const replaces = run.twins.isOpen(replaces_card) ? replaces_card as string : null;
       // what was said for the card before counts for its correction, and for nothing else
-      const about = replaces === null ? run : { ...run, work: run.job, kept: run.twins.rateOf(replaces), corrects: true };
-      const wanted = spec.toInput === undefined ? (input as unknown as Inputs[DraftKind]) : await spec.toInput(input as never, about);
+      const open = replaces === null ? null : run.twins.wordsOf(replaces);
+      const base: Run = replaces === null ? run : { ...run, kept: run.twins.rateOf(replaces), corrects: true, openCard: open?.all ?? null, dayOfCard: open?.day ?? null };
+      const request = await requestOf(base, ruled, kind, newName(input));
+      const about: Run = { ...base, work: request.texts, job: request.texts };
+      const { said: words = null, ...values } = input;
+      const settled = await settle(name, ruled, values, words as Record<string, string | null> | null, about, request);
+      if (isProblem(settled)) return settled;
+      const wanted = spec.toInput === undefined ? (settled.input as unknown as Inputs[DraftKind]) : await spec.toInput(settled.input as never, about);
+      if (settled.missing.length > 0) {
+        const more = isProblem(wanted) ? wanted : await run.cards.try(kind, wanted as never);
+        // a wrong id or tool is for the model to put right, nothing to ask the person
+        if (more !== null && ["wrong_tool", "not_allowed", "not_found"].includes(more.problem)) return more;
+        const clear = more !== null && more.problem !== "same" ? null : await clearIn(run, settled.input);
+        run.cleared(clear);
+        const short = ["sale", "order", "quotation"].includes(kind) && !more?.problem.startsWith("too_little") ? await shortNow(run, settled.input) : null;
+        return notSaid(settled.missing, more, clear, short);
+      }
       if (isProblem(wanted)) return wanted;
       const worked = run.mentions.begin();
       const result = await run.cards.prepare(kind, wanted as never, {
@@ -191,13 +224,15 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
         worked(null);
       });
       if (isProblem(result)) return result;
-      const { draft, facts } = result;
+      const { draft, facts, short } = result;
       run.carded(draft);
       run.twins.add(draft, replaces);
       return {
         data: {
-          card_shown: true, saved: false, draft_id: draft.id, ...facts, ...countNote(about, kind, wanted), ...waitingNote(run),
+          card_shown: true, saved: false, draft_id: draft.id, ...facts,
+          ...(Object.keys(settled.taken).length === 0 ? {} : { not_said_so_the_card_has: settled.taken }), ...countNote(about, kind, wanted), ...waitingNote(run),
           ...(kind === "order" || kind === "quotation" ? await thaanOffer(run, (wanted as { items: { product_id?: string }[] }).items, (wanted as { note: string | null }).note) : {}),
+          ...run.hints.beside(kind === "order" ? shortHint(short, (wanted as unknown as { deliver_on: string | null }).deliver_on) : null),
           lines: draft.card.lines, total: draft.card.total, warnings: draft.card.warnings,
           ...(draft.ok === null ? {} : { needs_an_ok: draft.ok.say }),
           next: draft.ok === null
@@ -211,6 +246,12 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
 
 const SAME_CARD = problem("same_card", "This would be exactly the card that is on the screen already, so no new card was made.",
   "Do not call it again. When something on that card is not what the person wanted, say what in one short sentence and ask for it.");
+
+/** The name of a customer, product or worker that this card adds: his job begins where he was named first. */
+function newName(input: Record<string, unknown>): string | null {
+  const ids = ["person_id", "product_id", "style_id", "employee_id", "set_id"].filter((field) => field in input);
+  return ids.length > 0 && ids.every((field) => input[field] === null) && typeof input.name === "string" ? input.name : typeof input.new_name === "string" ? input.new_name : null;
+}
 
 /** The customer has an open order with the same goods, the same total and the same day: the person says whether it is a second one. */
 async function sameOrder(run: Run, kind: DraftKind, payload: unknown): Promise<Problem | string | null> {
@@ -284,6 +325,7 @@ export function toolFor(item: Tool, run: Run): FunctionTool {
     async execute(input): Promise<string> {
       const answer = await call(item, input, run);
       run.known.add(answer);
+      if (!isProblem(answer)) run.read.add(answer);
       return JSON.stringify(answer);
     },
   }) as unknown as FunctionTool;
@@ -317,7 +359,7 @@ async function call(item: Tool, input: unknown, run: Run): Promise<unknown> {
 // ------------------------------------------------------------------- skills
 
 const SKILLS = new URL("../../skills/business/", import.meta.url);
-export const SHARED_SKILLS = ["how-to-work", "language", "shop-words", "money-and-dates", "answers", "safety"] as const;
+export const SHARED_SKILLS = ["principles", "how-to-work", "language", "shop-words", "money-and-dates", "answers", "safety"] as const;
 
 const read = (path: string): string => {
   const file = new URL(path, SKILLS);

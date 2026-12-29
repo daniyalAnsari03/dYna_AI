@@ -50,6 +50,10 @@ export class KnownFigures {
     }
   }
 
+  has(value: number): boolean {
+    return this.keys.has(key(value));
+  }
+
   /** Figures of this text that nobody gave. */
   unknown(text: string): string[] {
     return [...new Set(text.split("\n").flatMap(figuresIn)

@@ -1,3 +1,4 @@
+import type { Short } from "./hints.js";
 import { randomUUID } from "node:crypto";
 import { cardHash, savedLine, type Card } from "./cards.js";
 import type { Inputs } from "./inputs.js";
@@ -120,10 +121,10 @@ export class Cards {
   }
 
   async prepare<K extends DraftKind>(kind: K, input: Inputs[K], place: Place, extra: Extra = {}):
-  Promise<{ draft: ShownCard; facts: Record<string, unknown> } | Problem> {
+  Promise<{ draft: ShownCard; facts: Record<string, unknown>; short: Short[] } | Problem> {
     const result = await workOut(kind, input, this.desk, extra);
     if (isProblem(result)) return result;
-    const { payload, card, facts } = result;
+    const { payload, card, facts, short = [] } = result;
     const twin = await place.twin?.(card, payload) ?? null;
     if (typeof twin === "string") card.warnings.push(twin);
     else if (twin !== null) return twin;
@@ -135,7 +136,7 @@ export class Cards {
       });
       // the id was used before for something else: never save the older content
       if (draft.hash !== hash) return REFUSED.card_differs!;
-      return { draft: shownCard(draft, this.mine), facts };
+      return { draft: shownCard(draft, this.mine), facts, short };
     } catch (error) {
       const refused = error instanceof BusinessProblem ? REFUSED[error.code] : undefined;
       if (refused === undefined) throw error;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Day, Id, Money, Qty } from "../inputs.js";
+import { usual } from "../usual.js";
 import type { Role } from "../rules/roles.js";
 
 /** Fields that several tools share, always with the same words. */
@@ -14,7 +15,18 @@ export const personId = Id.describe("The person_id of an answer of find_person i
 export const unit = z.string().min(1).max(30).describe("A unit of this product as find_product names it, for example piece, dozen or carton.");
 export const qty = Qty.describe("How many of the unit named beside it. Never convert to another unit yourself; the app does that.");
 export const note = z.string().max(300).nullable().describe("Only what the person asked to note down; null when nothing was.");
-export const method = z.enum(["cash", "bank", "easypaisa", "jazzcash", "cheque"]);
+const WAYS = ["cash", "bank", "easypaisa", "jazzcash", "cheque"] as const;
+/** A way of payment that the person has to say. */
+export const method = z.enum([...WAYS, "not_said"]).describe("How the money moved. not_said when the person did not say it for this job; the app then tells you what to ask.");
+/** The same choice where cash is the custom of the shop: the card shows it, so nobody has to be asked. */
+export const methodOrCash = usual(z.enum([...WAYS, "not_said"]).describe("How the money moved. not_said when the person did not say it for this job; the card then says cash."), "cash");
+export const payment = z.enum(["in_full", "part", "on_credit", "not_said"]).describe("What was said about the money. in_full = all of it is paid now; part = a part is paid now, with the amount in paid or the share in paid_percent; on_credit = nothing is paid now; not_said = the person did not speak about payment for this job.");
+
+/** The same for a supplier bill, where a part is always an amount. */
+export const paymentAmount = payment.describe("What was said about the money. in_full = all of it is paid now; part = a part is paid now, with the amount in paid; on_credit = nothing is paid now; not_said = the person did not speak about payment for this job.");
+
+/** The same words in every tool that saves. */
+export const NOTHING_SAVED = "Nothing is saved until the person presses Allow; when something is still open, no card is made and the answer says what to correct or to ask. ";
 
 export const range = {
   from: Day.describe("First day, YYYY-MM-DD, worked out from today's date in the facts."),

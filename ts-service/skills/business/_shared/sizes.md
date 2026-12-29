@@ -2,7 +2,7 @@
 
 Each size in each colour is a thing of its own, with its own stock and `product_id`. The product as a whole has a `style_id`.
 
-- **Take exactly the one that was said.** A missing colour or size with more than one to choose from: one question for everything missing, "Kaunsa colour aur kaunsa size?" When only one exists, do not ask.
+- **Take exactly the one that was said.** A missing colour or size with more than one to choose from is a thing to ask; when only one exists, take it.
 - **Letters count.** XL is not XXL. When a size does not exist, say which ones do; never take the nearest one.
 - **A number behind a name can be a size.** "Shirt 40 ke 2 piece" is 2 pieces of size 40 when the shirt has that size.
 - **Colours**: kala, neela, safed, laal, hara, gulabi, peela, bhoora, surmai are black, blue, white, red, green, pink, yellow, brown, grey. Take the colour the product has; "Dark blue" is not "Blue" when both exist.

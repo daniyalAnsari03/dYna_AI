@@ -57,6 +57,14 @@ export class Twins {
     return value === "Wholesale" ? "wholesale" : value === "Retail" ? "retail" : null;
   }
 
+  /** What an open card says, in words, so that a correction leaves the rest as it is. */
+  wordsOf(id: string): { all: string; day: string | null } | null {
+    const card = this.open.find((one) => one.id === id)?.card;
+    if (card === undefined) return null;
+    const day = card.lines.find(({ label }) => label === "Wanted on" || label === "Pays on")?.value;
+    return { all: [card.name, ...card.lines.map(({ label, value }) => `${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`)].filter((part) => part !== null).join("; "), day: typeof day === "string" ? day : null };
+  }
+
   /** The new card would be the one it replaces, letter by letter. */
   repeats(replaces: string, payload: unknown): boolean {
     return this.own.get(replaces) === JSON.stringify(payload);

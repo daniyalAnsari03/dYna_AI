@@ -1,8 +1,9 @@
 import { COMMON } from "./mentions.js";
-import { problem, type Problem } from "./problems.js";
 import type { Run } from "./registry.js";
 import { ENGLISH, URDU } from "./rules/speech.js";
-import { apart, DAY, kindsIn } from "./said.js";
+import { daysIn } from "./rules/sayDays.js";
+import { requestOf } from "./request.js";
+import { apart, kindsIn } from "./said.js";
 import type { Product } from "./store.js";
 import { isThaan, thaanUnit } from "./thaanWork.js";
 
@@ -15,16 +16,15 @@ const ORDER_WORD = /(?<!\p{L})(?:orders?|aa?rdar)(?!\p{L})|آرڈر|ऑर्ड
 const WANTS = /(?<!\p{L})(?:chahiye|chaiye|chahye|chahiyen)(?!\p{L})|چاہی|चाहिए/iu;
 /** "mujhe rates chahiye" wants to know something and orders nothing. */
 const FOR_ME = /(?<!\p{L})(?:mu?jh?\p{L}*|hame?in|hume?i?n?|ham[ae]?|rates?)(?!\p{L})|مجھے|ہمیں|मुझे|हमें/iu;
-const ORDER = { test: (text: string) => ORDER_WORD.test(text) || (WANTS.test(text) && !FOR_ME.test(text)) };
-const SALE = /(?<!\p{L})(?:be?a?ch\p{L}*|bik\p{L}{0,2}|sold|sell|sale kar\p{L}*)(?!\p{L})|بیچ|बेच/iu;
+export const ORDER = { test: (text: string) => ORDER_WORD.test(text) || (WANTS.test(text) && !FOR_ME.test(text)) };
+export const SALE = /(?<!\p{L})(?:be?a?ch\p{L}*|bik\p{L}{0,2}|sold|sell|sale kar\p{L}*)(?!\p{L})|بیچ|बेच/iu;
 /** "the same", "of this one": then an earlier product is meant. */
-const SAME = /(?<!\p{L})(?:same|this|that|these|it|ye?hi|yahi|wo?hi|isi|usi|iska|iske|iski|isko|is k[aei]|is ko|in ka|dobara|again)(?!\p{L})/iu;
-const NO_DAY = /(?<!\p{L})(?:no day|no date|any ?time|koi (?:bhi )?(?:din|day|date|tareekh|jaldi)|jab (?:bhi|ready|tayy?ar|ho)|baad mein|later|din nahi|bina (?:din|tareekh))(?!\p{L})/iu;
+const SAME = /(?<!\p{L})(?:same|this|that|these|it|ye?hi|yahi|wo?hi|isi|usi|iska|iske|iski|isko|is k[aei]|is ko|iss? (?:mein|mai|me|m|se|say)|in ka|dobara|again)(?!\p{L})/iu;
+export const NO_DAY = /(?<!\p{L})(?:no day|no date|any ?time|koi (?:bhi )?(?:din|day|date|tareekh|jaldi)|jab (?:bhi|ready|tayy?ar|ho)|baad mein|later|(?:din|day|date|tareekh) (?:(?:koi|bhi|ki?) )*(?:nahi+n?|nhi|nai|koi|zaroori nahi)|bina (?:din|tareekh))(?!\p{L})/iu;
 /** The question for the day, in what the app wrote last. */
 const ASKED_DAY = /(?<!\p{L})(?:din|day|date|tareekh|tarikh|kab|when|chahiye kab)(?!\p{L})|کب|تاریخ|دن|कब|दिन/iu;
 const LOOKS = /(?<!\p{L})(?:dikh\p{L}*|bata\p{L}*|bta\p{L}*|details?|detail|list|show|kitn\p{L}*|kaun\p{L}*|kon\p{L}*|kya|kia hai|which|what|how|see|tell)(?!\p{L})|\?|؟|دکھ|بتا|کتن|کون|کیا|दिखा|बता|कितन|कौन|क्या/iu;
 
-type Talk = Pick<Run, "work" | "asked" | "said" | "corrects">;
 /** The messages of the order or sale that is not on a card yet; null when nothing of the kind is talked about. */
 export function tradeTalk({ work }: Pick<Run, "work">): { texts: readonly string[]; order: boolean } | null {
   const at = work.map((text) => ORDER.test(text) || SALE.test(text)).lastIndexOf(true);
@@ -48,42 +48,39 @@ function isNamed(product: Product, texts: readonly string[]): boolean {
   return own.length === 0 || own.some((word) => said.some((one) => close(one, word)));
 }
 
-/** The goods of this card were never named for this order: they come from an earlier subject of the chat. It stops once; the second try passes. */
-export async function productNotNamed(run: Run, ids: readonly (string | null | undefined)[], dayOpen: boolean): Promise<Problem | null> {
-  const talk = run.corrects ? null : tradeTalk(run);
+/** Goods of a card that were named for an earlier subject of the chat, and not in this request. */
+export async function strangeGoods(run: Run, ids: readonly (string | null | undefined)[], words: string | null, texts: readonly string[]): Promise<string[]> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string"))];
   // Urdu and Hindi script cannot be compared with names in Latin letters
-  if (talk === null || wanted.length === 0 || talk.texts.some((text) => SAME.test(text) || /[\u0600-\u06FF\u0900-\u097F]{2}/.test(text))) return null;
+  if (wanted.length === 0 || texts.some((text) => SAME.test(text) || /[\u0600-\u06FF\u0900-\u097F]{2}/.test(text))) return [];
   const goods = await run.shop.products(wanted);
-  // goods that nobody named at all come from a photo or a file; only an earlier subject is taken by mistake
-  const earlier = run.heard.slice(0, run.heard.length - talk.texts.length);
-  const strange = goods.filter((product) => !isNamed(product, [...talk.texts, run.asked]) && isNamed(product, earlier));
-  if (strange.length === 0 || !run.mentions.once("goods not named")) return null;
-  const names = [...new Set(strange.map((product) => product.style ?? product.name))].join(", ");
-  return problem("product_not_named", `Since this order or sale began, nobody named ${names}. No card was made.`,
-    `Do not take a product from an earlier subject of the chat. Ask in ONE short question for everything that is missing: ${missingOf(run, talk.texts, true, dayOpen).join(", ")}. Only when the person did name it, in another spelling, call the tool again exactly as before.`);
+  const earlier = run.heard.filter((text) => !texts.includes(text));
+  // another word for the goods, such as a short name: it has to stand in this request and to be more than a number and a unit
+  const other = words !== null && wordsOf(words).some((word) => word.length >= 3 && !/\d/.test(word) && !URDU.has(word) && !ENGLISH.has(word) && !COMMON.has(word) && texts.some((text) => wordsOf(text).some((one) => close(plain(one), plain(word)))));
+  return other ? [] : [...new Set(goods.filter((product) => !isNamed(product, [...texts, run.asked]) && isNamed(product, earlier)).map((product) => product.style ?? product.name))];
 }
-const missingOf = (run: Talk, texts: readonly string[], product: boolean, day: boolean) => {
+/** None of these goods stands in the messages, by any word of its name, and none is what the talk is about. */
+export async function noneNamed(run: Run, ids: readonly string[], texts: readonly string[], about: ReadonlySet<string>): Promise<boolean> {
+  if (ids.length === 0 || texts.some((text) => /[\u0600-\u06FF\u0900-\u097F]{2}/.test(text))) return false;
+  const goods = await run.shop.products([...new Set(ids)]);
+  return goods.length > 0 && goods.every((product) => !about.has(product.style_id ?? product.id) && !isNamed(product, texts));
+}
+const missingOf = (texts: readonly string[], product: boolean, day: boolean) => {
   const { retail, wholesale } = kindsIn(texts.join("\n"));
-  return [...(product ? ["which product, and which colour when it has colours"] : []), ...(retail || wholesale ? [] : ["wholesale or retail"]), ...(day ? ["for which day (no day is a fine answer)"] : [])];
+  return [...(product ? ["which product, and which colour when it has colours"] : []), ...(retail || wholesale ? [] : ["wholesale or retail"]), ...(day ? ["for which day; no day is a fine answer"] : [])];
 };
 
-/** An order without a day: asked once, together with what else is missing. "No day" is an answer. */
-export function dayOpen(run: Run, day: string | null): boolean {
-  if (day !== null || run.corrects) return false;
-  const talk = tradeTalk(run);
-  return talk !== null && !talk.texts.some((text) => NO_DAY.test(text)) && !ASKED_DAY.test(run.asked) && !run.hints.asksBefore(dayKey(run));
-}
-export const dayKey = (run: Pick<Run, "heard" | "work">) => `order day ${run.heard.length - run.work.length}`;
-export const DAY_TOO = "Ask in the same question for which day the order is wanted. When a day was said already, send it in deliver_on instead. When the person wants no day, or gives none, deliver_on stays null.";
+/** The day was asked for already in this request: an answer without one means that there is none. */
+export const dayAsked = (run: Pick<Run, "asked" | "hints">, { start }: { start: string }): boolean => (/[?؟]/.test(run.asked) && ASKED_DAY.test(run.asked)) || run.hints.asksBefore(`order day ${start}`);
 
 /** What a new order still needs, beside the answer of a search, so that it becomes one question and not four. */
 export async function orderNeeds(run: Run): Promise<{ this_order_still_needs?: string; how_to_ask?: string }> {
-  const talk = tradeTalk(run);
+  const request = await requestOf(run, { about: "customer", ask: [], leave: [], usual: {} }, "order");
+  const talk = tradeTalk({ work: request.texts });
   if (talk === null || !talk.order || LOOKS.test(run.said) || !run.mine.shop.sections.includes("orders")) return {};
   if (talk.texts.some((text) => /[\u0600-\u06FF\u0900-\u097F]{2}/.test(text))) return {};
-  const open = missingOf(run, talk.texts, !talk.texts.some((text) => SAME.test(text)) && (await goodsIn(run, [...talk.texts, run.asked])).length === 0,
-    !talk.texts.some((text) => DAY.test(text) || NO_DAY.test(text)) && !ASKED_DAY.test(run.asked) && !run.hints.asksBefore(dayKey(run)));
+  const open = missingOf(talk.texts, !talk.texts.some((text) => SAME.test(text)) && (await goodsIn(run, [...talk.texts, run.asked])).length === 0,
+    !talk.texts.some((text) => daysIn(text, run.today).length > 0 || NO_DAY.test(text)) && !dayAsked(run, request));
   return open.length === 0 ? {} : {
     this_order_still_needs: open.join("; "),
     how_to_ask: "Ask for all of it in ONE short question, with nothing that was said already. Take no product from an earlier subject of the chat.",
@@ -91,7 +88,7 @@ export async function orderNeeds(run: Run): Promise<{ this_order_still_needs?: s
 }
 
 /** Goods whose name has one of the words of these texts, letter by letter. */
-async function goodsIn(run: Run, texts: readonly string[]): Promise<Product[]> {
+export async function goodsIn(run: Pick<Run, "shop">, texts: readonly string[]): Promise<Product[]> {
   const words = [...new Set(texts.flatMap(wordsOf).filter((word) => word.length >= 4 && !/^\d/.test(word) && !URDU.has(word) && !ENGLISH.has(word) && !COMMON.has(word) && !/^(?:thaa?n|gaz+|meter|order)s?$/.test(word)))].slice(-6);
   const found = await Promise.all(words.map(async (word) => (await run.shop.findProducts(word, 5)).rows
     .filter((row) => [row.style ?? row.name, ...row.nicknames].flatMap(wordsOf).some((part) => plain(part) === plain(word)))));

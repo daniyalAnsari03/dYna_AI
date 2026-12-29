@@ -1,4 +1,3 @@
-import { dayAndWay } from "../said.js";
 import { z } from "zod";
 import { Day, Id } from "../inputs.js";
 import { METHOD_NAMES } from "../cards.js";
@@ -13,7 +12,7 @@ import { attendanceTable, gstTable, personTable } from "../staffViews.js";
 import { salaryNow } from "../staffWork.js";
 import { daysOf, expenseForModel, WRONG_DAYS } from "./reading.js";
 import { remember } from "./shared.js";
-import { BOOKS, HEADS, maybeMoney, method, money, note, page, range } from "./fields.js";
+import { NOTHING_SAVED, BOOKS, HEADS, maybeMoney, method, methodOrCash, money, note, page, range } from "./fields.js";
 
 /** Cash, bank, expenses, day closing, salary and tax: steps 5 and 7. */
 
@@ -21,7 +20,6 @@ const fold = (text: string) => text.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu
 
 const A = "00000000-0000-4000-8000-000000000008";
 const B = "00000000-0000-4000-8000-000000000009";
-const NOTHING_SAVED = "Nothing is saved until the person presses Allow. ";
 const amount = z.number().positive().max(999_999_999).describe("The amount of money that was said.");
 const accountId = (what: string) => Id.describe(`${what}, from get_balances.`);
 const month = z.string().regex(/^\d{4}-\d{2}$/).describe("The month as YYYY-MM.");
@@ -120,51 +118,33 @@ export const listExpenses = defineTool({
 const SALARY = /^(monthly |staff |employee )?(salary|salaries|wages?|salary advance|staff advance|advance)$/i;
 const SALARY_TOOL = problem("wrong_tool", "Salaries and advances are kept with the person of the staff.", "Call list_attendance for the person, then prepare_salary for a salary or prepare_staff_advance for money before the salary.");
 
-export const prepareExpense = defineTool({
-  name: "prepare_expense", does: "prepare", agents: ["accounts"], short: "record an expense such as rent, electricity or tea",
-  description:
-    `Prepares a card for an expense of the shop. ${NOTHING_SAVED}` +
-    "Use it for one cost: rent, electricity, tea, transport, a repair. For two or more take prepare_expenses. " +
-    "Do not use it for goods to sell (a supplier bill), for salary (prepare_salary), for an advance to a worker (prepare_staff_advance) or for money the owner takes home (prepare_owner_money). " +
-    "Nothing has to be called first. " +
-    "It returns the balance of the account after it.",
-  input: {
-    category: z.string().min(1).max(40).describe("The kind in one or two English words: rent, electricity, tea, transport. Take the same word for the same kind every time, or its total is split."),
-    amount, method: method.describe("Where the money came from; cash when nothing was said."), date: day, note,
-  },
-  roles: BOOKS, sections: ["expenses"], step: 5,
-  example: { say: "paid 12000 for electricity", input: { category: "electricity", amount: 12000, method: "cash", date: "2026-01-15", note: null } },
-  busy: "Making the card",
-  card: "expense",
-  // written as a plain expense, the salary or the advance would be missing at the person
-  toInput: (input, run) => (run.mine.shop.sections.includes("salary") && SALARY.test(input.category.trim())
-    ? SALARY_TOOL
-    : input),
-});
-
 export const prepareExpenses = defineTool({
-  name: "prepare_expenses", does: "prepare", agents: ["accounts"], short: "record several expenses at once on one card",
+  name: "prepare_expenses", does: "prepare", agents: ["accounts"], short: "record what the shop spent, such as rent, electricity or tea: one cost or many on one card",
   description:
-    `Prepares ONE card for several expenses of the shop. ${NOTHING_SAVED}` +
-    "Use it whenever more than one cost was said: petrol 3000, tea 200, rent 25000 and others 10000 is one card with four lines, never four cards. " +
-    "Do not use it for one single expense (prepare_expense), for salaries and advances, or for goods to sell. " +
-    "Nothing has to be called first. When the day or the way of payment was not said, ask both in one short question: for today, and in cash? A cost per month or per day is written with the amount that was said, one time; nothing is ever repeated by itself. " +
-    "It returns the total and the balance after it.",
+    `Prepares ONE card for the running costs of the shop: rent, electricity, petrol, tea, transport, a repair. ${NOTHING_SAVED}` +
+    "Use it for one cost and for many: all costs of one message go into items, never on several cards. " +
+    "Do not use it for goods to sell (a supplier bill), for a salary (prepare_salary), for money to a worker before the salary (prepare_staff_advance) or for money the owner takes home (prepare_owner_money). " +
+    "Nothing has to be called first. A cost per month or per day is written once, with the amount that was said; the app never repeats it by itself. " +
+    "It returns the total and the balance of the account after it. One single cost without a word about day and payment is written for today and in cash, and the card shows that; for several costs the app tells you to ask.",
   input: {
-    date: Day.describe("The day of these costs, as the person said it. Ask when it was not said."),
-    method: method.describe("Where the money came from, as the person said it. Ask when it was not said."),
+    date: Day.nullable().describe("The day of these costs, YYYY-MM-DD; null when the person did not say it."),
+    method,
     items: z.array(z.object({
-      category: z.string().min(1).max(40).describe("The kind in one or two English words: rent, petrol, tea, other."),
+      category: z.string().min(1).max(40).describe("The kind in one or two English words: rent, electricity, tea, transport, other. Take the same word for the same kind every time, or its total is split."),
       amount, note: z.string().max(300).nullable().describe("What was said beside it, such as per month or per day; null when nothing was."),
-    })).min(2).max(40).describe("One entry per cost, with the amount as it was said. Never multiply an amount for a month yourself."),
+    })).min(1).max(40).describe("One entry per cost, with the amount as it was said. Never multiply an amount for a month yourself."),
   },
   roles: BOOKS, sections: ["expenses"], step: 5,
-  example: { say: "paid in cash today: rent 25000 and tea 200", input: { date: "2026-01-15", method: "cash", items: [{ category: "rent", amount: 25000, note: null }, { category: "tea", amount: 200, note: null }] } },
+  example: { say: "paid in cash today: rent 25000 and tea 200", words: { day: "today", method: "in cash" }, input: { date: "2026-01-15", method: "cash", items: [{ category: "rent", amount: 25000, note: null }, { category: "tea", amount: 200, note: null }] } },
   busy: "Making the card",
   card: "expenses",
+  // the custom of the shop settles one single cost, so nobody is asked about it
+  single: { is: ({ items }) => items.length === 1, card: "expense", usual: { method: "cash", date: "today" } },
   toInput: ({ date, method: paidBy, items }, run) => {
+    // written as a plain expense, the salary or the advance would be missing at the person
     if (run.mine.shop.sections.includes("salary") && items.some((item) => SALARY.test(item.category.trim()))) return SALARY_TOOL;
-    return dayAndWay(run) ?? { items: items.map((item) => ({ ...item, method: paidBy, date })) };
+    const costs = items.map((item) => ({ ...item, method: paidBy, date }));
+    return costs.length === 1 ? costs[0]! : { items: costs };
   },
 });
 
@@ -173,12 +153,12 @@ export const prepareExpenseCancel = defineTool({
   description:
     `Prepares a card that cancels one expense that was entered wrong. It stays in the record and the money goes back. ${NOTHING_SAVED}` +
     "Use it for a mistake. " +
-    "For a wrong amount, prepare this card and also the card of the right expense (prepare_expense) in the same answer. Do not use it for an expense that was right. " +
+    "For a wrong amount, prepare this card and also the card of the right expense (prepare_expenses) in the same answer. Do not use it for an expense that was right. " +
     "Call list_expenses first to get the number. " +
     "It returns the balance after it.",
   input: { expense_no: z.number().int().positive().describe("The number of the expense from list_expenses."), reason: z.string().min(1).max(200).describe("Why, in the person's words.") },
   roles: HEADS, sections: ["expenses"], step: 5,
-  example: { say: "expense 31 was wrong", input: { expense_no: 31, reason: "entered wrong" } },
+  example: { say: "expense 31 was wrong", words: { reason: "was wrong" }, input: { expense_no: 31, reason: "entered wrong" } },
   busy: "Making the card",
   card: "expense_cancel",
 });
@@ -193,7 +173,7 @@ export const prepareMoneyMove = defineTool({
     "It returns both balances before and after.",
   input: { from_id: accountId("The account the money leaves"), to_id: accountId("The account the money goes to"), amount, date: day },
   roles: BOOKS, sections: ["cash"], step: 5,
-  example: { say: "put 50 thousand from cash in the bank", input: { from_id: A, to_id: B, amount: 50000, date: "2026-01-15" } },
+  example: { say: "put 50 thousand from cash in the bank", words: { amount: "50 thousand" }, input: { from_id: A, to_id: B, amount: 50000, date: "2026-01-15" } },
   busy: "Making the card",
   card: "money_move",
   toInput: (input) => ({ ...input, note: null }),
@@ -204,15 +184,15 @@ export const prepareOwnerMoney = defineTool({
   description:
     `Prepares a card for money that the owner puts into the shop or takes out for private use. ${NOTHING_SAVED}` +
     "Use it for 'I took 20 thousand home' or 'I put in one lakh of my own'. It is not an expense and does not change the profit. " +
-    "Do not use it for costs of the shop (prepare_expense). " +
+    "Do not use it for costs of the shop (prepare_expenses). " +
     "Nothing has to be called first. " +
     "It returns the balance after it.",
   input: {
     kind: z.enum(["in", "out"]).describe("in = the owner puts money into the shop; out = takes it out."),
-    amount, method: method.describe("Cash or which kind of account; cash when nothing was said."), date: day, note,
+    amount, method: methodOrCash, date: day, note,
   },
   roles: HEADS, sections: ["cash"], step: 5,
-  example: { say: "I took 20 thousand home", input: { kind: "out", amount: 20000, method: "cash", date: "2026-01-15", note: null } },
+  example: { say: "I took 20 thousand home", words: { amount: "20 thousand" }, input: { kind: "out", amount: 20000, method: "cash", date: "2026-01-15", note: null } },
   busy: "Making the card",
   card: "owner_money",
 });
@@ -225,13 +205,13 @@ export const prepareDayClosing = defineTool({
     "Do not use it without a counted number; ask for it. " +
     "Nothing has to be called first. " +
     "It returns what the record says and the difference. A difference is named, never explained away. The first count ever has no difference: it is the opening balance.",
-  input: { date: Day.describe("The day that is closed; today unless another day was said."), method: method.describe("cash for the drawer; bank, easypaisa or jazzcash when the person says how much is there now."), counted: money("The money that is really there, as the person said it."), note },
+  input: { date: Day.describe("The day that is closed; today unless another day was said."), method: method.exclude(["not_said"]).describe("cash for the drawer; bank, easypaisa or jazzcash when the person says how much is there now."), counted: money("The money that is really there, as the person said it."), note },
   roles: BOOKS, sections: ["cash"], step: 5,
   example: { say: "close the day, 48200 counted", input: { date: "2026-01-15", method: "cash", counted: 48200, note: null } },
   busy: "Making the card",
   card: "day_closing",
   // the skill asks for a counted number; without it no card may look as if somebody had counted
-  toInput: (input, run) => (wasCounted(run.heard, input.counted) ? input
+  toInput: (input, run) => (wasCounted(run.work, input.counted) ? input
     : problem("not_counted", "Nobody said how much cash was counted.", "Make no card. Ask how much cash is in the drawer now, and do not name the amount that the record expects.")),
 });
 
@@ -309,15 +289,15 @@ export const prepareStaffAdvance = defineTool({
   description:
     `Prepares a card for money that a person of the staff gets before the salary. The app takes it off the next salary by itself. ${NOTHING_SAVED}` +
     "Use it for 'the helper took 2000 in advance' or 'gave him 5000 from his salary'. " +
-    "Do not use it for the salary of a month (prepare_salary), for other costs of the shop (prepare_expense) or for an advance to a supplier. " +
+    "Do not use it for the salary of a month (prepare_salary), for other costs of the shop (prepare_expenses) or for an advance to a supplier. " +
     "Call list_attendance first to get the employee_id. " +
     "It returns the open advances of this person after it.",
   input: {
     employee_id: Id.describe("The person from list_attendance."), amount,
-    method: method.describe("Where the money came from; cash when nothing was said."), date: day, note,
+    method: methodOrCash, date: day, note,
   },
   roles: BOOKS, sections: ["salary"], step: 7,
-  example: { say: "the helper took 2000 in advance", input: { employee_id: A, amount: 2000, method: "cash", date: "2026-01-15", note: null } },
+  example: { say: "the helper took 2000 in advance", words: { staff: "the helper", amount: "2000" }, input: { employee_id: A, amount: 2000, method: "cash", date: "2026-01-15", note: null } },
   busy: "Making the card",
   card: "staff_advance",
 });
@@ -338,10 +318,10 @@ export const prepareSalary = defineTool({
       how: z.enum(["days", "none", "own"]).describe("days = by the absent days, as the app counts them; none = the full salary, nothing cut; own = the amount the person named."),
       amount: maybeMoney("Only with own: the amount to cut; otherwise null."),
     }).nullable().describe("What the person decided about the cut; null when nothing was said; when there are days to cut, the app then gives you the question to ask."),
-    method: method.describe("How it is paid; cash when nothing was said."),
+    method: methodOrCash,
   },
   roles: BOOKS, sections: ["salary"], step: 7,
-  example: { say: "pay the helper's salary for January", input: { employee_id: A, month: "2026-01", bonus: null, cut: null, method: "cash" } },
+  example: { say: "pay the helper's salary for January", words: { staff: "the helper" }, input: { employee_id: A, month: "2026-01", bonus: null, cut: null, method: "cash" } },
   busy: "Making the card",
   card: "salary",
   toInput: (input, run) => (input.cut?.how === "own" && (input.cut.amount === null || !amountSaid(run, input.cut.amount))

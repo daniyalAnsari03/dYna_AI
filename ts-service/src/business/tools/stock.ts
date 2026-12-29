@@ -10,7 +10,7 @@ import { thaanUnit } from "../thaanWork.js";
 import { ALL_SIZES, colourWord, eachSize, goodsForModel, isStyle, sizeWord, styleChange, styleId } from "./goods.js";
 import { expiryTable, placeTable } from "../staffViews.js";
 import { countByCategory, PLACES, sees, SOON, sorted } from "./reading.js";
-import { fromStock, HEADS, maybeMoney, money, note, page, per, productId, qty, range, SELLERS, unit } from "./fields.js";
+import { NOTHING_SAVED, fromStock, HEADS, maybeMoney, money, note, page, per, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { forModel, remember } from "./shared.js";
 
 /** the most the database gives in one answer */
@@ -176,9 +176,9 @@ export const prepareProduct = defineTool({
   agents: ["stock"],
   short: "add a product, or change its name, category, units, description or low stock mark",
   description:
-    "Prepares a card that adds one new product, or changes the details of one product. Nothing is saved until the person presses Allow. " +
+    "Prepares a card that adds one new product, or changes the details of one product. " + NOTHING_SAVED +
     "Use it for 'add a product' and for changes of name, category, units, nicknames, description or the low stock mark. " +
-    "Do not use it for the price of a product that exists (prepare_price_change), for its stock (prepare_stock_adjustment or prepare_stock_count) or for a file with many products (prepare_import). " +
+    "Do not use it for the price of a product that exists (prepare_selling_rate), for its stock (prepare_stock_change or prepare_stock_count) or for a file with many products (prepare_product_import). " +
     "Call find_product first: for a change to get the product_id, for a new product to be sure that it is not there already. " +
     "For a change, send null for everything that stays as it is. " +
     "It returns what the card shows and its warnings.",
@@ -218,19 +218,19 @@ export const prepareProduct = defineTool({
   card: "product",
   sizes: { text: "Do not use it for a product that comes in sizes or colours, new or changed; that is prepare_sized_product. When the person named no size and no colour, use this tool, also for cloth from a roll." },
   toInput: (input) => (input.product_id !== null && (input.retail !== null || input.wholesale !== null)
-    ? problem("wrong_tool", "Prices of a product that exists are changed with prepare_price_change.", "Call prepare_price_change for the price; leave retail and wholesale null here.")
+    ? problem("wrong_tool", "Prices of a product that exists are changed with prepare_selling_rate.", "Call prepare_selling_rate for the price; leave retail and wholesale null here.")
     : input),
 });
 
 export const preparePriceChange = defineTool({
-  name: "prepare_price_change",
+  name: "prepare_selling_rate",
   does: "prepare",
   agents: ["stock"],
   short: "change retail or wholesale rates",
   description:
-    "Prepares one card with new selling rates for one or more products. Nothing is saved until the person presses Allow. " +
+    "Prepares one card with new selling rates for one or more products. " + NOTHING_SAVED +
     "Use it whenever a retail or wholesale rate of an existing product changes or is set for the first time, also when somebody says what it will be sold for from now on; put all products of one message on one card. " +
-    "Do not use it for the purchase rate (prepare_buy_price) or for a new product (prepare_product). " +
+    "Do not use it for the purchase rate (prepare_purchase_rate) or for a new product (prepare_product). " +
     "Call find_product first for every product. " +
     "Prices are per base unit. For 'raise by 10 percent' use by_percent and leave the prices null; the app calculates. " +
     "It returns the old and the new prices and warns when a price is below the purchase rate.",
@@ -276,12 +276,12 @@ export const preparePriceChange = defineTool({
 const lengths = z.array(z.number().positive().max(1_000_000)).max(500).nullable().describe("Only for goods that come in as thaans of different length: one number per thaan in base units. null when the thaans are equal, when nothing was said about them, and for goods that leave.");
 
 export const prepareStockAdjustment = defineTool({
-  name: "prepare_stock_adjustment",
+  name: "prepare_stock_change",
   does: "prepare",
   agents: ["stock"],
   short: "record goods that came in without a supplier bill, or were damaged, lost, found, used or expired",
   description:
-    "Prepares a card for stock of one product that changed: goods came in, or were found, damaged, lost, used in the shop or expired. Nothing is saved until the person presses Allow. " +
+    "Prepares a card for stock of one product that changed: goods came in, or were found, damaged, lost, used in the shop or expired. " + NOTHING_SAVED +
     "Use it when the person says how many came or went. " +
     "Do not use it when they say how many are there after counting (prepare_stock_count), and not when a supplier is named or money is owed for the goods: that is a supplier bill (the purchase specialist). " +
     "Call find_product first. " +
@@ -323,12 +323,12 @@ export const prepareStockAdjustment = defineTool({
 
 const S1 = "00000000-0000-4000-8000-000000000001";
 export const prepareThaans = defineTool({
-  name: "prepare_thaans",
+  name: "prepare_thaan_lengths",
   does: "prepare",
   agents: ["stock"],
   short: "write how the stock is divided into thaans, each with its own length",
   description:
-    "Prepares one card that writes down how the stock that is there lies in thaans: how many there are and how long each one is. Quantity, value and rates stay the same. Nothing is saved until the person presses Allow. " +
+    "Prepares one card that writes down how the stock that is there lies in thaans: how many there are and how long each one is. Quantity, value and rates stay the same. " + NOTHING_SAVED +
     "Use it for 'divide my stock into thaans', 'the red one has 3 thaan of 25 gaz and one of 18', and when a sale needs a thaan but the stock is not divided yet. " +
     "Do not use it for goods that come in (they are divided on their own card), for a new quantity (prepare_stock_count) or for how many gaz a thaan has in general (units of prepare_product). " +
     "Call find_product first. " +
@@ -368,14 +368,14 @@ export const prepareThaans = defineTool({
 });
 
 export const prepareBuyPrice = defineTool({
-  name: "prepare_buy_price",
+  name: "prepare_purchase_rate",
   does: "prepare",
   agents: ["stock", "purchase"],
   short: "set or change the purchase rate of goods that are in the shop",
   description:
-    "Prepares one card with a purchase rate (purchase rate) for goods that are in stock. Nothing is saved until the person presses Allow. " +
+    "Prepares one card with the purchase rate of goods that are in stock. " + NOTHING_SAVED +
     "Use it when the purchase rate was never written or is wrong: 'kharid ka rate 500 karo', 'set the purchase rate'. " +
-    "Do not use it for selling rates (prepare_price_change) or for new goods, whose rate is on their own card. " +
+    "Do not use it for selling rates (prepare_selling_rate) or for new goods, whose rate is on their own card. " +
     "Call find_product first; stock_by_purchase_rate shows whether there is old and new stock. " +
     "Earlier sales keep their cost and profit; money and suppliers do not change. " +
     "It returns the rate before and after.",
@@ -407,9 +407,9 @@ export const prepareStockCount = defineTool({
   agents: ["stock"],
   short: "record a physical count of the stock",
   description:
-    "Prepares one card for a physical count of one or more products. The app works out the difference to the record. Nothing is saved until the person presses Allow. " +
+    "Prepares one card for a physical count of one or more products. The app works out the difference to the record. " + NOTHING_SAVED +
     "Use it when the person says how many are really there: 'I counted 38 mugs'. " +
-    "Do not use it when they say how many came or went; that is prepare_stock_adjustment. " +
+    "Do not use it when they say how many came or went; that is prepare_stock_change. " +
     "Call find_product first for every product. " +
     "Give the counted numbers as they were said. A count in two units, such as 2 cartons and 5 pieces, is two entries of the same product; the app adds them. " +
     "It returns every difference.",
@@ -427,18 +427,18 @@ export const prepareStockCount = defineTool({
   example: { say: "I counted 38 blue mugs", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", counted: 38, unit: "piece", from_stock: null }] } },
   busy: "Making the card",
   card: "count",
-  toInput: (input, run) => (input.items.every((item) => item.counted !== 0 || wasCounted(run.heard, 0))
+  toInput: (input, run) => (input.items.every((item) => item.counted !== 0 || wasCounted(run.work, 0))
     ? { items: input.items.map(({ from_stock, ...item }) => ({ ...item, stock: choiceOf(run, from_stock) })) }
     : problem("not_counted", "Nobody said that a count was zero.", "Leave out products that were not counted. When no number was said at all, ask for it.")),
 });
 
 export const prepareProductArchive = defineTool({
-  name: "prepare_product_archive",
+  name: "prepare_product_remove",
   does: "prepare",
   agents: ["stock"],
   short: "take a product off the list",
   description:
-    "Prepares a card that takes one product off the list because the shop no longer sells it. Its history stays. Nothing is saved until the person presses Allow. " +
+    "Prepares a card that takes one product off the list because the shop no longer sells it. Its history stays. " + NOTHING_SAVED +
     "Use it for 'delete', 'remove' or 'we do not sell this any more'. " +
     "Do not use it when a product is only out of stock. " +
     "Call find_product first. " +
@@ -462,9 +462,9 @@ export const prepareSizedProduct = defineTool({
   agents: ["stock"],
   short: "add a product with its sizes and colours, or give a product new sizes, colours or other details",
   description:
-    "Prepares one card for a product that comes in sizes, in colours or in both; cloth from a roll only when its colours were named. Nothing is saved until the person presses Allow. " +
+    "Prepares one card for a product that comes in sizes, in colours or in both; cloth from a roll only when its colours were named. " + NOTHING_SAVED +
     "Use it for a new one with all its sizes, colours and stock on ONE card, and to add or take off a size or a colour later, or to change name, category, units or low stock mark. " +
-    "Do not use it for goods that came in for a product that is there (prepare_stock_adjustment, or a supplier bill), for new prices alone (prepare_price_change) or for a product without sizes and colours (prepare_product). " +
+    "Do not use it for goods that came in for a product that is there (prepare_stock_change, or a supplier bill), for new prices alone (prepare_selling_rate) or for a product without sizes and colours (prepare_product). " +
     "Call find_product first: for a change to get the style_id, for a new one to be sure that it is not there already. " +
     "For a change send null for everything that stays; the app keeps all other sizes and colours. " +
     "It returns what the card shows and its warnings.",
@@ -521,7 +521,7 @@ export const prepareSet = defineTool({
   agents: ["stock"],
   short: "make a set of several products or sizes with one price, or change it or take it off",
   description:
-    "Prepares a card for a set: several products, or several sizes of one product, that are sold together for one price. Nothing is saved until the person presses Allow. " +
+    "Prepares a card for a set: several products, or several sizes of one product, that are sold together for one price. " + NOTHING_SAVED +
     "Use it to make a set, to change its name, price or what is in it, and to take it off the list. " +
     "Do not use it to sell a set; the sales specialist does that. A set has no stock of its own, so never ask how many sets there are: the app works out how many can be sold. " +
     "Call find_product first for every product in it, and to get the set_id for a change. " +
@@ -575,12 +575,12 @@ const fileColumns = {
 };
 
 export const prepareImport = defineTool({
-  name: "prepare_import",
+  name: "prepare_product_import",
   does: "prepare",
   agents: ["stock"],
   short: "add many products from an Excel file",
   description:
-    "Prepares one card that adds the products of an Excel file. Nothing is saved until the person presses Allow. " +
+    "Prepares one card that adds the products of an Excel file. " + NOTHING_SAVED +
     "Use it when an Excel file with a product list is attached; the facts show its headings and first rows. " +
     "Do not use it for a few products written in the message (prepare_product) and do not type rows of the file yourself. " +
     "Nothing has to be called first. Decide from the headings and the first rows which column holds what. Ask only when two columns could both be the price. " +
@@ -617,7 +617,7 @@ export const prepareWarehouseTransfer = defineTool({
   agents: ["stock"],
   short: "move stock between warehouses",
   description:
-    "Prepares a card that moves stock of one product from one warehouse to another. Nothing is saved until the person presses Allow. " +
+    "Prepares a card that moves stock of one product from one godown (warehouse) or the shop to another place of the business. " + NOTHING_SAVED +
     "Use it when goods change their place but stay in the business. " +
     "Do not use it for goods that were sold, bought or lost. " +
     "Call find_product first; the warehouses with their ids are in the facts. " +

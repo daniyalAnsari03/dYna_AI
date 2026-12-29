@@ -1,11 +1,9 @@
-import type { Inputs } from "./inputs.js";
 import { wasCounted } from "./mentions.js";
-import { isProblem, problem, type Problem } from "./problems.js";
+import { problem, type Problem } from "./problems.js";
 import { roundQty } from "./rules/money.js";
 import { ENGLISH, URDU } from "./rules/speech.js";
 import { isThaan } from "./thaanWork.js";
 import type { Run } from "./registry.js";
-import { customersIn } from "./whose.js";
 import type { StockChoice } from "./thaanWork.js";
 
 /**
@@ -48,7 +46,7 @@ export function kindsIn(text: string): { wholesale: boolean; retail: boolean } {
   const retail = RETAIL.test(text) || words.some((word) => word.startsWith("r") && word !== "retain" && word.length >= 5 && apart(word, "retail") <= 1);
   return { wholesale, retail };
 }
-type Heard = Pick<Run, "job" | "heard">;
+type Heard = Pick<Run, "job">;
 
 /**
  * The newest word about it wins; both in one message leaves it to the model. null: nobody said it.
@@ -65,7 +63,7 @@ export function priceKind({ work }: Pick<Run, "work">, sent: PriceKind): PriceKi
   return null;
 }
 const recent = ({ job }: Pick<Run, "job">) => job.slice(-4);
-const saidNumber = (run: Heard, value: number) => wasCounted(run.heard, value) || recent(run).some((text) => NUMBER_WORDS.test(text));
+const saidNumber = (run: Heard, value: number) => wasCounted(run.job, value) || recent(run).some((text) => NUMBER_WORDS.test(text));
 
 /** The stock and thaan the person chose; what was not said is left out, and the card asks when it makes a difference. */
 export function choiceOf(run: Heard, sent: { which: "old" | "new" | null; rate: number | null; thaan_gaz: number | null } | null | undefined): StockChoice | null {
@@ -77,31 +75,6 @@ export function choiceOf(run: Heard, sent: { which: "old" | "new" | null; rate: 
   return which === null && rate === null && thaan_gaz === null ? null : { which, rate, thaan_gaz };
 }
 
-const ASKS = ["which_stock", "which_thaan", "too_little_here", "too_little", "no_price", "missing_price", "missing_customer"];
-/** "Retail" was said while the talk was about one customer, and now it is about another. */
-async function ofAnother(run: Run): Promise<boolean> {
-  const at = run.work.map((text) => { const { wholesale, retail } = kindsIn(text); return wholesale || retail; }).lastIndexOf(true);
-  if (at < 0 || at === run.work.length - 1) return false;
-  const people = await Promise.all(run.work.map(async (text) => (await customersIn(run.shop, text)).flat().map((one) => one.id)));
-  const newest = (some: readonly string[][]) => some.filter((ids) => ids.length > 0).at(-1);
-  const [before, after] = [newest(people.slice(0, at + 1)), newest(people.slice(at + 1))];
-  return before !== undefined && after !== undefined && !after.some((id) => before.includes(id));
-}
-/**
- * Wholesale or retail is asked before every sale, order and offer, unless it was said. What else the card
- * would ask is found out at the same time, so that the person gets one question and not two.
- */
-export async function withPriceKind<K extends "sale" | "order" | "quotation" | "given_sold">(run: Run, kind: K, input: Inputs[K]): Promise<Inputs[K] | Problem> {
-  const now = kindsIn(run.said);
-  // a correction keeps the rate of its card unless the person names the other one
-  const said = run.kept !== null && !now.wholesale && !now.retail ? run.kept : await ofAnother(run) ? null : priceKind(run, input.price_kind);
-  if (said !== null) return { ...input, price_kind: said };
-  const more = await run.cards.try(kind, input);
-  return problem("price_kind_not_said", "Is it wholesale or retail?",
-    `Nobody said it, so there is no card yet and you must not choose. Ask it in one short question: wholesale or retail?${isProblem(more) && ASKS.includes(more.problem)
-      ? ` The card also needs this, so ask it in the same message: ${more.say} ${more.next}` : ""} Ask in the same message for anything else that is still missing, and for nothing that was said already. When this only corrects a card that is still open, do not ask: call the tool again with the id of that card in replaces_card.`);
-}
-
 /** "Price 300" alone can be three rates. */
 export function rateNotSaid(run: Pick<Run, "job">, sent: { retail: boolean; wholesale: boolean }): Problem | null {
   const all = recent(run);
@@ -109,7 +82,7 @@ export function rateNotSaid(run: Pick<Run, "job">, sent: { retail: boolean; whol
   if (all.some((text) => BOTH.test(text))) return null;
   if (!said.retail && !said.wholesale) {
     return all.some((text) => PURCHASE.test(text))
-      ? problem("wrong_tool", "This is the purchase rate, not a selling rate.", "Call prepare_buy_price for it.")
+      ? problem("wrong_tool", "This is the purchase rate, not a selling rate.", "Call prepare_purchase_rate for it.")
       : problem("rate_not_said", "Is this the purchase rate, the retail rate or the wholesale rate?", "Nobody said it, so there is no card yet and you must not choose. Ask in one short question and name all three: purchase, retail or wholesale? Keep the price that was said; when the answer names a rate for it, it belongs to that rate, also when the answer gives another price for another rate.");
   }
   if (sent.retail && !said.retail) return problem("rate_not_said", "Only the wholesale rate was said.", "Send this price as wholesale and leave retail null.");
@@ -127,21 +100,6 @@ export function rateLeft(text: string, made: readonly string[]): "purchase" | "s
   return made.includes("buy_price") && !made.includes("prices") && new Set(text.match(/\d[\d,.]*/g) ?? []).size > 1 ? "selling" : null;
 }
 export const amountSaid = saidNumber;
-
-export const DAY = /(?<!\p{L})(?:aa?j|today|kal|yesterday|par?so[on]?|tareekh|tarikh|date|abhi|jan\p{L}*|feb\p{L}*|mar|march|apr\p{L}*|may|june?|july?|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*|monday|tuesday|wednesday|thursday|friday|saturday|sunday|peer|mangal|budh|jumm?eraat|jumm?a|hafta|itwaar)(?!\p{L})|\d{1,2}[-/]\d{1,2}|آج|کل|تاریخ|आज|कल/iu;
-const WAY = /(?<!\p{L})(?:cash|naqa?d|nagad|bank|online|transfer|jazz ?cash|easy ?paisa|cheque|check|card|galla|gall?ay)(?!\p{L})|کیش|نقد|بینک|कैश|नकद|बैंक/iu;
-/** Several costs on one card: the day and the way of payment are asked once, together, and never filled in. */
-export function dayAndWay(run: Pick<Run, "said" | "job" | "heard" | "hints" | "corrects" | "asked">): Problem | null {
-  // the app asked for both in its last answer, so this is the reply
-  if (run.corrects || (DAY.test(run.asked) && WAY.test(run.asked))) return null;
-  const texts = [...run.job.slice(-3, -1).filter((text) => /kh?ar?a?ch|expens|خرچ|खर्च/iu.test(text)), run.said];
-  const [day, way] = [DAY, WAY].map((pattern) => texts.some((text) => pattern.test(text)));
-  // one question for one job: after it the answer decides, also a plain "haan"
-  if ((day && way) || run.hints.wasAsked(`costs ${run.heard.length - run.job.length}`)) return null;
-  const missing = day ? "were they paid in cash, or from the bank?" : way ? "are they for today?" : "are they for today, and were they paid in cash?";
-  return problem("day_or_way_not_said", `Not said yet: ${missing}`,
-    `There is no card yet and you must not fill it in. Ask exactly this in ONE short question, in the language of the person: ${missing} Ask nothing else. After a yes make the one card with all costs: today${way ? "" : ", cash"}.`);
-}
 
 type Line = { qty: number; unit: string };
 const SAID_THAAN = /(?:(\d+(?:\.\d+)?)|\b(ek|aik|one|do|two|teen|three|chaa?r|four|paa?nch|five|das|ten))\s*(?:thaa?n|roll)s?\b|\b(?:thaa?n|roll)s?\s+(\d+)(?!\s*(?:gaz|meter|yard|\d))/gi;

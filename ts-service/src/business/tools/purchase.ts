@@ -5,7 +5,7 @@ import { isDay } from "../rules/dates.js";
 import { checkBill as checked } from "../billCheck.js";
 import { ledgerWord, purchaseTable, SUPPLIER_WORDS, supplierLedgerTable } from "../views.js";
 import { choiceOf } from "../said.js";
-import { BOOKS, fromStock, HEADS, maybeMoney, method, money, note, page, per, personId, productId, qty, range, unit } from "./fields.js";
+import { NOTHING_SAVED, BOOKS, fromStock, HEADS, maybeMoney, method, money, note, page, paymentAmount, per, personId, productId, qty, range, unit } from "./fields.js";
 import { colourWord, sizeWord } from "./goods.js";
 import { daysOf, WRONG_DAYS } from "./reading.js";
 import { remember, supplierForModel } from "./shared.js";
@@ -14,7 +14,6 @@ import { remember, supplierForModel } from "./shared.js";
 
 const P = "00000000-0000-4000-8000-000000000001";
 const S = "00000000-0000-4000-8000-000000000007";
-const NOTHING_SAVED = "Nothing is saved until the person presses Allow. ";
 const purchaseNo = z.number().int().positive().describe("Our own number of the purchase, not the bill number of the supplier.");
 const read = (what: string) => z.number().nullable().describe(`${what}; null when the bill does not show it or it cannot be read.`);
 
@@ -157,17 +156,17 @@ export const preparePurchase = defineTool({
     items: purchaseItems(z.object(newProduct), "Only when product_id is null. Exactly one of the two is set."),
     extra_cost: maybeMoney("Delivery or loading that the supplier charged; null when there is none."),
     tax: maybeMoney("Tax on the bill; null when there is none."),
-    paid: maybeMoney("Money paid now. null when the whole bill was paid, so that the app takes the total; 0 when all of it is on credit."),
-    method: method.nullable().describe("How it was paid; null when paid is 0."),
+    payment: paymentAmount, paid: maybeMoney("Only with payment part: the money paid now. Otherwise null."),
+    method: method.exclude(["not_said"]).nullable().describe("How the money was paid; null when nothing was paid, cash when only 'paid' was said."),
     file_id: Id.nullable().describe("The file_id of the photo in the facts; null without a photo."),
   },
   roles: BOOKS, sections: ["purchases"], step: 4,
   example: {
-    say: "24 blue mugs came from Example Wholesale at 320, not paid yet",
+    say: "24 blue mugs came from Example Wholesale at 320, not paid yet", words: { supplier: "Example Wholesale", goods: "24 blue mugs", payment: "not paid yet" },
     input: {
       person_id: S, bill_no: null, date: "2026-01-15",
       items: [{ product_id: P, new_product: null, qty: 24, unit: "piece", cost: 320, cost_per: null, discount: null, expiry: null, thaans: null }],
-      extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
+      extra_cost: null, tax: null, payment: "on_credit", paid: null, method: null, file_id: null,
     },
   },
   busy: "Making the card",
@@ -184,11 +183,11 @@ export const preparePurchase = defineTool({
       }), "Only when product_id is null: a new product, or a size or colour that a product does not have yet. Exactly one of the two is set."),
     },
     example: {
-      say: "6 example suits in green, size L, came from Example Wholesale at 1200, on credit",
+      say: "6 example suits in green, size L, came from Example Wholesale at 1200, on credit", words: { supplier: "Example Wholesale", goods: "example suits in green, size L", payment: "on credit" },
       input: {
         person_id: S, bill_no: null, date: "2026-01-15",
         items: [{ product_id: null, new_product: { name: "Example suit", category: null, retail: null, wholesale: null, size: "L", colour: "Green" }, qty: 6, unit: "piece", cost: 1200, cost_per: null, discount: null, expiry: null, thaans: null }],
-        extra_cost: null, tax: null, paid: 0, method: null, file_id: null,
+        extra_cost: null, tax: null, payment: "on_credit", paid: null, method: null, file_id: null,
       },
     },
   },
@@ -224,7 +223,7 @@ export const preparePurchaseCancel = defineTool({
     "It returns the stock and the balance after it.",
   input: { purchase_no: purchaseNo, reason: z.string().min(1).max(200).describe("Why, in the person's words. Ask when it was not said.") },
   roles: HEADS, sections: ["purchases"], step: 4,
-  example: { say: "purchase 88 was entered twice, cancel it", input: { purchase_no: 88, reason: "entered twice" } },
+  example: { say: "purchase 88 was entered twice, cancel it", words: { reason: "entered twice" }, input: { purchase_no: 88, reason: "entered twice" } },
   busy: "Making the card",
   card: "purchase_cancel",
   toInput: (input, run) => ({ ...input, date: run.today }),
@@ -262,12 +261,12 @@ export const prepareSupplierPayment = defineTool({
   input: {
     person_id: personId,
     amount: z.number().positive().max(999_999_999).describe("How much was paid."),
-    method: method.describe("How it was paid. Ask when it was not said."),
+    method,
     date: Day.describe("The day it was paid; today unless another day was said."),
     note,
   },
   roles: BOOKS, sections: ["suppliers"], step: 4,
-  example: { say: "paid Example Wholesale 10000 from the bank", input: { person_id: S, amount: 10000, method: "bank", date: "2026-01-15", note: null } },
+  example: { say: "paid Example Wholesale 10000 from the bank", words: { supplier: "Example Wholesale", amount: "10000", method: "from the bank" }, input: { person_id: S, amount: 10000, method: "bank", date: "2026-01-15", note: null } },
   busy: "Making the card",
   card: "supplier_payment",
 });

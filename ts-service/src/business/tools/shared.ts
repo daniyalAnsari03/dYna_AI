@@ -139,7 +139,7 @@ async function categoryLike(run: Run, query: string): Promise<Record<string, unk
 
 /** Only for the full detail: every colour on its own row. */
 export const listEveryPart = defineTool({
-  name: "list_every_part", does: "read", agents: ["reports"], short: "list every size and colour of every product on a row of its own",
+  name: "list_sizes_and_colours", does: "read", agents: ["reports"], short: "list every size and colour of every product on a row of its own",
   description:
     "Lists every size and every colour of all products on a row of its own, with its stock and its rates. " +
     "Use it for 'show the stock of every colour' of the whole shop. " +
@@ -256,7 +256,7 @@ export const findPerson = defineTool({
   description:
     "Finds customers or suppliers by name or phone number, also when the name is misspelled. " +
     "Use it for every person or firm that is named, and always before a tool that needs a person_id. " +
-    "Do not use it for staff of the shop, and do not use it for a whole list of people who owe money; list_sales and list_purchases with unpaid do that. " +
+    "Do not use it for staff of the shop, and do not use it for a list of everybody who owes money: list_customers with owing has the customers, list_purchases with unpaid the suppliers we owe. " +
     "Nothing has to be called first. " +
     "It returns the matches with person_id, phone and the balance: balance_owed is what a customer owes the shop, we_owe is what the shop owes a supplier. One row that is clearly the name is the person, also when it is spelled a little differently. Two people with the same name are two rows: ask which one, with the area or the phone, and never choose yourself.",
   input: {

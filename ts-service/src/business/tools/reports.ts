@@ -138,7 +138,7 @@ export const getPersonReport = defineTool({
   description:
     "Shows what each person of the team did in a range of days: bills and sales, cancelled bills, how many bills were below the normal price and by how much, bills below the purchase rate, and how often they asked for an OK above their discount limit and what the answer was. " +
     "Use it for 'the record of each salesman this month', 'who gives the most discount' and 'how did one person do'. " +
-    "Do not use it for the single bills with a low price (list_checks), for sales totals without prices (get_sales_report by salesman) or for salary and attendance (the accounts specialist). " +
+    "Do not use it for the single bills with a low price (list_sales_to_check), for sales totals without prices (get_sales_report by salesman) or for salary and attendance (the accounts specialist). " +
     "Nothing has to be called first. " +
     "It returns one row per person with the biggest reduction first, the names of the team and a report_id for a file. A manager does not get the own row. Bills count on their day, cancelled bills only in cancelled_bills.",
   input: { ...range, member: z.string().max(80).nullable().describe("Name of one person of the team as the person said it; null for everybody.") },
@@ -158,13 +158,13 @@ export const getPersonReport = defineTool({
 
 const SAYS_MANY = "Several people of the team have this name. Ask which one is meant.";
 export const listChecks = defineTool({
-  name: "list_checks", does: "read", agents: ["front_desk", "reports", "accounts"], short: "show sales below the normal price and who waits for an OK",
+  name: "list_sales_to_check", does: "read", agents: ["front_desk", "reports", "accounts"], short: "show sales below the normal price and who waits for an OK",
   description:
     "Lists the sales that went below the normal price or below the purchase rate, with the person, the bill, how much less and whether the owner or a manager has looked at it; it also gives the questions for an OK that wait right now. " +
     "Use it for 'did anybody sell too cheap today', 'what do I still have to check' and 'is somebody waiting for my OK'. " +
     "Do not use it for the sums of each person (get_person_report) or for one bill by its number (find_record). " +
     "Nothing has to be called first. " +
-    "It returns the newest sale first with total_count and complete, and the questions with the minutes that are left. It changes nothing itself: prepare_check_seen marks a sale as seen, prepare_ok_answer answers a question.",
+    "It returns the newest sale first with total_count and complete, and the questions with the minutes that are left. It changes nothing itself: prepare_sale_checked marks a sale as seen, prepare_ok_answer answers a question.",
   input: {
     state: z.enum(["open", "seen", "all"]).describe("open = nobody has looked at it yet, for 'what do I have to check'; seen = already looked at; all for every other question, such as 'who sold cheap today'."),
     from: range.from.nullable().describe("First day, YYYY-MM-DD; null for all days, as for 'what do I have to check'."),

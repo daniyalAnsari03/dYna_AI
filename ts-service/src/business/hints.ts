@@ -19,8 +19,12 @@ export type Hint = {
 /** In one answer never more than this. */
 const MOST = 2;
 
+const ONLY_SAY = "nothing to do in this chat for this role: say that the owner or a manager should know it";
+
 export class Hints {
   readonly given: string[] = [];
+  /** what was said beside a card of this answer */
+  readonly besideCard: string[] = [];
   /** questions of this answer that a card waits for */
   readonly asked: string[] = [];
   /** heads: owner and manager, who may change rates and deliver orders */
@@ -33,14 +37,31 @@ export class Hints {
     return false;
   }
 
+  /** true the first time in this chat: the model looks once more, and the same call after it passes */
+  once(key: string): boolean {
+    if (this.before.has(key) || this.asked.includes(key)) return false;
+    this.asked.push(key);
+    return true;
+  }
+
   /** the same question, only looked up */
   asksBefore(key: string): boolean {
     return this.before.has(key);
   }
 
+  /** One idea that belongs to the card itself. Ideas about other things are not said beside a card and may come later. */
+  beside(hint: Hint | null): Record<string, unknown> {
+    if (hint === null || this.besideCard.length > 0 || this.before.has(hint.key)) return {};
+    this.besideCard.push(hint.key);
+    return {
+      suggest: [{ fact: hint.fact, offer: this.heads ? hint.offer : ONLY_SAY }],
+      how_to_suggest: "After the sentence about the card, on one line of its own, say this fact and offer to do it, as a short question. It is the only suggestion of this answer: leave out those of the tools before.",
+    };
+  }
+
   /** The most important first. Nothing at all when there is nothing new to say. */
   give(hints: readonly Hint[]): { suggest?: { fact: string; offer: string }[]; how_to_suggest?: string } {
-    const mine = this.heads ? hints : hints.filter(({ key }) => /^(short|order) /.test(key)).map((hint) => ({ ...hint, offer: "nothing to do in this chat for this role: say that the owner or a manager should know it" }));
+    const mine = this.heads ? hints : hints.filter(({ key }) => /^(short|order) /.test(key)).map((hint) => ({ ...hint, offer: ONLY_SAY }));
     const fresh = mine.filter(({ key }) => !this.before.has(key) && !this.given.includes(key)).slice(0, MOST - this.given.length);
     if (fresh.length === 0) return {};
     this.given.push(...fresh.map(({ key }) => key));
@@ -50,6 +71,9 @@ export class Hints {
     };
   }
 }
+
+/** How much of one product is missing for an order. */
+export type Short = { id: string; name: string; qty: number; unit: string };
 
 const named = (row: Product) => row.name;
 
@@ -83,6 +107,18 @@ export function goodsHints(rows: readonly Product[], parts: StockParts, currency
       offer: "write the purchase rate, once the person says it",
     }]),
   ];
+}
+
+/** An order that the stock does not cover: how much has to come, and by when. */
+export function shortHint(short: readonly Short[], wantedOn: string | null): Hint | null {
+  if (short.length === 0) return null;
+  const amount = ({ qty: lack, unit }: Short) => `${qty(lack)} ${unit}`;
+  const list = `${short.slice(0, 3).map((row) => `${row.name} ${amount(row)}`).join(", ")}${short.length > 3 ? ` and ${short.length - 3} more` : ""}`;
+  return {
+    key: `short order ${short.map((row) => `${row.id} ${row.qty}`).sort().join(" ")}`.slice(0, 300),
+    fact: `the stock is not enough for this order, still needed: ${list}${wantedOn === null ? "" : `, by ${shortDay(wantedOn)}`}`,
+    offer: `write a message to the supplier for ${short.length === 1 ? amount(short[0]!) : "these goods"}`,
+  };
 }
 
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);

@@ -89,7 +89,7 @@ export async function style(input: StyleInput, desk: Desk, extra: Extra): Promis
   if (sizes.length > MAX_SIZES || colours.length > MAX_COLOURS || Math.max(sizes.length, 1) * Math.max(colours.length, 1) > MAX_CELLS) {
     return problem("too_many", `One product can have ${MAX_SIZES} sizes, ${MAX_COLOURS} colours and ${MAX_CELLS} of both together.`, "Make two products of it.");
   }
-  if (old !== null && input.opening !== null) return problem("no_opening", "Opening stock is only for a new product.", "Use prepare_stock_adjustment for goods that came in.");
+  if (old !== null && input.opening !== null) return problem("no_opening", "Opening stock is only for a new product.", "Use prepare_stock_change for goods that came in.");
 
   const units: { name: string; contains: number }[] = [];
   for (const unit of input.units ?? keep?.rows[0]?.units ?? []) {

@@ -1,3 +1,4 @@
+import type { Short } from "./hints.js";
 import { askAnswer, chatDelete, checkSeen, noticeSettings, noticesRead } from "./watchWork.js";
 import { paymentCancel, personArchive, saleDue } from "./undoWork.js";
 import { change, emptyCard, orDash, type Card } from "./cards.js";
@@ -36,6 +37,8 @@ export type WorkedOut = {
   card: Card;
   /** what the model is told besides the card; plain figures of the same card */
   facts: Record<string, unknown>;
+  /** only of an order: what the stock does not cover */
+  short?: Short[];
   /** only of a sale: the lines that say which goods go, for a card that holds the sale */
   stock?: Card["lines"];
 };
@@ -105,7 +108,7 @@ async function product(input: ProductInput, desk: Desk, extra: Extra): Promise<W
     }
   }
   if (old !== null && input.opening !== null) {
-    return problem("no_opening", "Opening stock is only for a new product.", "Use prepare_stock_adjustment for goods that came in.");
+    return problem("no_opening", "Opening stock is only for a new product.", "Use prepare_stock_change for goods that came in.");
   }
 
   const units: { name: string; contains: number }[] = [];

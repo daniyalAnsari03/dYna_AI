@@ -8,13 +8,12 @@ import { noticeText } from "../notices.js";
 import { moment } from "../rules/dates.js";
 import { NOTICE_KINDS } from "../store.js";
 import { areaTable, staffTable, teamTable } from "../staffViews.js";
-import { ALL, BOOKS, HEADS, maybeMoney } from "./fields.js";
+import { NOTHING_SAVED, ALL, BOOKS, HEADS, maybeMoney } from "./fields.js";
 import { PLACES, sees } from "./reading.js";
 import { remember } from "./shared.js";
 
 /** The people who work here, the team with a login, areas, places and the shop itself: everything the pages can do, by a card. */
 
-const NOTHING_SAVED = "Nothing is saved until the person presses Allow. ";
 const A = "00000000-0000-4000-8000-000000000008";
 const employeeId = Id.describe("The employee_id from list_staff or from the staff in the facts. Never invent one.");
 const month = z.string().regex(/^\d{4}-\d{2}$/).describe("The month as YYYY-MM.");
@@ -52,7 +51,7 @@ export const listTeam = defineTool({
   name: "list_team", does: "read", agents: ["front_desk", "accounts"], short: "show who has a login for this shop, with role and discount limit",
   description:
     "Lists the people who can open this shop in the app, with their role and their discount limit, and the invites that still wait. " +
-    "Use it for 'who is in my team', 'has Example Seller joined', 'what is his role', 'who can log in', and before prepare_member. " +
+    "Use it for 'who is in my team', 'has Example Seller joined', 'what is his role', 'who can log in', and before prepare_team_member. " +
     "Do not use it for the staff with salary (list_staff). " +
     "Nothing has to be called first. " +
     "It returns one row per person with user_id. A new person joins with a personal link, which only the page Team can make.",
@@ -74,7 +73,7 @@ export const listTeam = defineTool({
 });
 
 export const prepareEmployee = defineTool({
-  name: "prepare_employee", does: "prepare", agents: ["accounts"], short: "add a person to the staff, or change name, work, phone, salary or last day",
+  name: "prepare_staff_member", does: "prepare", agents: ["accounts"], short: "add a person to the staff, or change name, work, phone, salary or last day",
   description:
     `Prepares a card that adds one person to the staff list or changes one. ${NOTHING_SAVED}` +
     "Use it for 'add a helper, salary 25000', for a new salary, and when somebody leaves (left_on). " +
@@ -121,7 +120,7 @@ export const prepareSalaryCancel = defineTool({
     "It returns the amount that goes back.",
   input: { employee_id: employeeId, month, reason: z.string().min(1).max(200).describe("Why, in the person's words. Ask when it was not said.") },
   roles: HEADS, sections: ["salary"], step: 7,
-  example: { say: "the January salary of the helper was wrong, cancel it", input: { employee_id: A, month: "2026-01", reason: "it was wrong" } },
+  example: { say: "the January salary of the helper was wrong, cancel it", words: { staff: "the helper", reason: "was wrong" }, input: { employee_id: A, month: "2026-01", reason: "it was wrong" } },
   busy: "Making the card",
   card: "salary_cancel",
 });
@@ -154,7 +153,7 @@ export const prepareShop = defineTool({
   description:
     `Prepares a card that changes the details of the shop itself. ${NOTHING_SAVED}` +
     "Use it for a new name or city, for 'we sell wholesale too', and to switch a part of the app on or off, such as warehouse for godowns, salary for the staff, tax for GST or watch for discount limits. " +
-    "Do not use it for one person's limit (prepare_member), a godown itself (prepare_warehouse) or money in the bank (prepare_day_closing). " +
+    "Do not use it for one person's limit (prepare_team_member), a godown itself (prepare_warehouse) or money in the bank (prepare_day_closing). " +
     "Nothing has to be called first. " +
     "It returns every detail before and after. A part that is switched off keeps its records.",
   input: {
@@ -172,11 +171,11 @@ export const prepareShop = defineTool({
 });
 
 export const prepareMember = defineTool({
-  name: "prepare_member", does: "prepare", agents: ["accounts"], short: "change the role or the discount limit of a person with a login, or take the person out",
+  name: "prepare_team_member", does: "prepare", agents: ["accounts"], short: "change the role or the discount limit of a person with a login, or take the person out",
   description:
     `Prepares a card for one person of the team: a discount limit, another role, or out of the team. ${NOTHING_SAVED}` +
     "Use it for 'he may give 5 percent discount', 'make her a manager' and 'take him out of the team'. " +
-    "Do not use it for the salary or the staff list (prepare_employee), and not for a new person: the invite link is made on the page Team. " +
+    "Do not use it for the salary or the staff list (prepare_staff_member), and not for a new person: the invite link is made on the page Team. " +
     "Call list_team first for the user_id. " +
     "It returns what changes.",
   input: {
@@ -186,7 +185,7 @@ export const prepareMember = defineTool({
     new_role: z.enum(["manager", "salesman", "accounts"]).nullable().describe("Only with role; otherwise null."),
   },
   roles: ["owner"], sections: ["sales", "stock", "products"], step: 7,
-  example: { say: "Example Seller may give 5 percent", input: { user_id: A, do: "limit", limit: 5, new_role: null } },
+  example: { say: "Example Seller may give 5 percent", words: { limit: "5 percent" }, input: { user_id: A, do: "limit", limit: 5, new_role: null } },
   busy: "Making the card",
   card: "member",
 });
@@ -265,11 +264,11 @@ export const prepareWarehouse = defineTool({
 });
 
 export const prepareCheckSeen = defineTool({
-  name: "prepare_check_seen", does: "prepare", agents: ["accounts"], short: "mark sales below the normal price as seen",
+  name: "prepare_sale_checked", does: "prepare", agents: ["accounts"], short: "mark sales below the normal price as seen",
   description:
-    "Prepares a card that marks sales of the list to check as seen. Nothing is saved until the person presses Allow. " +
+    "Prepares a card that marks sales of the list to check as seen. " + NOTHING_SAVED +
     "Use it for 'I looked at sale 12' and 'mark all as seen'. " +
-    "Do not use it to look at the list (list_checks) or to cancel a sale. " +
+    "Do not use it to look at the list (list_sales_to_check) or to cancel a sale. " +
     "Nothing has to be called first when the number is known. " +
     "It returns the sales on the card.",
   input: {
@@ -286,7 +285,7 @@ export const prepareCheckSeen = defineTool({
 export const prepareOkAnswer = defineTool({
   name: "prepare_ok_answer", does: "prepare", agents: ["accounts"], short: "say yes or no to a person of the team who asked for an OK",
   description:
-    "Prepares a card with the answer to somebody of the team who waits for an OK for a sale. Nothing is saved until the person presses Allow. " +
+    "Prepares a card with the answer to somebody of the team who waits for an OK for a sale. " + NOTHING_SAVED +
     "Use it for 'allow the sale of Example Seller' and 'say no to him'. " +
     "Do not use it for a sale of the person themselves: nobody allows the own sale. " +
     "Nothing has to be called first. " +
@@ -305,7 +304,7 @@ const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
 export const prepareNoticeSettings = defineTool({
   name: "prepare_notice_settings", does: "prepare", agents: ["front_desk"], short: "change what rings on the phone, the quiet hours and the time of the summary",
   description:
-    "Prepares a card that changes the notifications of this person alone. Nothing is saved until the person presses Allow. " +
+    "Prepares a card that changes the notifications of this person alone. " + NOTHING_SAVED +
     "Use it for 'do not ring at night', 'tell me about every sale' and 'send the summary at 9'. " +
     "Do not use it to make a phone ring for the first time: that needs the button Turn on in Notifications, on that phone. " +
     "Nothing has to be called first. " +
@@ -350,9 +349,9 @@ export const listNotices = defineTool({
 export const prepareNoticesRead = defineTool({
   name: "prepare_notices_read", does: "prepare", agents: ["front_desk"], short: "mark all notifications as read",
   description:
-    "Prepares a card that marks every notification of this person as read. Nothing is saved until the person presses Allow. " +
+    "Prepares a card that marks every notification of this person as read. " + NOTHING_SAVED +
     "Use it for 'mark all as read'. " +
-    "Do not use it to mark cheap sales as seen (prepare_check_seen of the accounts specialist). " +
+    "Do not use it to mark cheap sales as seen (prepare_sale_checked of the accounts specialist). " +
     "Nothing has to be called first. " +
     "It returns how many there are.",
   input: {},
@@ -366,7 +365,7 @@ export const prepareNoticesRead = defineTool({
 export const prepareChatDelete = defineTool({
   name: "prepare_chat_delete", does: "prepare", agents: ["front_desk"], short: "delete an old chat of this person",
   description:
-    "Prepares a card that deletes one other chat of this person. What was saved from it stays. Nothing is saved until the person presses Allow. " +
+    "Prepares a card that deletes one other chat of this person. What was saved from it stays. " + NOTHING_SAVED +
     "Use it for 'delete the chat about the rent'. " +
     "Do not use it for the chat you are in, and you cannot read other chats. " +
     "Nothing has to be called first. " +

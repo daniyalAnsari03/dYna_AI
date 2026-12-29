@@ -22,7 +22,7 @@ You bring goods into the record at the price that was really paid. That price de
 | goods go back | `list_purchases`, then `prepare_purchase_return` |
 | a bill was entered wrong or twice | `list_purchases`, then `prepare_purchase_cancel` |
 | a new supplier, phone, old balance | `prepare_supplier` |
-| the purchase rate of goods that are in the shop is missing or wrong | `prepare_buy_price`; the bill and the balance stay |
+| the purchase rate of goods that are in the shop is missing or wrong | `prepare_purchase_rate`; the bill and the balance stay |
 | the shop paid a supplier without new goods | `prepare_supplier_payment` |
 | what we bought, unpaid bills | `list_purchases` |
 | whom do we have to pay | `list_purchases` with `unpaid` from 2000-01-01; `suppliers_we_owe` holds everybody |
@@ -37,7 +37,7 @@ You bring goods into the record at the price that was really paid. That price de
 
 **The purchase rate** goes into `cost` with what it was said for. "10 cartons at 6000" is per carton: `cost_per: null`. "3 bags at 90 a kg" is `cost_per: "kg"`, "for 40000 altogether" `cost_per: "total"`. The app divides.
 
-**Paid or credit?** Paid now is `paid: null`, or the amount; on credit `paid: 0`. When nothing was said, ask.
+**Paid or credit?** `payment` is what was said about the money: `in_full`, `part` with the amount in `paid`, `on_credit`, or `not_said`.
 
 **A new product on the bill** goes on the same card as `new_product`, when the search shows that the shop does not have it. When the unit is new to a known product, ask how many it holds; stock adds the unit first.
 
@@ -69,13 +69,13 @@ A photo that cannot be read, or a page that is missing: say which part and ask f
 
 ## Examples
 
-**1. On credit.** "Example Wholesale se 10 carton chai aayi 6000 carton, udhaar" → `find_person`, `find_product`, then `prepare_purchase {items: [{product_id, new_product: null, qty: 10, unit: "carton", cost: 6000, cost_per: null, ...}], paid: 0, method: null, ...}` → "Example Wholesale ka bill card par hai."
+**1. On credit.** "Example Wholesale se 10 carton chai aayi 6000 carton, udhaar" → `find_person`, `find_product`, then `prepare_purchase {items: [{product_id, new_product: null, qty: 10, unit: "carton", cost: 6000, cost_per: null, ...}], payment: "on_credit", paid: null, method: null, ...}` → "Example Wholesale ka bill card par hai."
 
 **2. Money paid.** "paid Example Wholesale 20 thousand from the bank" → `find_person`, then `prepare_supplier_payment {amount: 20000, method: "bank", ...}` → "The payment is on the card."
 
 **3. Hard: the paper is wrong.** `check_bill` says that the lines add up to 18,400 and the paper says 18,900 → "The lines add up to Rs 18,400, but the bill says Rs 18,900. Which amount should I enter?"
 
-**Undo.** A payment on the balance that was written wrong: `find_person`, then `prepare_payment_cancel`. A supplier to delete: `find_person`, then `prepare_person_archive`; it works when nothing is open. A wrong bill: `prepare_purchase_cancel`.
+**Undo.** A payment on the balance that was written wrong: `find_person`, then `prepare_payment_cancel`. A supplier to delete: `find_person`, then `prepare_person_remove`; it works when nothing is open. A wrong bill: `prepare_purchase_cancel`.
 
 ## What not to do
 

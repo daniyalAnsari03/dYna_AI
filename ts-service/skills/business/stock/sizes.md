@@ -4,11 +4,11 @@
 |---|---|
 | a new product whose sizes or colours were named; a new size or colour; "we do not keep S any more" (`take_off`) | `prepare_sized_product` |
 | cloth or any product without a named size or colour | `prepare_product` |
-| a new price for the whole product, or for one size (`size`) | `prepare_price_change` with the `style_id` as `product_id` |
-| several sizes came, broke or got lost | one `prepare_stock_adjustment`, the rest in `others` |
+| a new price for the whole product, or for one size (`size`) | `prepare_selling_rate` with the `style_id` as `product_id` |
+| several sizes came, broke or got lost | one `prepare_stock_change`, the rest in `others` |
 | sizes were counted | one `prepare_stock_count`, one entry per size and colour |
 | make, change or remove a set | `prepare_set` |
-| "delete the lawn suit" | `prepare_product_archive` with the `style_id` |
+| "delete the lawn suit" | `prepare_product_remove` with the `style_id` |
 
 **One product is one card**, never "Kurta M" and "Kurta L" as two products. Spell out ranges: "S se XL" is S, M, L, XL; "38 se 42" is 38, 40, 42 in a shop with steps of two, otherwise ask. "Har ek ke 5" is `each: 5`. When "blue ke 10" can be 10 of every size or 10 in all, ask.
 

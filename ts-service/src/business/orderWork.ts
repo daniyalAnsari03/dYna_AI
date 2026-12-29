@@ -1,3 +1,4 @@
+import type { Short } from "./hints.js";
 import { emptyCard, type Card, type Cell } from "./cards.js";
 import type { AreaInput, OrderInput, OrderStatusInput, QuotationInput, RateListInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
@@ -17,7 +18,7 @@ import type { Desk, WorkedOut } from "./workOut.js";
 const NO_ORDER = problem("not_found", "There is no order with this number.", "Ask for the number, or look for it with list_orders.");
 
 /** What an order and an offer have in common: lines, prices, total. Neither touches stock or balance. */
-async function offer(input: OrderInput | QuotationInput, buyer: Customer | null, forDay: string | null, forLabel: string, card: Card, desk: Desk): Promise<{ payload: Record<string, unknown>; total: number; short: string[] } | Problem> {
+async function offer(input: OrderInput | QuotationInput, buyer: Customer | null, forDay: string | null, forLabel: string, card: Card, desk: Desk): Promise<{ payload: Record<string, unknown>; total: number; short: Short[] } | Problem> {
   const { currency } = desk;
   if (!isDay(input.date) || (forDay !== null && !isDay(forDay))) return NO_DAY;
   if (forDay !== null && forDay < input.date) return problem("wrong_dates", `${shortDay(forDay)} is already over.`, "Ask which day is meant.");
@@ -27,12 +28,12 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
   const total = roundMoney(lines.reduce((sum, line) => sum + line.total, 0));
   if (total > MAX_MONEY) return problem("wrong_quantity", "This total is too large.", "Ask for the quantities and prices again.");
   const { parts } = ready.shelf;
-  const short: string[] = [];
+  const short: Short[] = [];
   const missing = leaving.flatMap(({ product, base }) => {
     const free = freeOf(product, parts[product.id]);
     return base <= free ? [] : [{ ...product, part: parts[product.id], short: roundQty(base - Math.max(free, 0)) }];
   });
-  short.push(...missing.map((product) => product.name));
+  short.push(...missing.map((product) => ({ id: product.id, name: product.name, qty: product.short, unit: product.base_unit })));
   card.warnings.push(...warnTogether(missing,
     ({ name, stock, base_unit, with_others, part, short: lack }) => `${name}: ${qty(lack)} ${base_unit} short. ${qty(Math.max(stock, 0))} ${base_unit} are in stock${with_others ? `, ${qty(with_others)} ${base_unit} of them are with another shop` : ""}${part !== undefined && part.held > 0 ? `, and ${qty(part.held)} ${base_unit} are held for other orders (${heldText(part, base_unit)})` : ""}.`,
     (name, parts) => `${name}: not enough in stock for ${parts}.`));
@@ -60,7 +61,7 @@ export async function order(input: OrderInput, desk: Desk): Promise<WorkedOut | 
   const card = emptyCard("Save this order?", buyer.name);
   const made = await offer(input, buyer, input.deliver_on, "Wanted on", card, desk);
   if ("problem" in made) return made;
-  return { payload: made.payload, card, facts: { customer: buyer.name, price_kind: input.price_kind, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short, stock_and_balance: "do not change until you give the goods" } };
+  return { payload: made.payload, card, short: made.short, facts: { customer: buyer.name, price_kind: input.price_kind, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short.map(({ name, qty: lack, unit }) => `${name}: ${qty(lack)} ${unit} short`), stock_and_balance: "do not change until you give the goods" } };
 }
 
 export async function quotation(input: QuotationInput, desk: Desk): Promise<WorkedOut | Problem> {
@@ -69,7 +70,7 @@ export async function quotation(input: QuotationInput, desk: Desk): Promise<Work
   const card = emptyCard("Save this quotation?", buyer?.name ?? null);
   const made = await offer(input, buyer, input.valid_until, "Valid until", card, desk);
   if ("problem" in made) return made;
-  return { payload: made.payload, card, facts: { customer: buyer?.name ?? null, total: made.total, valid_until: input.valid_until, not_enough_in_stock: made.short } };
+  return { payload: made.payload, card, facts: { customer: buyer?.name ?? null, total: made.total, valid_until: input.valid_until, not_enough_in_stock: made.short.map(({ name, qty: lack, unit }) => `${name}: ${qty(lack)} ${unit} short`) } };
 }
 
 /** Delivered is a sale with the prices of the order; cancelled only closes it. */

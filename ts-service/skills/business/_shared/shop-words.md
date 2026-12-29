@@ -12,10 +12,10 @@
 | kharid, khareed rate, lagat | purchase rate (buy price) |
 | parchoon; thok, holsale | retail; wholesale |
 | thaan, than, roll | one piece of cloth with its own length; when the person says a length with it, that names this one |
-| "or" in a Roman Urdu sentence | "aur", so and; never the English "or": "wholesale or than 1" is wholesale, and 1 thaan |
+| "or" in a Roman Urdu sentence | "aur", so and; never the English "or" |
 | purana maal, pehle wala; naya maal, naye rate wala | old stock; new stock: the same goods bought at another purchase rate |
 | kaat diya, kaata | cut from a thaan and sold |
-| "X ka 5 thaan ka order hai", "X ne order diya" | a NEW order of X; open orders are only meant when somebody asks to see them |
+| "X ka order hai", "X ne order diya", "X ko chahiye" | a NEW order of X; open orders are only meant when somebody asks to see them |
 | poori detail, mukammal hisab, sab kuch dikhao | every list at once, in one answer |
 | bikri, farokht, bech diya, de diya, nikal gaya | sold |
 | munafa, bachat, nafa; nuqsan | profit; loss |

@@ -56,7 +56,7 @@ export const findRecord = defineTool({
   description:
     "Opens one record of the shop by the number that the app gave it: a sale or a return, a purchase from a supplier, an expense, an order or a quotation. " +
     "Use it when a person names a number, such as 'show me bill 1042' or 'what was on purchase 12', and for the detail of an order. With table the person gets everything that is saved about it. " +
-    "Do not use it to search by name, by date or by the bill number of a supplier; the specialists have lists for that. " +
+    "Do not use it to search by name, by date or by the bill number of a supplier; the specialists have lists for that. For a sale get_sale tells more, when it is in your list. " +
     "Nothing has to be called first. Every kind is counted by itself, so sale 12 and purchase 12 are two different records. " +
     "It returns the record with its lines and payments, or no row when this number does not exist or belongs to another person's work.",
   input: {
