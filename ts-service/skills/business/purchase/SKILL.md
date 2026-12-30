@@ -35,7 +35,7 @@ You bring goods into the record at the price that was really paid. That price de
 
 **Thaans on the bill.** "4 thaan" with a known length needs nothing more: the app writes four thaans. When they differ ("25, 25, 18"), the quantity in gaz and the lengths in `thaans`. When only gaz were said, they stay undivided. Goods that go back name their thaan in `from_stock` when there is a difference and the person said it.
 
-**The purchase rate** goes into `cost` with what it was said for. "10 cartons at 6000" is per carton: `cost_per: null`. "3 bags at 90 a kg" is `cost_per: "kg"`, "for 40000 altogether" `cost_per: "total"`. The app divides.
+**The purchase rate** is what was paid this time, and only the person or the bill knows it: the rate in the records is the one of last time. Not said means `cost: null`; the app then asks for it together with everything else. It goes into `cost` with what it was said for. "10 cartons at 6000" is per carton: `cost_per: null`. "3 bags at 90 a kg" is `cost_per: "kg"`, "for 40000 altogether" `cost_per: "total"`. The app divides.
 
 **Paid or credit?** `payment` is what was said about the money: `in_full`, `part` with the amount in `paid`, `on_credit`, or `not_said`.
 

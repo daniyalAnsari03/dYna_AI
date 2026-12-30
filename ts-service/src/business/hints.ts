@@ -72,8 +72,8 @@ export class Hints {
   }
 }
 
-/** How much of one product is missing for an order. */
-export type Short = { id: string; name: string; qty: number; unit: string };
+/** How much of one product is missing for an order; `all`: for this one and the open orders before it, which lack goods too. */
+export type Short = { id: string; name: string; qty: number; all: number; unit: string };
 
 const named = (row: Product) => row.name;
 
@@ -113,11 +113,13 @@ export function goodsHints(rows: readonly Product[], parts: StockParts, currency
 export function shortHint(short: readonly Short[], wantedOn: string | null): Hint | null {
   if (short.length === 0) return null;
   const amount = ({ qty: lack, unit }: Short) => `${qty(lack)} ${unit}`;
+  const together = ({ all, unit }: Short) => `${qty(all)} ${unit}`;
+  const more = short.filter((row) => row.all > row.qty);
   const list = `${short.slice(0, 3).map((row) => `${row.name} ${amount(row)}`).join(", ")}${short.length > 3 ? ` and ${short.length - 3} more` : ""}`;
   return {
-    key: `short order ${short.map((row) => `${row.id} ${row.qty}`).sort().join(" ")}`.slice(0, 300),
-    fact: `the stock is not enough for this order, still needed: ${list}${wantedOn === null ? "" : `, by ${shortDay(wantedOn)}`}`,
-    offer: `write a message to the supplier for ${short.length === 1 ? amount(short[0]!) : "these goods"}`,
+    key: `short order ${short.map((row) => `${row.id} ${row.qty}${row.all === row.qty ? "" : ` ${row.all}`}`).sort().join(" ")}`.slice(0, 300),
+    fact: `the stock is not enough for this order, still needed: ${list}${wantedOn === null ? "" : `, by ${shortDay(wantedOn)}`}${more.length === 0 ? "" : `. Earlier open orders lack goods too, so for all orders together: ${more.slice(0, 3).map((row) => `${row.name} ${together(row)}`).join(", ")}`}`,
+    offer: `write a message to the supplier for ${short.length === 1 ? `${together(short[0]!)}${more.length === 0 ? "" : ", enough for all open orders"}` : more.length === 0 ? "these goods" : "these goods, enough for all open orders"}`,
   };
 }
 

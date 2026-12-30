@@ -24,7 +24,8 @@ export class Twins {
   /** made in this answer, with what they save */
   private readonly own = new Map<string, string>();
   private readonly asked = new Set<string>();
-  private wanted = "";
+  /** being made at this moment: several tools of one answer run at the same time */
+  private readonly making = new Set<string>();
 
   constructor(open: readonly Open[]) {
     this.open = [...open];
@@ -35,11 +36,15 @@ export class Twins {
   }
 
   check(kind: DraftKind, card: Card, payload: unknown): Problem | string | null {
-    this.wanted = JSON.stringify(payload);
+    const wanted = JSON.stringify(payload), key = `${kind} ${wanted}`;
     // two jobs in one message are normal; exactly the same one twice is not
     const twin = [...this.open].reverse().find((item) => item.kind === kind
-      && (this.own.has(item.id) ? this.own.get(item.id) === this.wanted : sameSubject(item.card, card)));
-    if (twin === undefined) return null;
+      && (this.own.has(item.id) ? this.own.get(item.id) === wanted : sameSubject(item.card, card)));
+    if (twin === undefined) {
+      // the same call twice at once: neither card is there yet when the other is checked
+      if (!this.making.has(key)) { this.making.add(key); return null; }
+      return problem("same_card", "Exactly this card is made by another call of this answer. No second card was made.", "One card is enough. Only when the person wants the same thing twice, call it again exactly as before.");
+    }
     if (this.asked.has(twin.id)) return "Another card like this is still open. If both are the same, press Allow on only one of them.";
     this.asked.add(twin.id);
     return problem("open_card", `The card "${[twin.card.title, twin.card.name].filter((part) => part !== null).join(" ")}" is still open, with the id ${twin.id}. No new card was made.`,
@@ -70,10 +75,16 @@ export class Twins {
     return this.own.get(replaces) === JSON.stringify(payload);
   }
 
-  add(card: Open, replaces: string | null): void {
+  /** The work on a card is over, with a card or without. */
+  done(kind: DraftKind, payload: string): void {
+    this.making.delete(`${kind} ${payload}`);
+  }
+
+  /** Its own payload comes with the card: another call may have been checked in the meantime. */
+  add(card: Open, replaces: string | null, payload: string): void {
     const old = this.open.findIndex((item) => item.id === replaces);
     if (old >= 0) this.open.splice(old, 1);
     this.open.push(card);
-    this.own.set(card.id, this.wanted);
+    this.own.set(card.id, payload);
   }
 }

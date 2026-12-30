@@ -1,11 +1,14 @@
 import { assistant, MaxTurnsExceededError, run as runAgent, system, user, type AgentInputItem, type Model } from "@openai/agents";
-import { buildAgents, type Facts } from "./agents.js";
+import { buildAgents, factsParts, type Facts } from "./agents.js";
+import { buildOne, ONE, oneAgent, silent, type Opened } from "./one.js";
 import { Cards, type Files, type ShownCard } from "./drafts.js";
 import { KnownFigures } from "./figures.js";
 import { isProblem } from "./problems.js";
 import { speechNow, speechOf } from "./rules/speech.js";
-import { claimsCard, insideWords, ownCalls, passesOn, pricedInstead, saysCannot, withoutClaims, withoutInside } from "./guard.js";
+import { addAnswer, notAnswered } from "./answered.js";
+import { claimsCard, insideWords, outputsOf, ownCalls, passesOn, pricedInstead, saysCannot, withoutClaims, withoutInside } from "./guard.js";
 import { Mentions } from "./mentions.js";
+import { LOOKS } from "./orderTalk.js";
 import { rateLeft } from "./said.js";
 import { Hints } from "./hints.js";
 import { asksKnownBill, type Clear, type Turn } from "./request.js";
@@ -69,12 +72,14 @@ const NO_ANSWER = "I did not understand. Please say it another way.";
 /** Pictures of one chat that the model gets again with every message. */
 const MAX_PHOTOS = 4;
 /** An answer that the calls of the run do not support is sent back, at most this often. */
-const SEND_BACK = 2;
+const SEND_BACK = 3;
 const READ_FIRST = "Check by the app: you answered without calling any tool. Facts about this shop come only from tools, and a sentence like \"I am checking\" is not an answer. What was looked up before you took over stays valid: use its ids and do the next step now, for a change the card. Only when one thing is missing that no tool can tell you, ask the person for it in one short question.";
+/** The front desk may also talk, so there it is only a second look. */
+const LOOK_FIRST = "Check by the app: you answered without reading anything of the shop in this answer. Older answers of the chat are not the records of now. When the answer says anything about the shop (stock, a rate, a balance, a sale, an order, a name, how many), read it now with a tool, or hand over to the agent that has it, and answer from that. When it was only talk, a question to the person, how the app works, or a card that is on the screen, write your answer again as it was.";
 const NO_CARD = "Check by the app: your answer says that a card is ready or that something was saved, but no card was made in this answer. The person would look for it and lose the entry. Call the prepare tool for this work now, or hand over to the agent that has it. When something is missing, ask for it. When you mean an older card that is still open, say which one.";
 const BILL_KNOWN = "Check by the app: your answer asks which bill is meant, but it is found already: it is the only one that fits. Ask only for what the tool named as not said, in one short question, and name the bill in it so that the person sees which one it is.";
 const NO_TEAM = "Check by the app: your answer sends the person to somebody else in this chat. There is nobody behind you: you are the one who does this work, with your tools. Do it now; when it needs another agent, hand over yourself. When this role may not do it, name the role that may.";
-const leftOut = (names: readonly string[]) => `Check by the app: the message names ${names.map((name) => JSON.stringify(name)).join(", ")}, which is on no card of this answer and not in your text. When the person wanted something done for it, do that now with the card tool, or say plainly that it is not on the card. When it was only mentioned in passing, write your answer again as it was.`;
+const leftOut = (open: readonly string[], cards: readonly { id: string; about: string }[]) => `Check by the app: the message also says ${open.join(", ")}, and that is on no card. ${cards.length === 0 ? "" : `These cards are made and stay, never make them again: ${cards.map((card) => `${card.about} (${card.id})`).join("; ")}. `}Go through the message part by part. For every part that is still open do its own work now, with its own card; when another agent has the tool, hand over. When a part lacks something, ask for all of it in one short question. When it belongs on a card that is made, make that card again complete, with its id in replaces_card. When it was only mentioned in passing, leave it. Then write one answer about everything, and name what is still open.`;
 const RATE_LEFT = {
   purchase: "Check by the app: the message also names the purchase rate, and no card for it was made. Call prepare_purchase_rate for it now. Its price can stand in an earlier message: a price that you asked about belongs to the rate that the answer names. When the price was never said, ask for it. When the person only said that it is right as it is, leave it. Then write one answer about everything.",
   selling: "Check by the app: the message also names a selling rate with its price, and no card for it was made. Call prepare_selling_rate for it now. When the person only said that it is right as it is, leave it. Then write one answer about everything.",
@@ -86,7 +91,11 @@ const CARD_MISSING = "No card was made. Please send it once more.";
 const READ_PHOTO = "Check by the app: you answered without calling any tool. When the photo is a readable supplier bill, read it line by line and call check_bill now. When it cannot be read or is something else, say in one or two sentences what it is and what you need.";
 const NOT_SURE = "I am not sure about the numbers, so I did not write them. Please ask again.";
 
-const TRADES = ["sale", "order", "quotation", "given_sold"];
+/** The same words for the one agent: it opens a group where a specialist took over. */
+const alone = (text: string) => text.replaceAll("hand over to the agent that has it", "open the group that has it").replace("when it needs another agent, hand over yourself", "open the group that has them")
+  .replace("when another agent has the tool, hand over", "open the group that has the tool");
+
+const TRADES = ["sale", "order", "order_status", "quotation", "given_sold"];
 /** What the person wrote since the last card of a sale, an order or an offer: "retail" of the one before says nothing about the next. */
 /** Each message of the person with the cards that its answer made. */
 const turnsOf = (messages: readonly ChatMessage[]): Turn[] => {
@@ -171,6 +180,8 @@ export async function answerMessage(work: ChatWork): Promise<void> {
   const views: View[] = [];
   const cardIds: string[] = [];
   const made: Card[] = [];
+  /** tools that were called for this answer */
+  let used = 0;
   const kinds: string[] = [];
   const known = new KnownFigures();
   const read = new KnownFigures();
@@ -225,6 +236,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
         settledNow = clear;
       },
       busy: (label) => {
+        used += 1;
         emit({ type: "step", label });
       },
       drawn: (view) => {
@@ -264,6 +276,12 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     known.add(facts.files.map((file) => [file.rows, file.columns, file.first_rows]));
     read.add(facts.files.map((file) => [file.rows, file.columns, file.first_rows]));
     for (const message of recent) known.add(message.text);
+    // what may be said without reading: the facts, the person's own words and the cards of this chat. An older answer is no record
+    const own = [run.today, now.getUTCFullYear(), mine.me.discount_limit ?? null, 10];
+    const plain = new KnownFigures();
+    plain.add(own);
+    const unread = new KnownFigures();
+    unread.add([...own, ...run.heard, ...stored.map((draft) => draft.card), ...facts.files.map((file) => [file.rows, file.columns, file.first_rows])]);
 
     const count = (result: Spent) => {
       const spent = result.state.usage;
@@ -272,7 +290,14 @@ export async function answerMessage(work: ChatWork): Promise<void> {
       usage.output_tokens += spent.outputTokens;
       usage.agent = result.lastAgent?.name ?? usage.agent;
     };
-    let result = await runAgent(buildAgents(run, facts, work.model), recent.map((message) => toItem(message, photos)), { maxTurns: MAX_TURNS, signal });
+    const one = oneAgent();
+    const opened: Opened = new Map();
+    const parts = factsParts(run, facts);
+    const first = one ? await buildOne(run, parts.lasting.join("\n"), work.model, opened) : buildAgents(run, facts, work.model);
+    const history = recent.map((message) => toItem(message, photos));
+    // what changes with every message stands at the end, so that everything before it stays cached
+    let result = await runAgent(first, one ? [...history, system(`# What the app knows now, beside the facts above\n${parts.now.join("\n")}`)] : history, { maxTurns: MAX_TURNS, signal });
+    const mute = (agent: NonNullable<typeof result.lastAgent>) => (one ? silent(agent as typeof first) : agent.clone({ tools: [], handoffs: [] }));
     count(result);
     /** Which part of the answer the run does not support; null when it is fine. */
     const wrong = async (): Promise<string | null> => {
@@ -282,64 +307,83 @@ export async function answerMessage(work: ChatWork): Promise<void> {
         const left = rateLeft(run.said, kinds);
         if (left !== null && !ownCalls(result.newItems).includes(left === "purchase" ? "prepare_purchase_rate" : "prepare_selling_rate")) return RATE_LEFT[left];
       }
-      if (agent !== undefined && cardIds.length > 0 && !askedLeft) {
-        const names = await run.mentions.unsaid(answer);
-        if (names.length > 0) return leftOut(names);
+      if (agent !== undefined && cardIds.length + views.length > 0 && askedLeft < cardIds.length + 1) {
+        // a part that the answer only names is still open: the words of the answer count after the AI has looked once
+        const open = await run.mentions.open(cardIds.length > 0 && askedLeft === 0 ? JSON.stringify(views) : `${JSON.stringify(views)} ${answer}`);
+        if (open.length > 0) { askedLeft = cardIds.length + 1; return leftOut(open, made.map((card, at) => ({ id: cardIds[at]!, about: about({ card }) }))); }
       }
       if (agent === undefined || cardIds.length > 0) return null;
       if (!askedBill && asksKnownBill(answer, settledNow)) return BILL_KNOWN;
       const own = ownCalls(result.newItems);
-      if (agent.name !== "front_desk" && own.length === 0 && !back) return newPhoto ? READ_PHOTO : READ_FIRST;
+      outputs.push(...outputsOf(result.newItems));
+      const desk = agent.name === "front_desk" || agent.name === ONE;
+      if (!desk && own.length === 0 && !back) return newPhoto ? READ_PHOTO : READ_FIRST;
+      if (agent.name === ONE && newPhoto && own.length === 0 && !back) return READ_PHOTO;
+      // figures that the facts name themselves need no reading
+      if (desk && used === 0 && own.length === 0 && !back && (/\d/.test(answer) ? plain.unknown(answer).length > 0 : LOOKS.test(run.said))) return LOOK_FIRST;
       if (!askedCount && own.includes("find_product") && pricedInstead(run.said, answer)) return NOT_PRICE;
+      if (!askedAnswer && views.length === 0) {
+        const left = notAnswered(run.said, answer, outputs);
+        if (left !== null) { askedAnswer = true; return left; }
+      }
       if (!askedTeam && passesOn(answer)) return NO_TEAM;
       // an older card may be meant, so there it is asked only once
-      if ((stored.length === 0 || !askedCard) && claimsCard(answer)) return NO_CARD;
-      const tools = agent.tools.map((item) => item.name).filter((name) => name.startsWith("prepare_") && canUse.has(name));
+      if (askedCard < (stored.length === 0 ? 2 : 1) && claimsCard(answer)) return NO_CARD;
+      const tools = (agent.name === ONE ? [...canUse] : agent.tools.map((item) => item.name)).filter((name) => name.startsWith("prepare_") && canUse.has(name));
       return tools.length > 0 && !triedCard && !own.some((name) => name.startsWith("prepare_")) && saysCannot(answer) ? canDo(tools) : null;
     };
     const canUse = new Set(TOOLS.filter((item) => allowed(item, mine)).map((item) => item.name));
     /** sent back before, and sent back for "cannot": each only once */
     let back = false;
     let triedCard = false;
-    let askedCard = false;
+    let askedCard = 0;
     let askedTeam = false;
     let askedCount = false;
-    let askedLeft = false;
+    let askedAnswer = false;
+    const outputs: string[] = [];
+    /** how many cards there were when the open parts were sent back: only new cards are a reason to look again */
+    let askedLeft = 0;
     let askedRate = false;
     let askedBill = false;
     for (let turn = 0; turn < SEND_BACK; turn += 1) {
+      const before = askedLeft;
       const why = await wrong();
       if (why === null || result.lastAgent === undefined) break;
       if (why === RATE_LEFT.purchase || why === RATE_LEFT.selling) askedRate = true;
-      else if (cardIds.length > 0) askedLeft = true;
+      else if (askedLeft !== before || why.startsWith("Check by the app: the message asks for")) { /* noted there */ }
       else if (why === BILL_KNOWN) askedBill = true;
-      else if (why === NO_CARD) askedCard = true;
+      else if (why === NO_CARD) askedCard += 1;
       else if (why === NOT_PRICE) askedCount = true;
       else if (why === NO_TEAM) askedTeam = true;
-      else if (why !== READ_FIRST && why !== READ_PHOTO) triedCard = true;
+      else if (why !== READ_FIRST && why !== READ_PHOTO && why !== LOOK_FIRST) triedCard = true;
       back = true;
-      result = await runAgent(result.lastAgent, [...result.history, system(why)], { maxTurns: MAX_TURNS, signal });
+      result = await runAgent(result.lastAgent, [...result.history, system(one ? alone(why) : why)], { maxTurns: MAX_TURNS, signal });
       count(result);
     }
     signal.throwIfAborted();
     let text = cleanText(result.finalOutput ?? "", views.length > 0);
 
-    const strange = known.unknown(text);
+    // asked twice and still not there: the app writes the figure itself
+    if (askedAnswer && views.length === 0 && cardIds.length === 0) text = addAnswer(run.said, text, outputs, mine.shop.currency);
+
+    // nothing was read for this answer: then a figure of an older answer is no fact
+    const valid = used === 0 ? unread : known;
+    const strange = valid.unknown(text);
     if (strange.length > 0 && result.lastAgent !== undefined) {
       // sent back once, without tools: a second card or table must not appear
-      const again = await runAgent(result.lastAgent.clone({ tools: [], handoffs: [] }), [...result.history, system(
+      const again = await runAgent(mute(result.lastAgent), [...result.history, system(
         `Check by the app: ${strange.join(", ")} ${strange.length === 1 ? "is" : "are"} in no tool answer of this run. Write your last answer again with figures from the tool answers only. If a figure is not there, leave it out or say that the app does not know it. Do not mention this check.`,
       )], { maxTurns: 1, signal });
       count(again);
       signal.throwIfAborted();
-      text = known.onlyKnown(cleanText(again.finalOutput ?? "", views.length > 0));
+      text = valid.onlyKnown(cleanText(again.finalOutput ?? "", views.length > 0));
       if (text === "" && views.length === 0 && cardIds.length === 0) text = NOT_SURE;
     }
     // after a handoff the model sometimes answers in the language of its examples
     const hindi = /[\u0900-\u097F]/;
     const [asked, heard] = [facts.speech, hindi.test(text) && !hindi.test(run.said) ? "Hindi" : speechOf(text)];
     if (asked !== null && heard !== null && heard !== asked && text.length <= 400 && !/["“”]/.test(text) && !/english|urdu/i.test(run.said) && result.lastAgent !== undefined) {
-      const again = await runAgent(result.lastAgent.clone({ tools: [], handoffs: [] }), [...result.history, system(
+      const again = await runAgent(mute(result.lastAgent), [...result.history, system(
         `Check by the app: the newest message is in ${asked}, but your last answer is not. Write the same answer in ${asked}, with the same content and figures. Do not mention this check.`,
       )], { maxTurns: 1, signal }).catch(() => null);
       signal.throwIfAborted();
@@ -352,7 +396,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     const theirs = [...run.heard, ...named.values()].join("\n");
     const inside = insideWords(text, theirs);
     if (inside.length > 0 && result.lastAgent !== undefined) {
-      const again = await runAgent(result.lastAgent.clone({ tools: [], handoffs: [] }), [...result.history, system(
+      const again = await runAgent(mute(result.lastAgent), [...result.history, system(
         `Check by the app: your last answer shows inside words (${inside.join(", ")}). The person does not know them. Write the same answer again in easy words, with the same content and figures. Do not mention this check.`,
       )], { maxTurns: 1, signal }).catch(() => null);
       signal.throwIfAborted();

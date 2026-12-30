@@ -87,6 +87,7 @@ export type Wanted = {
   item?: string;
   /** more than there is may go: the rest is waited for */
   short?: boolean;
+  delivery?: boolean;
   /** the quantity is fixed, as in an order */
   fixed?: boolean;
 };
@@ -158,6 +159,10 @@ export function takeFrom(shelf: Shelf, wanted: Wanted): Taken | Problem {
     if (picked.some((one) => one === undefined)) return { ...problem("changed", `The thaans of ${product.name} have changed.`, "Look at its stock again."), about };
     const sure = picked as { one: Here; thaan: Thaan }[];
     const there = sum(sure.map(({ thaan }) => thaan.gaz));
+    if (wanted.delivery && (new Set(choice.thaans).size !== sure.length || there !== wanted.base ||
+        (wanted.pieces && sure.length !== wanted.pieces.count))) {
+      return ask("which_thaan", "the chosen thaans do not match the order.", "Match both count and length to the order.");
+    }
     if (wanted.pieces !== null && wanted.fixed !== true && wanted.pieces.count === sure.length) out.base = there;
     if (out.base > there) return { ...problem("too_little", `${product.name}: the chosen thaans hold ${qty(there)} ${unit}, but ${qty(out.base)} ${unit} are needed.`, "Choose another thaan or one more."), about };
     let left = out.base;
@@ -171,7 +176,15 @@ export function takeFrom(shelf: Shelf, wanted: Wanted): Taken | Problem {
 
   const useAll = (some: readonly Here[]) => { for (const one of some) use(one, one.thaans.map((thaan) => ({ thaan, cut: thaan.gaz })), loose(one)); };
   // everything goes: nothing to choose
-  if (wanted.base >= total && !(wanted.pieces !== null && wanted.fixed !== true && here.some((one) => one.thaans.some((thaan) => thaan.gaz !== wanted.pieces!.size)) && wanted.pieces.count < here.flatMap((one) => one.thaans).length)) {
+  const chosenStock = wanted.delivery && (choice?.which != null || choice?.rate != null || choice?.thaan_gaz != null);
+  if (wanted.delivery && wanted.base > total) {
+    return problem("too_little", `${product.name}: only ${qty(total)} ${unit} are here.`, "Check the stock before delivery.");
+  }
+  if (wanted.delivery && wanted.pieces && total === wanted.base && here.every(one => loose(one) === 0) &&
+      here.flatMap(one => one.thaans).length !== wanted.pieces.count) {
+    return ask("which_thaan", "the number of thaans does not match the order.", "Check the thaans and the order.");
+  }
+  if (!chosenStock && wanted.base >= total && !(wanted.pieces !== null && wanted.fixed !== true && here.some((one) => one.thaans.some((thaan) => thaan.gaz !== wanted.pieces!.size)) && wanted.pieces.count < here.flatMap((one) => one.thaans).length)) {
     if (wanted.base > total && wanted.short !== true) {
       return problem("too_little", `${product.name}: only ${qty(total)} ${unit} are here, ${qty(roundQty(wanted.base - total))} ${unit} short.`, "Say how much there is and ask for the right quantity.");
     }

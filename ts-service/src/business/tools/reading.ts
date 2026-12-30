@@ -1,3 +1,4 @@
+import { BUYING, sees, STAFF } from "../rules/sees.js";
 import { roundMoney } from "../rules/money.js";
 import type { Run } from "../registry.js";
 import { money } from "../rules/money.js";
@@ -10,6 +11,8 @@ import { BusinessProblem, type Expense, type Mine, type Order as Paper, type Ord
 import type { Tile } from "../views.js";
 import { personForModel, remember, supplierForModel } from "./shared.js";
 
+export { BUYING, sees, STAFF };
+
 /** What several tools read in the same way. Not in a file of tools: there, everything that is exported is a tool. */
 
 export const WRONG_DAYS = problem("wrong_dates", "These days are not a valid range.", "Work the days out again from today's date in the facts.");
@@ -19,11 +22,6 @@ export const daysOf = (from: string, to: string, days: readonly string[] = []) =
   const first = [...days].sort()[0];
   return first === undefined || first === to ? `up to ${shortDay(to)}` : `${shortDay(first)} to ${shortDay(to)}`;
 };
-
-/** One of these sections is on, and the role is one of these. */
-export const sees = ({ me, shop }: Mine, roles: readonly Role[], sections: readonly Section[]): boolean =>
-  roles.includes(me.role) && sections.some((section) => shop.sections.includes(section));
-export const BUYING: [readonly Role[], readonly Section[]] = [["owner", "manager", "accounts"], ["purchases", "suppliers"]];
 
 /** One purchase, or null when it is not there. */
 export async function openPurchase(run: Run, no: number): Promise<Purchase | null> {
@@ -86,7 +84,6 @@ async function openOrders({ shop, mine }: Pick<Run, "shop" | "mine">, today: str
   };
 }
 
-export const STAFF: [readonly Role[], readonly Section[]] = [["owner", "manager", "accounts"], ["salary"]];
 export const PLACES: [readonly Role[], readonly Section[]] = [["owner", "manager", "salesman"], ["warehouse"]];
 const DATED: [readonly Role[], readonly Section[]] = [["owner", "manager", "salesman"], ["expiry"]];
 /** Goods are named when they expire within these days, unless somebody asks for others. */

@@ -1,0 +1,89 @@
+/* Delivery cards only. The container is the width of the card, including in dialogs. */
+.biz-delivery .rates{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;padding:3px;border-radius:10px;border:1px solid var(--input-line);background:var(--card)}
+.biz-delivery .rates label{position:relative;cursor:pointer;display:block}
+.biz-delivery .rates input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.biz-delivery .rates label span{display:flex;align-items:center;justify-content:center;gap:5px;border-radius:7px;font-size:14px;font-weight:500;padding:7px 12px;color:var(--text-secondary);line-height:18px;min-width:83px}
+.biz-delivery .rates label input:checked+span{background:var(--sel);color:var(--text);font-weight:600}
+.biz-delivery .rates label input:checked+span::before{content:"";width:10px;height:6px;border-bottom:1.8px solid currentColor;border-left:1.8px solid currentColor;transform:translateY(-1px) rotate(-45deg)}
+.biz-delivery .rates label input:focus-visible+span{outline:2px solid var(--btn);outline-offset:1px}
+.biz-delivery .rates label:hover span{color:var(--text)}
+.biz-delivery .biz-rows > div:has(.rates){align-items:center;padding-block:calc(8 * var(--u))}
+@container biz-card (width < 480px){.biz-delivery .rates label span{font-size:13px;min-width:70px;min-height:36px;padding:6px 9px}}
+@container biz-card (width < 320px){.biz-delivery .rates label span{font-size:12px;min-width:58px;padding:6px 5px}}
+.biz-delivery table { font-variant-numeric: tabular-nums; }
+.biz-delivery :is(th,td) { padding-inline: 8px; }
+.biz-delivery :is(th,td):first-child { padding-left: 16px; }
+.biz-delivery :is(th,td):last-child { padding-right: 16px; }
+.biz-delivery td { line-height: 1.46; vertical-align: middle; padding-block: 10px; font-weight: 500; }
+.biz-delivery td:first-child, .biz-delivery td:last-child { font-weight: 600; }
+.biz-delivery td:last-child { white-space: nowrap; }
+.biz-delivery .detail-label { display: none; }
+.biz-delivery small, .biz-delivery .per-unit { display: block; color: var(--text-secondary); font-size: 12.5px; font-weight: 400; }
+.biz-delivery .per-unit span::after { content: ":"; }
+.biz-delivery .biz-rows > div { align-items: center; gap: 5px 8px; flex-wrap: wrap; }
+.biz-delivery .biz-rows dt { max-width: 100%; }
+.biz-delivery .biz-rows dd { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.biz-delivery .biz-rows > .stock { display: grid; grid-template-columns: minmax(0,1fr) 31% 30%; padding-block: 13px; }
+.biz-delivery .stock dt, .biz-delivery .stock dd { display: contents; }
+.biz-delivery .stock .what { display: flex; align-items: center; font-weight: 500; color: var(--text); }
+.biz-delivery .stock .st { grid-area: 1/2; justify-self: start; color: var(--text-secondary); }
+.biz-delivery .stock .r { color: var(--text); font-weight: 500; }
+.biz-delivery .stock .r::before { content: " · "; color: var(--text-secondary); }
+.biz-delivery .stock .len { grid-area: 1/3; text-align: right; }
+.biz-delivery .stock .rest { font-weight: 400; color: var(--text-secondary); }
+
+@container biz-card (width < 695px) {
+  .biz-delivery :is(table,thead,tbody) { display: block; }
+  .biz-delivery table tr {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) fit-content(48%);
+    align-items: center;
+    height: auto;
+    gap: 5px 8px;
+    padding: 12px 14px;
+  }
+  .biz-delivery table thead tr { padding-block: 8px; }
+  .biz-delivery table :is(td,th):nth-child(n) { display: block; padding: 0; min-width: 0; line-height: 1.4; }
+  .biz-delivery table thead th:not(:first-child,:last-child) { display: none; }
+  .biz-delivery td:first-child { grid-area: 1/1; }
+  .biz-delivery td:last-child { grid-area: 1/2; white-space: normal; }
+  .biz-delivery table tr td:not(:first-child,:last-child) {
+    grid-column: 1/-1;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 13.5px;
+  }
+  .biz-delivery table tr td:has(.per-unit) { display: block; position: relative; }
+  .biz-delivery td:has(.per-unit) > div { width: 100%; }
+  .biz-delivery td:has(.per-unit) .detail-label { float: left; }
+  .biz-delivery table tr td:nth-child(3):has(.per-unit) { display: block; }
+  .biz-delivery table td:nth-child(2) { margin-top: 2px; }
+  .biz-delivery td small { display: inline; font-size: inherit; color: inherit; font-weight: inherit; }
+  .biz-delivery .detail-label, .biz-delivery .per-unit span { display: block; color: var(--text-secondary); font-size: 13px; font-weight: 400; }
+  .biz-delivery .per-unit { display: flex; justify-content: space-between; gap: 4px; margin-top: 5px; font: inherit; color: inherit; }
+  .biz-delivery .per-unit span::after { content: none; }
+  .biz-delivery .biz-rows > div { padding: 11px 14px; font-size: 14px; }
+  .biz-delivery .biz-rows > .stock { grid-template-columns: minmax(0,1fr) fit-content(41%); row-gap: 4px; padding-block: 12px; }
+  .biz-delivery .stock .st { display: contents; }
+  .biz-delivery .stock .kind, .biz-delivery .stock .r { grid-column: 2; justify-self: end; font-size: 13px; text-align: right; }
+  .biz-delivery .stock .kind { grid-row: 1; }
+  .biz-delivery .stock .r { grid-row: 2; }
+  .biz-delivery .stock .r::before { content: none; }
+  .biz-delivery .stock .len { grid-area: 2/1; text-align: left; padding-left: 22px; font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+  .biz-delivery .stock .what { font-weight: 600; }
+}
+@container biz-card (width < 351px) {
+  .biz-delivery table tr, .biz-delivery .biz-rows > div { padding-inline: 10px; }
+  .biz-delivery table td:first-child, .biz-delivery .stock .what, .biz-delivery .biz-rows > div,
+  .biz-delivery table tr td:not(:first-child,:last-child) { font-size: 13px; }
+  .biz-delivery .stock .len { padding-left: 0; }
+  .biz-delivery .stock .kind, .biz-delivery .stock .r { font-size: 12.5px; }
+  .biz-delivery .biz-rows div:has(.rates) { column-gap: 4px; }
+}
+@container biz-card (width < 324px) {
+  .biz-delivery .comma { display: none; }
+  .biz-delivery .stock .len { font-size: 12.5px; }
+  .biz-delivery .tone { display: block; color: var(--text-secondary); font-weight: 500; }
+}

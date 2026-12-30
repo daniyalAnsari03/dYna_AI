@@ -12,6 +12,7 @@ import type { DraftKind, SavedResult } from "./store.js";
 /** Old and new value of one field, or one plain value. */
 export type Cell = string | { from: string; to: string };
 export type Card = {
+  delivery?: { order: number; rate: "retail" | "wholesale" };
   /** the question of the card, for example "Save this product?" */
   title: string;
   /** what it is about, for example the name of the product */
@@ -22,6 +23,8 @@ export type Card = {
   warnings: string[];
   /** the colour of the goods in each row of the table, for the small box beside the name */
   colours?: (string | null)[];
+  /** what the line after Allow names when it is about several: "Dohra Satan in 6 colours", "3 products"; older cards have only their number */
+  goods?: string;
   /** what stays open on the bill when an advance of the customer pays a part of it; null when it pays all */
   open?: string | null;
 };
@@ -54,23 +57,23 @@ export const METHOD_NAMES: Record<Method, string> = { cash: "cash", bank: "bank"
 export const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The line after Allow. Written here, never by the model. */
-export function savedLine(kind: DraftKind, result: SavedResult | null): string {
+export function savedLine(kind: DraftKind, result: SavedResult | null, goods?: string): string {
   const name = result?.name ?? "";
   const count = result?.count ?? 0;
   switch (kind) {
     case "product": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
-    case "prices": return count === 1 ? `Saved. The price of ${name} was changed.` : `Saved. The prices of ${count} products were changed.`;
+    case "prices": return count === 1 ? `Saved. The price of ${name} was changed.` : `Saved. The prices of ${goods ?? `${count} products`} were changed.`;
     case "style": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
     case "set": return result?.gone === true ? `Saved. ${name} is removed from your sets.` : result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
     case "exchange": return `Saved. The goods of sale ${result?.of_sale ?? ""} came back. Sale ${result?.sale_no ?? ""} is saved.`;
     case "adjust": return result?.count !== undefined ? `Saved. The stock of ${name} is changed.` : `Saved. ${name}: ${qty(result?.stock ?? 0)} ${result?.unit ?? ""} in stock now.`;
-    case "count": return count === 1 ? `Saved. The count of ${name} is saved.` : `Saved. The count of ${count} products is saved.`;
+    case "count": return count === 1 ? `Saved. The count of ${name} is saved.` : `Saved. The count of ${goods ?? `${count} products`} is saved.`;
     case "archive": return `Saved. ${name} is removed from your products.`;
-    case "import": return `Saved. ${plural(count, "product was", "products were")} added.`;
+    case "import": return goods === undefined ? `Saved. ${plural(count, "product was", "products were")} added.` : `Saved. ${goods} added.`;
     case "customer": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
     case "sale": return `Sale ${result?.sale_no ?? ""} is saved.`;
     case "sale_return": return `Saved. The goods of sale ${result?.of_sale ?? ""} are back in stock.`;
-    case "sale_cancel": return `Saved. Sale ${result?.sale_no ?? ""} is cancelled.`;
+    case "sale_cancel": return `Saved. Sale ${result?.sale_no ?? ""} is cancelled.${result?.order_no === undefined ? "" : ` Order ${result.order_no} is open again.`}`;
     case "customer_payment": return `Saved. The payment of ${name} is saved.`;
     case "supplier": return result?.new === true ? `Saved. ${name} was added.` : `Saved. ${name} was changed.`;
     case "purchase": return `Purchase ${result?.purchase_no ?? ""} is saved.`;

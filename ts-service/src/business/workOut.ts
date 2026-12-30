@@ -5,7 +5,7 @@ import { change, emptyCard, orDash, type Card } from "./cards.js";
 import type { AdjustInput, ArchiveInput, CountInput, Inputs, PricesInput, ProductInput, Reason } from "./inputs.js";
 import { isProblem, problem, type Problem } from "./problems.js";
 import { MAX_QTY, money, priceRange, qty, roundMoney, roundQty, roundUnit, signed } from "./rules/money.js";
-import { bySize, manyName } from "./rules/variants.js";
+import { bySize, goodsText, manyName } from "./rules/variants.js";
 import { costPerBase } from "./rules/per.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { dayClosing, expense, expenses, expenseCancel, moneyMove, ownerMoney } from "./moneyWork.js";
@@ -44,7 +44,7 @@ export type WorkedOut = {
 };
 export type Desk = {
   shop: Pick<ShopDoor, "products" | "styles" | "styleWords" | "goods" | "sets" | "takenNames" | "findProducts" | "person" | "findPeople" | "sale" | "sales" | "purchase" | "purchaseTwice"
-    | "balances" | "expenses" | "expense" | "cashBook" | "order" | "promised" | "given" | "rateLists" | "rateList" | "areas"
+    | "balances" | "expenses" | "expense" | "cashBook" | "order" | "deliveryMatch" | "promised" | "given" | "rateLists" | "rateList" | "areas"
     | "places" | "productPlaces" | "staff" | "salarySheet" | "tax" | "parts" | "team" | "payments" | "orders" | "checks" | "asks" | "noticeSettings" | "notices" | "chats">;
   currency: string;
   /** the owner and managers: what a sale earns */
@@ -243,7 +243,8 @@ async function prices(input: PricesInput, desk: Desk): Promise<WorkedOut | Probl
       rows: groups.map((rows) => [manyName(rows.map((row) => row.old)), cell(rows, "retail"), cell(rows, "wholesale")]),
     };
   }
-  return { payload: { items }, card, facts: { products: items.length } };
+  if (changes.length > 1) card.goods = goodsText(changes.map(({ old }) => old));
+  return { payload: { items }, card, facts: { changes: goodsText(changes.map(({ old }) => old)) } };
 }
 
 export const REASON_TEXT: Record<Reason, string> = {
@@ -362,7 +363,10 @@ async function count(input: CountInput, desk: Desk): Promise<WorkedOut | Problem
       }
     }
   }
-  if (card.table !== null) card.colours = [...counted.keys()].map((id) => found.get(id)!.colour ?? null);
+  if (card.table !== null) {
+    card.colours = [...counted.keys()].map((id) => found.get(id)!.colour ?? null);
+    card.goods = goodsText([...counted.keys()].map((id) => found.get(id)!));
+  }
   return {
     payload: { items: [...counted].map(([id, number]) => ({ id, stock: found.get(id)!.stock, counted: number, ...extra.get(id) })) },
     card,
@@ -383,7 +387,7 @@ async function archive(input: ArchiveInput, desk: Desk): Promise<WorkedOut | Pro
 }
 
 const HOW: { [K in DraftKind]: (input: Inputs[K], desk: Desk, extra: Extra) => Promise<WorkedOut | Problem> } =
-  { product, prices, adjust, count, archive, import: importFile, customer, sale, sale_return: saleReturn, sale_cancel: saleCancel, customer_payment: customerPayment,
+  { product, prices, adjust, count, archive, import: importFile, customer, sale: (input, desk) => sale(input, desk, true), sale_return: saleReturn, sale_cancel: saleCancel, customer_payment: customerPayment,
     supplier, purchase, purchase_return: purchaseReturn, purchase_cancel: purchaseCancel, supplier_payment: supplierPayment,
     expense, expense_cancel: expenseCancel, money_move: moneyMove, owner_money: ownerMoney, day_closing: dayClosing,
     order, order_status: orderStatus, quotation, rate_list: rateList, area,

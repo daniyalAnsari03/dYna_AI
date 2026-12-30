@@ -130,6 +130,7 @@ export type SaleItem = {
   base_unit?: string; colour?: string;
 };
 export type Sale = {
+  order_no?: number | null;
   no: number; kind: "sale" | "return"; day: string; price_kind: "retail" | "wholesale" | null; of_sale: number | null; returns: number[];
   person: Customer | null; subtotal: number; bill_discount: number; total: number; paid_now: number; returned: number; open: number;
   due_on: string | null; note: string | null; cancelled: boolean; cancel_reason: string | null; by: string;
@@ -395,6 +396,7 @@ export type Scope = { shopId: string; userId: string; role: Role };
 const PROBLEMS = [
   "not_found", "not_allowed", "has_business", "already_member", "link_invalid", "owner_fixed",
   "busy", "already_sent", "changed", "name_taken", "too_little", "unit_fixed", "card_differs", "over_limit", "with_others", "choose_thaan",
+  "check_order", "check_bill", "bad_link",
 ] as const;
 export type ProblemCode = (typeof PROBLEMS)[number];
 
@@ -572,6 +574,11 @@ export class BusinessStore {
       /** has this customer an open order with exactly these goods for this day, whoever wrote it? */
       sameOrder: async (person: string, day: string | null, items: readonly { product_id: string | undefined; base_qty: number }[]): Promise<boolean> =>
         (await this.call<{ same: boolean }>("biz_order_same", { ...who, p_person: person, p_for_day: day, p_items: items })).same,
+      deliveryMatch: (order: number | null, person: string | null, items: readonly { id: string; base_qty: number }[], day: string | null) =>
+        this.call<{ stamp?: string | null; order_no?: number | null; bills?: number[] }>("biz_delivery_match",
+          { ...who, p_order: order, p_person: person, p_items: items, p_day: day })
+          // a database from before this change does not know the question: nothing is compared, and it saves by its old rules
+          .catch((error: unknown) => { if (error instanceof BusinessNotReady) return {} as { stamp?: string | null; order_no?: number | null; bills?: number[] }; throw error; }),
       order: (kind: OrderKind, no: number) => this.call<Order>("biz_order_get", { ...who, p_kind: kind, p_no: no }),
       /** base units that open orders hold, by product id */
       /** every purchase rate and every thaan in stock, and what open orders hold */

@@ -137,7 +137,7 @@ export type Priced = {
 };
 
 /** Fills the table of the card, and warns when a price is below the purchase rate. leaves: the goods go now, so the thaans are chosen. */
-export async function priced(input: Pick<SaleInput, "items" | "sets" | "price_kind">, buyer: Customer | null, desk: Desk, card: Card, leaves: boolean): Promise<Priced | Problem> {
+export async function priced(input: Pick<SaleInput, "of_order" | "items" | "sets" | "price_kind">, buyer: Customer | null, desk: Desk, card: Card, leaves: boolean): Promise<Priced | Problem> {
   const { currency } = desk;
   const list = buyer?.rate_list ? await orNull(desk.shop.rateList(buyer.rate_list.id)) : null;
   const special = new Map(list?.items.map((item) => [item.product_id, item.price]));
@@ -174,7 +174,7 @@ export async function priced(input: Pick<SaleInput, "items" | "sets" | "price_ki
     if (leaves) {
       if (hasThaans(product, shelf.parts[product.id])) {
         const whole = isThaan(unit.name) && Number.isInteger(count);
-        const chosen = takeFrom(shelf, { product, base, pieces: whole ? { count, size: unit.contains } : null, choice: item.stock, short: true, fixed: item.fixed === true || item.as_set !== undefined, given: item.given_ids ?? null });
+        const chosen = takeFrom(shelf, { product, base, pieces: whole ? { count, size: unit.contains } : null, choice: item.stock, short: input.of_order !== true, delivery: input.of_order === true, fixed: item.fixed === true || item.as_set !== undefined, given: item.given_ids ?? null });
         if ("problem" in chosen) return chosen;
         if (chosen.base !== base) {
           // thaans of another length: the bill counts the gaz, the card says both
@@ -250,7 +250,7 @@ export async function priced(input: Pick<SaleInput, "items" | "sets" | "price_ki
   return { lines, shelf, leaving: [...leaving].map(([id, base]) => ({ product: found.get(id)!, base })), rates };
 }
 
-export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Problem> {
+export async function sale(input: SaleInput, desk: Desk, standalone = false): Promise<WorkedOut | Problem> {
   const { currency } = desk;
   if (!isDay(input.date) || (input.due_on !== null && !isDay(input.due_on))) return NO_DAY;
   const buyer = input.person_id === null ? null : await customerOf(desk, input.person_id);
@@ -259,6 +259,19 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
   const ready = await priced(input, buyer, desk, card, true);
   if ("problem" in ready) return ready;
   const { lines, leaving, rates, shelf } = ready;
+  // null says "compared, no order fits"; the database compares once more when it saves
+  let separate: string | null | undefined;
+  if (standalone && buyer !== null) {
+    separate = null;
+    const match = await desk.shop.deliveryMatch(null, buyer.id, leaving.map(({ product, base }) => ({ id: product.id, base_qty: base })), input.date);
+    if (match.stamp) {
+      const what = match.order_no == null ? "An order" : `Order ${match.order_no}`;
+      if (!input.separate) return problem("check_order", `${what} has these goods. Is this a separate sale?`,
+        "Check the order first. For delivery use prepare_order_status only. For a separate purchase ask the person to explicitly say separate sale.");
+      separate = match.stamp;
+      card.warnings.push(`${what} has the same goods. This is a separate sale and will charge the customer again.`);
+    }
+  }
   // goods with another shop are not sold twice
   for (const { product, base } of leaving) {
     const away = awayProblem(product, base);
@@ -330,6 +343,7 @@ export async function sale(input: SaleInput, desk: Desk): Promise<WorkedOut | Pr
     payload: {
       person_id: buyer?.id ?? null, balance: buyer?.balance ?? null, person_rev: buyer?.rev ?? null,
       date: input.date, price_kind: input.price_kind,
+      ...(separate === undefined ? {} : { separate_from: separate }),
       items: lines.map((line, i) => ({
         id: line.product.id, name: line.product.name, stock: line.product.stock, rev: line.product.rev, qty: line.qty, unit: line.unit,
         base_qty: line.base, price: line.price, discount: line.discount, net: roundMoney(line.total - shares[i]!), ...(line.set === undefined ? {} : { set: line.set }), ...(line.take === undefined || line.take.length === 0 ? {} : { take: line.take }),
@@ -429,8 +443,9 @@ export async function saleCancel(input: SaleCancelInput, desk: Desk): Promise<Wo
   const after = old.person === null ? null : roundMoney(old.person.balance - old.total + old.paid_now);
   if (old.person !== null && after !== null) card.lines.push({ label: `Balance of ${old.person.name}`, value: moved(old.person.balance, after, currency) });
   if (old.paid_now > 0) card.warnings.push(`${money(old.paid_now, currency)} was paid on this sale. It is saved as money back.`);
+  if (old.order_no != null) card.warnings.push(`Order ${old.order_no} was delivered with this sale. It will be open again.`);
   card.total = { label: "Total of the sale", value: money(old.total, currency) };
-  return { payload: { sale_no: old.no, reason, date: input.date }, card, facts: { sale_no: old.no, total: old.total, money_back: old.paid_now, balance_after: after } };
+  return { payload: { sale_no: old.no, reason, date: input.date }, card, facts: { sale_no: old.no, total: old.total, money_back: old.paid_now, balance_after: after, ...(old.order_no == null ? {} : { order_open_again: old.order_no }) } };
 }
 
 export async function customerPayment(input: CustomerPaymentInput, desk: Desk): Promise<WorkedOut | Problem> {

@@ -100,6 +100,8 @@ export type CustomerInput = {
   left_out?: { limit: number | null; opening: number | null };
 };
 export type SaleInput = {
+  /** A separate purchase, explicitly confirmed after seeing a matching order. */
+  separate?: boolean;
   person_id: string | null;
   price_kind: "retail" | "wholesale";
   items: {
@@ -195,12 +197,14 @@ export type OrderInput = Pick<SaleInput, "price_kind" | "items" | "sets" | "date
 export type QuotationInput = Pick<SaleInput, "person_id" | "price_kind" | "items" | "sets" | "date" | "note"> & { valid_until: string | null };
 export type OrderStatusInput = {
   order_no: number; status: "delivered" | "cancelled";
+  price_kind?: "retail" | "wholesale" | null;
+  link_sale_no?: number | null;
   /** null: all of it */
   paid: number | null;
   paid_percent?: number | null;
   method: Method | null; date: string;
   /** from which stock and which thaan each product goes */
-  stock?: (StockChoice & { product_id: string })[] | null;
+  stock?: (StockChoice & { product_id: string; pieces?: number | null })[] | null;
 };
 export type RateListInput = {
   /** null: the list with this name, or a new one */

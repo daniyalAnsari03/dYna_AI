@@ -1,3 +1,4 @@
+import { bones } from "../rules/shortWords.js";
 import { z } from "zod";
 import { qty as amount } from "../rules/money.js";
 import { weOwe, type Customer, type Product, type Style } from "../store.js";
@@ -12,6 +13,7 @@ import { setsFor } from "./goods.js";
 import { liesIn } from "./reading.js";
 import { customerDetails, productDetails } from "../details.js";
 import { goodsHints, phoneHints } from "../hints.js";
+import { goodsLike, peopleCalled, peopleNamed } from "../nameSearch.js";
 import { orderNeeds, otherGoods, readForTrade } from "../orderTalk.js";
 
 /** What is not free, by order and by shop, and at which purchase rates the rest was bought. */
@@ -86,6 +88,15 @@ export function remember(run: Run, products: readonly Pick<Product, "id" | "name
 }
 
 /** balance_owed below zero is money the person left in advance. */
+/** For one customer who owes: the bills that are open, with the day that was promised. "When will they pay?" needs no second tool. */
+export async function promisedDays(run: Run, rows: readonly Customer[]): Promise<Record<string, unknown>> {
+  const [one] = rows;
+  if (rows.length !== 1 || one === undefined || one.balance <= 0 || !run.mine.shop.sections.includes("sales")) return {};
+  const { rows: open, total } = await run.shop.sales({ from: "2000-01-01", to: run.today, person: one.id, state: "unpaid", limit: 5, offset: 0 });
+  if (open.length === 0) return {};
+  return { open_bills: open.map((row) => ({ sale_no: row.no, day: row.day, still_open: row.open, promised_day: row.due_on ?? "none was said" })), ...(total > open.length ? { more_open_bills: total - open.length } : {}) };
+}
+
 export const personForModel = (person: Customer) => ({
   person_id: person.id, name: person.name, phone: person.phone, area: person.area, balance_owed: person.balance, credit_limit: person.credit_limit,
   ...(person.rate_list ? { special_prices_of_the_list: person.rate_list.name } : {}),
@@ -193,14 +204,22 @@ export const findProduct = defineTool({
       longer === null ? { rows: [] } : run.shop.findProducts(longer, 1),
     ]);
     const exact = numbered.rows.filter((row) => row.name.toLowerCase() === longer?.toLowerCase());
-    const rows = [...exact, ...found.rows.filter((row) => row.id !== exact[0]?.id)].slice(0, limit);
+    // "hmr" is a hammer: when no name is clear, the names are compared without their vowels
+    const like = exact.length > 0 || found.rows.some((row) => row.match >= 0.8) ? [] : await goodsLike(run, query, limit);
+    const rows = like.length > 0 ? like : mostWords(query, [...exact, ...found.rows.filter((row) => row.id !== exact[0]?.id)].slice(0, limit));
     const clear = rows.filter((row) => row.match >= 0.8);
     remember(run, clear.slice(0, 5).map((row) => (row.style_id === undefined ? row : { id: row.style_id, name: `${row.style} (style_id, all sizes and colours)` })).reverse());
     const sets = await setsFor(run, query, clear);
     // "Bumper Shafon" is no product but the category that holds five of them
     const category = clear.length === 0 ? await categoryLike(run, query) : null;
     if (category !== null) return { data: { ...category, ...(sets.length === 0 ? {} : { sets }) } };
-    const talk = { ...await otherGoods(run, rows), ...await orderNeeds(run) };
+    const talk = { ...await otherGoods(run, rows), ...await orderNeeds(run, []) };
+    // "sdiq clth" is no cloth but a customer
+    const people = rows.length > 0 || sets.length > 0 ? [] : (await peopleCalled(run, query)).slice(0, 3);
+    if (people.length > 0) {
+      remember(run, people.map(({ is, row }) => ({ id: row.id, name: `${row.name} (${is})` })));
+      return { data: { rows: [], checked: `all products and categories of the shop for "${query}"`, people_with_this_name: people.map(({ is, row }) => ({ is, person_id: row.id, name: row.name })), what_to_do: "This is a person or a firm, not a product. Take the person_id where the message speaks of them.", ...talk } };
+    }
     if (rows.length === 0) return { data: { rows: [], ...(sets.length === 0 ? {} : { sets }), checked: `all products and categories of the shop for "${query}"`, ...talk } };
     const places = await liesIn(run, rows);
     const styleIds = [...new Set(rows.flatMap((row) => row.style_id ?? []))];
@@ -221,6 +240,13 @@ export const findProduct = defineTool({
   },
 });
 
+/** "Mehroon linen": the linen has both words, a maroon lawn only the colour. Goods with every typed word leave out those that lack one. */
+function mostWords<T extends { name: string; style?: string; colour?: string | null; nicknames?: readonly string[] }>(query: string, rows: T[]): T[] {
+  const typed = (query.toLowerCase().match(/[a-z0-9]+/g) ?? []).map(bones).filter((part) => part !== "");
+  const all = rows.filter((row) => { const own = new Set((`${row.name} ${row.style ?? ""} ${row.colour ?? ""} ${(row.nicknames ?? []).join(" ")}`.toLowerCase().match(/[a-z0-9]+/g) ?? []).map(bones)); return typed.length > 1 && typed.every((part) => own.has(part)); });
+  return all.length > 0 ? all : rows;
+}
+
 /** One clear product gets its complete detail; several are a list. */
 async function drawn(run: Run, goods: readonly (Product | Style)[], one: Product | Style | null, parts: StockParts, places: (id: string) => Record<string, unknown>): Promise<View[]> {
   const { currency } = run.mine.shop;
@@ -232,7 +258,7 @@ async function drawn(run: Run, goods: readonly (Product | Style)[], one: Product
 async function eitherPerson(query: string, run: Run, show: Show): Promise<Answer> {
   const suppliers = BOOKS.includes(run.mine.me.role) && run.mine.shop.sections.includes("suppliers");
   const [customers, sellers] = await Promise.all([
-    run.shop.findPeople("customer", query, 5), suppliers ? run.shop.findPeople("supplier", query, 5) : { rows: [] },
+    peopleNamed(run, "customer", query), suppliers ? peopleNamed(run, "supplier", query) : { rows: [] },
   ]);
   const rows = [
     ...customers.rows.map((row) => ({ is: "customer", row, seen: personForModel(row) })), ...sellers.rows.map((row) => ({ is: "supplier", row, seen: supplierForModel(row) })),
@@ -243,7 +269,7 @@ async function eitherPerson(query: string, run: Run, show: Show): Promise<Answer
   if (rows.length === 0) return { data: { rows: [], checked, ...hidden } };
   remember(run, rows.filter(({ row }) => row.match >= 0.8).map(({ is, row }) => ({ id: row.id, name: `${row.name} (${is})` })).reverse());
   return {
-    data: { checked, rows: rows.map(({ is, row, seen }) => ({ is, ...seen, match: row.match })), total_count: rows.length },
+    data: { checked, rows: rows.map(({ is, row, seen }) => ({ is, ...seen, match: row.match })), total_count: rows.length, ...(sellers.rows.length === 0 ? await promisedDays(run, customers.rows) : {}) },
     ...(show === "table" && customers.rows.length > 0 ? { views: [peopleTable("Customers", customers.rows, customers.rows.length, run.mine.shop.currency), ...(customers.rows.length === 1 ? [customerDetails(customers.rows[0]!, run.mine.shop.currency)] : [])] } : {}),
   };
 }
@@ -273,14 +299,19 @@ export const findPerson = defineTool({
     const longer = numberedName(query, run.said);
     if (kind === "either") return eitherPerson(query, run, show);
     const [found, numbered] = await Promise.all([
-      run.shop.findPeople(kind, query, 5), longer === null ? { rows: [] } : run.shop.findPeople(kind, longer, 1),
+      peopleNamed(run, kind, query), longer === null ? { rows: [] } : run.shop.findPeople(kind, longer, 1),
     ]);
     const exact = numbered.rows.filter((row) => row.name.toLowerCase() === longer?.toLowerCase());
     const rows = [...exact, ...found.rows.filter((row) => row.id !== exact[0]?.id)].slice(0, 5);
     remember(run, rows.filter((row) => row.match >= 0.8).map((row) => ({ id: row.id, name: `${row.name} (${kind})` })).reverse());
-    if (rows.length === 0) return { data: { rows: [], checked: `all ${kind}s of the shop for "${query}"` } };
+    if (rows.length === 0) {
+      // the wrong list was taken: the name is looked for in both before anybody hears that it is not there
+      const both = await eitherPerson(query, run, show), there = both.data as { rows: unknown[] };
+      if (there.rows.length > 0) return { ...both, data: { ...there, note: `There is no ${kind} with this name; this is who it is. What the message says of them fits that kind.` } };
+      return { data: { rows: [], checked: `all ${kind}s of the shop for "${query}"` } };
+    }
     return {
-      data: { rows: rows.map((row) => ({ ...(kind === "customer" ? personForModel(row) : supplierForModel(row)), match: row.match })), total_count: rows.length, complete: rows.length < 5, ...(rows.length === 1 && kind === "customer" ? run.hints.give(phoneHints(rows)) : {}), ...(kind === "customer" ? await orderNeeds(run) : {}) },
+      data: { rows: rows.map((row) => ({ ...(kind === "customer" ? personForModel(row) : supplierForModel(row)), match: row.match })), total_count: rows.length, complete: rows.length < 5, ...(kind === "customer" ? await promisedDays(run, rows) : {}), ...(rows.length === 1 && kind === "customer" ? run.hints.give(phoneHints(rows)) : {}), ...(kind === "customer" ? await orderNeeds(run, rows) : {}) },
       ...(show === "table" ? { views: [kind === "customer" ? peopleTable("Customers", rows, rows.length, run.mine.shop.currency) : supplierTable(rows, rows.length, run.mine.shop.currency), ...(kind === "customer" && rows.length === 1 ? [customerDetails(rows[0]!, run.mine.shop.currency)] : [])] } : {}),
     };
   },

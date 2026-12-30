@@ -1,3 +1,5 @@
+import { sameBones } from "./rules/shortWords.js";
+import { problem, type Problem } from "./problems.js";
 import { COMMON } from "./mentions.js";
 import type { Run } from "./registry.js";
 import { ENGLISH, URDU } from "./rules/speech.js";
@@ -23,7 +25,7 @@ const SAME = /(?<!\p{L})(?:same|this|that|these|it|ye?hi|yahi|wo?hi|isi|usi|iska
 export const NO_DAY = /(?<!\p{L})(?:no day|no date|any ?time|koi (?:bhi )?(?:din|day|date|tareekh|jaldi)|jab (?:bhi|ready|tayy?ar|ho)|baad mein|later|(?:din|day|date|tareekh) (?:(?:koi|bhi|ki?) )*(?:nahi+n?|nhi|nai|koi|zaroori nahi)|bina (?:din|tareekh))(?!\p{L})/iu;
 /** The question for the day, in what the app wrote last. */
 const ASKED_DAY = /(?<!\p{L})(?:din|day|date|tareekh|tarikh|kab|when|chahiye kab)(?!\p{L})|کب|تاریخ|دن|कब|दिन/iu;
-const LOOKS = /(?<!\p{L})(?:dikh\p{L}*|bata\p{L}*|bta\p{L}*|details?|detail|list|show|kitn\p{L}*|kaun\p{L}*|kon\p{L}*|kya|kia hai|which|what|how|see|tell)(?!\p{L})|\?|؟|دکھ|بتا|کتن|کون|کیا|दिखा|बता|कितन|कौन|क्या/iu;
+export const LOOKS = /(?<!\p{L})(?:dikh\p{L}*|bata\p{L}*|bta\p{L}*|details?|detail|list|show|kitn\p{L}*|kaun\p{L}*|kon\p{L}*|kya|kia hai|which|what|how|see|tell)(?!\p{L})|\?|؟|دکھ|بتا|کتن|کون|کیا|दिखा|बता|कितन|कौन|क्या/iu;
 
 /** The messages of the order or sale that is not on a card yet; null when nothing of the kind is talked about. */
 export function tradeTalk({ work }: Pick<Run, "work">): { texts: readonly string[]; order: boolean } | null {
@@ -40,7 +42,7 @@ export const readForTrade = (run: Pick<Run, "work" | "said">): boolean => tradeT
 
 const plain = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").replace(/(.)\1+/gu, "$1");
 const wordsOf = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
-const close = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && apart(a, b) <= (Math.min(a.length, b.length) >= 7 ? 2 : 1));
+const close = (a: string, b: string) => a === b || sameBones(a, b) || (Math.min(a.length, b.length) >= 4 && apart(a, b) <= (Math.min(a.length, b.length) >= 7 ? 2 : 1));
 /** Was one of these goods named, by any word of its name, its other names or its category? */
 function isNamed(product: Product, texts: readonly string[]): boolean {
   const said = texts.flatMap(wordsOf).map(plain);
@@ -74,13 +76,22 @@ const missingOf = (texts: readonly string[], product: boolean, day: boolean) => 
 export const dayAsked = (run: Pick<Run, "asked" | "hints">, { start }: { start: string }): boolean => (/[?؟]/.test(run.asked) && ASKED_DAY.test(run.asked)) || run.hints.asksBefore(`order day ${start}`);
 
 /** What a new order still needs, beside the answer of a search, so that it becomes one question and not four. */
-export async function orderNeeds(run: Run): Promise<{ this_order_still_needs?: string; how_to_ask?: string }> {
+export async function orderNeeds(run: Run, buyers: readonly { id: string }[]): Promise<Record<string, unknown>> {
   const request = await requestOf(run, { about: "customer", ask: [], leave: [], usual: {} }, "order");
   const talk = tradeTalk({ work: request.texts });
   if (talk === null || !talk.order || LOOKS.test(run.said) || !run.mine.shop.sections.includes("orders")) return {};
   if (talk.texts.some((text) => /[\u0600-\u06FF\u0900-\u097F]{2}/.test(text))) return {};
-  const open = missingOf(talk.texts, !talk.texts.some((text) => SAME.test(text)) && (await goodsIn(run, [...talk.texts, run.asked])).length === 0,
+  const noGoods = !talk.texts.some((text) => SAME.test(text)) && (await goodsIn(run, [...talk.texts, run.asked])).length === 0;
+  const open = missingOf(talk.texts, noGoods,
     !talk.texts.some((text) => daysIn(text, run.today).length > 0 || NO_DAY.test(text)) && !dayAsked(run, request));
+  // "X ka order chala gaya": no goods and no quantity, so it can be an order of before. The records decide.
+  if (noGoods && buyers.length === 1 && run.mine.me.role !== "accounts" && !/\d/.test(talk.texts.join(" "))) {
+    const { rows } = await run.shop.orders({ kind: "order", state: "open", person: buyers[0]!.id, today: run.today, limit: 5, offset: 0 });
+    if (rows.length > 0) return {
+      open_orders: rows.map((row) => ({ order_no: row.no, taken_on: row.day, wanted_on: row.for_day, goods: row.items.map((item) => `${item.qty} ${item.unit} ${item.name}`) })),
+      about_these: "No goods were named, so the message is about one of these orders: it went out, it changes, or it is asked about. Its goods and its rate are known; ask for neither. Only when the words clearly say that a NEW order is taken, ask for the goods.",
+    };
+  }
   return open.length === 0 ? {} : {
     this_order_still_needs: open.join("; "),
     how_to_ask: "Ask for all of it in ONE short question, with nothing that was said already. Take no product from an earlier subject of the chat.",
@@ -110,6 +121,17 @@ export async function otherGoods(run: Run, rows: readonly Product[]): Promise<{ 
     ...(mistaken.length === 0 ? {} : { not_part_of_this_order: `The person never named ${mistaken.join(", ")} for this order, so it does not belong to it: ${names.join(", ")} takes its place, and the quantity of the newest message is the whole order. Never add both up.` }),
     what_to_do: "The newest message names this product of the shop. Look it up with find_product and see whether the colour of the message is one of its colours; when it fits, that product is meant. Never say that a colour does not exist before you looked there.",
   };
+}
+
+/**
+ * A card without goods: "1 poora thaan naye wala" speaks of the cloth of the message before. The app names what was
+ * talked about last; whether the words point back to it, the AI judges. Without such a talk the goods are asked for.
+ */
+export function goodsBefore(run: Run, input: { items?: readonly unknown[]; sets?: readonly unknown[] | null; from_quotation?: number | null }): Problem | null {
+  if ((input.items ?? []).length + (input.sets ?? []).length > 0 || (input.from_quotation ?? null) !== null) return null;
+  const last = [...run.named].reverse().filter(([, name]) => !/\((?:customer|supplier|staff)\)$/.test(name)).slice(0, 3);
+  return last.length === 0 ? null : problem("no_goods", "No goods are on it yet.",
+    `The goods that were talked about last in this chat, newest first: ${last.map(([id, name]) => `${JSON.stringify(name)} ${id}`).join("; ")}. When the message points back to them ("it", "this one", "the same", "the old one", "the new one", or a quantity without a name right after them), it is the newest: call this tool again with it. When the message starts something new, ask what goods.`);
 }
 
 /** "1 thaan of 20 gaz" of goods that have no thaan size: an offer to keep it, once. Only for a role that may change products. */

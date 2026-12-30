@@ -1,13 +1,17 @@
+import { inFull, sameBones } from "../rules/shortWords.js";
+import { goodsIn, goodsBefore } from "../orderTalk.js";
+import type { Sale } from "../store.js";
 import { z } from "zod";
 import { Day, Id, Qty } from "../inputs.js";
-import { problem } from "../problems.js";
+import { problem, type Problem } from "../problems.js";
 import { defineTool, type Run } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { money as moneyText } from "../rules/money.js";
 import { soldGoodsTable, LEDGER_WORDS, ledgerTable, ledgerWord, ORDER_NAMES, orderTable, orderState, orderView, rateListTable, rateTable, saleTable, saleView } from "../views.js";
 import { peopleTable } from "../views.js";
 import type { Inputs } from "../inputs.js";
-import { choiceOf, thaansSaid } from "../said.js";
+import { choiceOf, kindsIn, lookAgain, thaansSaid } from "../said.js";
+import { orNull } from "../salesWork.js";
 import { customerDetails, orderDetails, saleDetails } from "../details.js";
 import { NOTHING_SAVED, ALL, BOOKS, fromStock, HEADS, maybeMoney, method, methodOrCash, money, note, page, payment, per, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { savedCount, savedRate } from "../rules/lineText.js";
@@ -30,6 +34,7 @@ const aboutFile = ({ person, day }: { person: { name: string } | null; day: stri
 /** A day that the person may also not want at all. */
 const wanted = z.enum(["day", "no_day", "not_said"]).describe("What was said about the day. day = a day was named; no_day = the person wants none; not_said = nothing was said about a day for this job.");
 
+const fromQuotation = z.number().int().positive().nullable().describe("The quotation_no of list_orders, when the goods are the ones of a price offer that this customer accepted: 'quotation wala maal'. Its rate and prices then count and are not asked. Otherwise null.");
 const saleItems = z.array(z.object({
   product_id: productId,
   qty,
@@ -192,6 +197,19 @@ export const getCustomerLedger = defineTool({
 
 const sellKind = z.enum(["retail", "wholesale", "not_said"]).describe("Which of the two saved rates counts. not_said when the person did not say it for this job; the app then tells you what to ask.");
 
+const DELIVERY = /(?<!\p{L})(?:del[ie]?v\p{L}*|de diya|maal de do|handed over|sent the goods)(?!\p{L})|ڈیلیور|پہنچا/iu;
+const SEPARATE = /(?<!\p{L})(?:separate|another|alag|alg|new sale|nayi|nai|doosri|dusri|dosri)(?!\p{L})|الگ/iu;
+const LINK = /(?<!\p{L})(?:link|attach|connect|jo[dr]\p{L}*|milao|mila do)(?!\p{L})|جوڑ/iu;
+const CANCEL = /cancel|kans[ei]l|mansoo?[kh]|khatam|nahi chah|nhi chah|does not want|منسوخ|کینسل/iu;
+
+/** A delivery is written on its order. A sale beside it is looked at once more; the records stop the same goods twice. */
+async function orderFirst(run: Run, person: string | null, separate: boolean): Promise<Problem | null> {
+  if (person === null || separate || !run.mine.shop.sections.includes("orders") || run.mine.me.role === "salesman" || !run.work.some((text) => DELIVERY.test(text))) return null;
+  const { total, rows } = await run.shop.orders({ kind: "order", state: "open", person, today: run.today, limit: 5, offset: 0 });
+  return total === 0 ? null : lookAgain(run, `order first ${person}`, problem("use_order", `They speak of a delivery, and this customer has an open order: ${rows.map((row) => row.no).join(", ")}. No card was made.`,
+    "Use prepare_order_status for the order that went out, also at another rate. Never cancel it to make a sale."));
+}
+
 export const prepareSale = defineTool({
   name: "prepare_sale", does: "prepare", agents: ["sales"], short: "make a sale, for cash or on credit",
   description:
@@ -204,7 +222,8 @@ export const prepareSale = defineTool({
     "It returns the total, the balance of the customer after it, warnings about stock and credit limit, and needs_an_ok when the owner or a manager has to allow it: a low price, or credit above the limit of the customer when a salesman sells.",
   input: {
     person_id: Id.nullable().describe("The customer from find_person; null only for a fully paid sale without a name."),
-    price_kind: sellKind,
+    separate_sale: z.boolean().nullable().describe("true only when the person said that this is a new sale beside their open order with the same goods; otherwise null."),
+    from_quotation: fromQuotation, price_kind: sellKind,
     items: saleItems,
     bill_discount: maybeMoney("Discount on the whole bill as an amount of money; null when none was said."),
     payment, paid: maybeMoney("Only with payment part: the money received now. Otherwise null."),
@@ -219,19 +238,24 @@ export const prepareSale = defineTool({
     say: "sold 5 blue mugs to Example Store wholesale, 1000 received, rest on credit",
     words: { customer: "Example Store", goods: "5 blue mugs", price_kind: "wholesale", payment: "1000 received, rest on credit" },
     input: {
-      person_id: C, price_kind: "wholesale", items: [{ product_id: P, qty: 5, unit: "piece", price: null, price_per: null, discount: null, from_stock: null }],
+      person_id: C, separate_sale: null, from_quotation: null, price_kind: "wholesale", items: [{ product_id: P, qty: 5, unit: "piece", price: null, price_per: null, discount: null, from_stock: null }],
       bill_discount: null, payment: "part", paid: 1000, paid_percent: null, method: "cash", due_on: null, date: "2026-01-15", note: null,
     },
   },
   busy: "Making the card",
   card: "sale",
-  toInput: (input, run) => withSets(chosen(input, run)),
+  toInput: async ({ separate_sale, ...input }, run) => {
+    const separate = separate_sale === true;
+    const stop = goodsBefore(run, input) ?? await orderFirst(run, input.person_id, separate) ?? (separate && !run.job.some((text) => SEPARATE.test(text)) && !/[?؟]/.test(run.asked)
+      ? lookAgain(run, "separate sale", problem("check_order", "Nobody said that this is a separate sale. No card was made.", "Send null in separate_sale; the app then compares it with the open orders.")) : null);
+    return stop ?? { ...withSets(chosen(input, run)), separate };
+  },
   sizes: {
     text: SELL_SIZES, input: { items: itemsBesideSets("is sold", true), sets: soldSets },
     example: {
       say: "1 set of the black example suit sold, retail, paid", words: { goods: "black example suit", price_kind: "retail", payment: "paid" },
       input: {
-        person_id: null, price_kind: "retail", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 1, price: null }],
+        person_id: null, separate_sale: null, from_quotation: null, price_kind: "retail", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 1, price: null }],
         bill_discount: null, payment: "in_full", paid: null, paid_percent: null, method: "cash", due_on: null, date: "2026-01-15", note: null,
       },
     },
@@ -412,6 +436,14 @@ export const preparePersonArchive = defineTool({
   toInput: (input, run) => ({ ...input, date: run.today }),
 });
 
+/** The other new bills of the same customer, so that "the one before it" is found at once. */
+async function otherBills(run: Run, sale: Sale): Promise<object> {
+  if (sale.person === null) return {};
+  const { rows } = await run.shop.sold({ from: "2000-01-01", to: run.today, person: sale.person.id, seller: null, state: "all", limit: 6, offset: 0 });
+  const others = rows.filter((row) => !row.cancelled && row.kind === "sale" && row.no !== sale.no).slice(0, 4);
+  return others.length === 0 ? {} : { other_bills_of_this_customer: others.map((row) => ({ number: row.no, day: row.day, total: row.total, goods: row.items.map((item) => item.name).join(", ") })), when_another_was_meant: "Call the tool again with its number." };
+}
+
 export const makeBillPdf = defineTool({
   name: "make_bill_pdf", does: "read", agents: ["sales", "front_desk"], short: "make the PDF of a bill, an order or a quotation",
   description:
@@ -435,15 +467,19 @@ export const makeBillPdf = defineTool({
     if (isProblem(owners)) return owners;
     // a number that was said is about that paper; only a customer of this message can speak against it
     const people = owners === null || (said !== null && owners.from === "chat") ? null : owners.people;
-    const notTheirs = (person: { id: string; name: string } | null) => (people === null || people.some((one) => one.id === person?.id) ? null
-      : problem("other_customer", `This ${paper} belongs to ${person?.name ?? "nobody by name"}, not to ${people[0]!.name}, so nothing was made.`, `Call the tool again with number null for the newest ${paper} of ${people[0]!.name}, or ask which number is meant. Never give the paper of anybody else.`));
-    const newest = async (person: string | null): Promise<number | undefined> => (paper === "bill"
+    const notTheirs = (person: { id: string; name: string } | null) => (people === null || people.some((one) => one.id === person?.id) || !run.mentions.once(`${paper} ${String(said)}`) ? null
+      : problem("other_customer", `This ${paper} belongs to ${person?.name ?? "nobody by name"}, not to ${people[0]!.name}, so nothing was made.`, `Call the tool again with number null for the newest ${paper} of ${people[0]!.name}, or ask which number is meant. Only when the person really asked for number ${String(said)}, call it again exactly as before.`));
+    // "us se pehla, pvc pipe wala": the newest bill with these goods
+    const goods = paper === "bill" && said === null ? (await goodsIn(run, [run.said])).map((row) => (row.style ?? row.name).toLowerCase()) : [];
+    const withGoods = async (person: string | null): Promise<number | undefined> => (goods.length === 0 ? undefined
+      : (await run.shop.sold({ from: "2000-01-01", to: run.today, person, seller: null, state: "all", limit: 50, offset: 0 })).rows.find((row) => !row.cancelled && row.kind === "sale" && row.items.some((item) => goods.some((name) => item.name.toLowerCase().includes(name))))?.no);
+    const newest = async (person: string | null): Promise<number | undefined> => await withGoods(person) ?? (paper === "bill"
       ? (await run.shop.sales({ from: "2000-01-01", to: run.today, person, state: "all", limit: 50, offset: 0 })).rows.find((row) => !row.cancelled && row.kind === "sale")?.no
       : (await run.shop.orders({ kind: paper, state: "all", person, today: run.today, limit: 50, offset: 0 })).rows.map((row) => row.no).sort((a, b) => b - a)[0]);
     let number: number | undefined;
     if (said !== null) number = said;
     else if (!maySee) number = 0;
-    else if (people === null) number = (paper === "bill" ? run.sold : null) ?? await newest(null);
+    else if (people === null) number = (paper === "bill" && goods.length === 0 ? run.sold : null) ?? await newest(null);
     else {
       const papers = (await Promise.all(people.map(async (one) => ({ one, no: await newest(one.id) })))).filter((row) => row.no !== undefined);
       if (papers.length > 1) return whichOne(papers.map((row) => row.one));
@@ -469,7 +505,7 @@ export const makeBillPdf = defineTool({
     if (stop !== null) return stop;
     const title = `${sale.kind === "return" ? "Return" : "Bill"} ${sale.no}`;
     return {
-      data: { file: `${title}, PDF`, shown: "The app shows the file with a Download button.", sale_no: sale.no, total: sale.total, still_open: sale.open, customer: sale.person?.name ?? null },
+      data: { file: `${title}, PDF`, shown: "The app shows the file with a Download button.", sale_no: sale.no, total: sale.total, still_open: sale.open, customer: sale.person?.name ?? null, goods_on_it: sale.items.map((item) => item.name), ...await otherBills(run, sale) },
       view: {
         type: "bill", title, note: aboutFile(sale), no: sale.no, total: moneyText(sale.total, run.mine.shop.currency),
         ...(sale.cancelled ? { state: "cancelled" as const } : sale.kind === "return" ? {} : sale.open > 0 ? { due: moneyText(sale.open, run.mine.shop.currency) } : { state: "paid" as const }),
@@ -632,7 +668,7 @@ export const listOrders = defineTool({
         checked, total_count: total, complete: offset + rows.length >= total, sum_of_all_rows_without_cancelled: sum, ...(kind === "order" ? { due_today_or_late: due } : {}), ...(kind === "order" ? run.hints.give(orderHints(rows, run.today)) : {}),
         rows: rows.map((row) => ({
           [`${kind}_no`]: row.no, ...(kind === "order" ? { is: orderState(row).toLowerCase(), wanted_on: row.for_day } : { valid_until: row.for_day }),
-          written_on: row.day, customer: row.person ?? "none: no customer name is written on it", ...(full.has(row.no)
+          ...(full.has(row.no) ? { price_kind: papers.find((paper) => paper.no === row.no)!.price_kind } : {}), written_on: row.day, customer: row.person ?? "none: no customer name is written on it", ...(full.has(row.no)
             ? { goods: full.get(row.no)!.map((item) => ({ product_id: item.product_id, name: item.name, qty: item.qty, unit: item.unit, price_per_unit: item.price, discount: item.discount, ...(item.set ? { part_of_set: item.set.name } : {}) })) }
             : { goods: row.items, goods_not_listed_here: Math.max(0, row.lines - row.items.length) }), total: row.total, written_by: row.by, ...(only?.note ? { note: only.note } : {}),
         })),
@@ -651,7 +687,7 @@ export const prepareOrder = defineTool({
     "Call find_person and find_product first. An order always needs a customer. " +
     "It returns the total and warns when the stock, less what other open orders hold, would not be enough.",
   input: {
-    person_id: personId, price_kind: priceKind, items: laterItems,
+    person_id: personId, from_quotation: fromQuotation, price_kind: priceKind, items: laterItems,
     wanted, deliver_on: Day.nullable().describe("With wanted day: the day the goods are wanted as YYYY-MM-DD. Otherwise null."),
     note,
   },
@@ -659,24 +695,57 @@ export const prepareOrder = defineTool({
   example: {
     say: "Example Store wants 2 cartons of blue mugs on Friday, wholesale",
     words: { customer: "Example Store", goods: "2 cartons of blue mugs", price_kind: "wholesale", day: "on Friday" },
-    input: { person_id: C, price_kind: "wholesale", items: [{ product_id: P, qty: 2, unit: "carton", price: null, price_per: null, discount: null }], wanted: "day", deliver_on: "2026-01-16", note: null },
+    input: { person_id: C, from_quotation: null, price_kind: "wholesale", items: [{ product_id: P, qty: 2, unit: "carton", price: null, price_per: null, discount: null }], wanted: "day", deliver_on: "2026-01-16", note: null },
   },
   busy: "Making the card",
   card: "order",
-  toInput: (input, run) => later(run, "order", { ...withSets(input), date: run.today }),
+  toInput: (input, run) => goodsBefore(run, input) ?? later(run, "order", { ...withSets(input), date: run.today }),
   sizes: {
     text: SELL_SIZES, input: { items: itemsBesideSets("is ordered"), sets: soldSets },
     example: {
       say: "Example Store wants 2 sets of the black example suit on Friday, wholesale", words: { customer: "Example Store", goods: "black example suit", price_kind: "wholesale", day: "on Friday" },
-      input: { person_id: C, price_kind: "wholesale", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 2, price: null }], wanted: "day", deliver_on: "2026-01-16", note: null },
+      input: { person_id: C, from_quotation: null, price_kind: "wholesale", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 2, price: null }], wanted: "day", deliver_on: "2026-01-16", note: null },
     },
   },
 });
 
+const goodsWords = (text: string): string[] => [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])];
+/** The words against the call: each doubt sends the AI to look once more, then its call counts. What must never happen is stopped by the records. */
+async function orderDoubt(run: Run, no: number, status: "delivered" | "cancelled", rate: "as_ordered" | "retail" | "wholesale", link: number | null): Promise<Problem | null> {
+  const order = await orNull(run.shop.order("order", no));
+  // a wrong or closed number is answered by the work itself
+  if (order === null || order.state !== "open" || run.corrects) return null;
+  const texts = /[?؟]/.test(run.asked) ? [run.asked, ...run.work] : run.work;
+  const names = (value: number) => texts.some((text) => new RegExp(`(?<!\\d)${value}(?!\\d)`).test(text));
+  if (order.person !== null && !names(no)) {
+    const { total, rows } = await run.shop.orders({ kind: "order", state: "open", person: order.person.id, today: run.today, limit: 5, offset: 0 });
+    // "junaid ka linen wala": the words of the message fit the goods of this one better than those of every other one
+    const said = goodsWords(run.said), fits = (row: { items: { name: string }[] }) => said.filter((word) => row.items.some((item) => goodsWords(item.name).some((part) => part === word || sameBones(part, word)))).length;
+    const mine = rows.find((row) => row.no === no), clear = mine !== undefined && fits(mine) > 0 && rows.every((row) => row.no === no || fits(row) < fits(mine));
+    const which = total < 2 || clear ? null : lookAgain(run, `which order ${no}`, problem("which_order", `${order.person.name} has ${total} open orders: ${rows.map((row) => row.no).join(", ")}. Nobody named number ${no}. No card was made.`,
+      "Compare the goods and the day with list_orders. When their words fit only one, take that one; otherwise ask which order it is."));
+    if (which !== null) return which;
+  }
+  if (status === "cancelled") {
+    return texts.some((text) => CANCEL.test(inFull(text))) ? null : lookAgain(run, `cancel ${no}`, problem("not_said", "Nobody asked to cancel this order. No card was made.", "For goods that went out, also at another rate, send status delivered."));
+  }
+  if (link !== null) {
+    return texts.some((text) => LINK.test(text)) && names(link) ? null
+      : lookAgain(run, `link ${no} ${link}`, problem("confirm_link", `Nobody asked to link bill ${link} to order ${no}. No card was made.`, "Show the bill and ask whether it belongs to this order. Without a yes send null in link_sale_no."));
+  }
+  const last = [...run.work].reverse().map(kindsIn).find((one) => one.retail !== one.wholesale);
+  const said = last === undefined ? null : last.retail ? "retail" : "wholesale";
+  const meant = rate === "as_ordered" ? order.price_kind : rate;
+  if (said === null ? meant === order.price_kind : meant === said) return null;
+  return lookAgain(run, `delivery rate ${no} ${rate}`, said === null
+    ? problem("nobody_said", `Nobody changed the rate for this delivery to ${meant}. No card was made.`, "Send as_ordered.")
+    : problem("other_rate", `The order is ${order.price_kind}, the card would be ${meant}, and their newest words about a rate say ${said}. No card was made.`, `Send ${said === order.price_kind ? "as_ordered" : said} when they want that rate for this delivery.`));
+}
+
 export const prepareOrderStatus = defineTool({
   name: "prepare_order_status", does: "prepare", agents: ["sales"], short: "mark an order as delivered or cancelled",
   description:
-    `Prepares a card that closes one order. Delivered makes the sale with the prices of the order, takes the stock and writes the credit. ${NOTHING_SAVED}` +
+    `Prepares a card that closes one order. Delivered makes the sale with the prices of the order, or at the other rate when the person changes it now, takes the stock and writes the credit. ${NOTHING_SAVED}` +
     "Use it when the goods were handed over, or the customer does not want them any more. " +
     "Do not make a second sale for a delivered order, and do not use it for a part of an order. " +
     "Call list_orders first when the number is not known. " +
@@ -684,22 +753,32 @@ export const prepareOrderStatus = defineTool({
   input: {
     order_no: orderNo,
     status: z.enum(["delivered", "cancelled"]).describe("What happened to the order."),
+    delivery_rate: z.enum(["as_ordered", "retail", "wholesale"]).describe("as_ordered keeps the prices of the order. retail or wholesale only when the person changes the rate for this delivery."),
+    link_sale_no: z.number().int().positive().nullable().describe("A bill that was made for this order already and is only linked to it, when the person asks for that: nothing is sold or paid again. Otherwise null."),
     payment, paid: maybeMoney("Only with payment part: the money received at the delivery. Otherwise null."),
     paid_percent: share,
     method: method.exclude(["not_said"]).nullable().describe("How the money came; null when nothing was paid, cash when only 'paid' was said."),
-    from_stock: z.array(z.object({ product_id: productId, choice: fromStock })).max(100).nullable().describe("Only for delivered goods, one entry per product of the order whose stock or thaan the person chose; null when nothing was said."),
+    from_stock: z.array(z.object({ product_id: productId, choice: fromStock, pieces: z.number().int().positive().nullable().describe("How many thaans come from this stock, when one colour comes from two; otherwise null.") })).max(100).nullable()
+      .describe("Only for delivered goods, one entry for each stock or thaan that the person chose; null when nothing was said."),
   },
   roles: HEADS, sections: ["orders"], step: 6,
-  example: { say: "order 77 is delivered, 3000 cash received", words: { payment: "3000 cash received" }, input: { order_no: 77, status: "delivered", payment: "part", paid: 3000, paid_percent: null, method: "cash", from_stock: null } },
+  example: { say: "order 77 is delivered, 3000 cash received", words: { payment: "3000 cash received" }, input: { order_no: 77, status: "delivered", delivery_rate: "as_ordered", link_sale_no: null, payment: "part", paid: 3000, paid_percent: null, method: "cash", from_stock: null } },
   busy: "Making the card",
   card: "order_status",
-  toInput: ({ from_stock, ...input }, run) => ({
-    ...input, date: run.today,
-    stock: (from_stock ?? []).flatMap(({ product_id, choice }) => {
-      const stock = choiceOf(run, choice);
-      return stock === null ? [] : [{ product_id, ...stock }];
-    }),
-  }),
+  toInput: async ({ from_stock, delivery_rate, link_sale_no, ...input }, run) => {
+    const link = input.status === "cancelled" ? null : link_sale_no;
+    const stop = await orderDoubt(run, input.order_no, input.status, delivery_rate, link);
+    if (stop !== null) return stop;
+    const base = { ...input, date: run.today, link_sale_no: link };
+    if (input.status === "cancelled" || link !== null) return { ...base, price_kind: null, stock: null };
+    return {
+      ...base, price_kind: delivery_rate === "as_ordered" ? null : delivery_rate,
+      stock: (from_stock ?? []).flatMap(({ product_id, choice, pieces }) => {
+        const stock = choiceOf(run, choice);
+        return stock === null ? [] : [{ product_id, ...stock, pieces }];
+      }),
+    };
+  },
 });
 
 export const prepareQuotation = defineTool({

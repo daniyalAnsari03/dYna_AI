@@ -67,13 +67,16 @@ export const shownCard = (draft: Draft, mine: Reader): ShownCard => {
   return {
   id: draft.id, kind: draft.kind, hash: draft.hash, state: draft.state,
   card: { ...draft.card, warnings: [...draft.card.warnings, ...cutWarning(draft, mine)] }, ok: okFor(draft, mine),
-  saved: draft.state === "saved" ? savedLine(draft.kind, draft.result) : null,
+  saved: draft.state === "saved" ? savedLine(draft.kind, draft.result, draft.card.goods) : null,
   ...(bill === undefined ? {} : { bill }),
   };
 };
 
 /** What the database refused, in words for the person. */
 const REFUSED: Partial<Record<string, Problem>> = {
+  check_order: problem("check_order", "Check the matching order before making a separate sale.", "Check the order again."),
+  check_bill: problem("check_bill", "This order may already have a bill. Check it before delivery.", "Review the matching bill."),
+  bad_link: problem("bad_link", "This bill can no longer be linked. Check it again.", "Review the original sale."),
   not_allowed: problem("not_allowed", "Your job cannot save this.", "Say plainly that the owner or a manager has to do it."),
   not_found: problem("not_found", "This is no longer in the shop.", "Look it up again."),
   name_taken: problem("name_taken", "A product with this name is already in the shop.", "Use another name, or change the product that is there."),
@@ -151,6 +154,12 @@ export class Cards {
     } catch (error) {
       if (!(error instanceof BusinessProblem) || error.code === "not_found" || error.code === "not_allowed") throw error;
       if (error.code === "over_limit") return { outcome: "needs_ok", card: shownCard(await this.shop.draft(id), this.mine) };
+      if (error.code === "too_little") {
+        // the stock of an order went away after the card was made: say which goods, as before the card
+        const { kind, input } = await this.shop.draft(id);
+        const now = kind === "order_status" ? await this.try(kind, input as never) : null;
+        return { outcome: "failed", say: (now?.problem === "too_little" ? now : REFUSED.too_little!).say };
+      }
       if (error.code !== "changed" && error.code !== "choose_thaan") return { outcome: "failed", say: REFUSED[error.code]?.say ?? "This could not be saved." };
     }
     // stock or details moved since the card was made: work it out again

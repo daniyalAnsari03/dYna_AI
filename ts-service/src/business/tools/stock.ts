@@ -5,7 +5,7 @@ import { wasCounted } from "../mentions.js";
 import { defineTool, usesSizes } from "../registry.js";
 import { isDay, shortDay } from "../rules/dates.js";
 import { categoryTable, goodsTable, historyTable, productTable, REASONS as REASON_TEXT, styleHistoryTable } from "../views.js";
-import { choiceOf, rateNotSaid } from "../said.js";
+import { choiceOf, lookAgain, rateNotSaid } from "../said.js";
 import { thaanUnit } from "../thaanWork.js";
 import { ALL_SIZES, colourWord, eachSize, goodsForModel, isStyle, sizeWord, styleChange, styleId } from "./goods.js";
 import { expiryTable, placeTable } from "../staffViews.js";
@@ -253,8 +253,8 @@ export const preparePriceChange = defineTool({
   card: "prices",
   toInput: async (input, run) => {
     const { by_percent } = input;
-    const unsaid = rateNotSaid(run, by_percent === null ? { retail: input.items.some((item) => item.retail !== null), wholesale: input.items.some((item) => item.wholesale !== null) }
-      : { retail: by_percent.which !== "wholesale", wholesale: by_percent.which !== "retail" });
+    const unsaid = lookAgain(run, `rate ${JSON.stringify(input)}`, rateNotSaid(run, by_percent === null ? { retail: input.items.some((item) => item.retail !== null), wholesale: input.items.some((item) => item.wholesale !== null) }
+      : { retail: by_percent.which !== "wholesale", wholesale: by_percent.which !== "retail" }));
     if (unsaid !== null) return unsaid;
     const items = await eachSize(run, input.items);
     return "problem" in items ? items : { ...input, items };
@@ -427,9 +427,9 @@ export const prepareStockCount = defineTool({
   example: { say: "I counted 38 blue mugs", input: { items: [{ product_id: "00000000-0000-4000-8000-000000000001", counted: 38, unit: "piece", from_stock: null }] } },
   busy: "Making the card",
   card: "count",
-  toInput: (input, run) => (input.items.every((item) => item.counted !== 0 || wasCounted(run.work, 0))
-    ? { items: input.items.map(({ from_stock, ...item }) => ({ ...item, stock: choiceOf(run, from_stock) })) }
-    : problem("not_counted", "Nobody said that a count was zero.", "Leave out products that were not counted. When no number was said at all, ask for it.")),
+  toInput: (input, run) => lookAgain(run, "counted 0", input.items.every((item) => item.counted !== 0 || wasCounted(run.work, 0)) ? null
+    : problem("not_counted", "Nobody said that a count was zero.", "Leave out products that were not counted. When no number was said at all, ask for it."))
+    ?? { items: input.items.map(({ from_stock, ...item }) => ({ ...item, stock: choiceOf(run, from_stock) })) },
 });
 
 export const prepareProductArchive = defineTool({

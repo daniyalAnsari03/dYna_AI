@@ -1,6 +1,6 @@
 import type { Short } from "./hints.js";
 import { emptyCard, type Card, type Cell } from "./cards.js";
-import type { AreaInput, OrderInput, OrderStatusInput, QuotationInput, RateListInput } from "./inputs.js";
+import type { AreaInput, SaleInput, OrderInput, OrderStatusInput, QuotationInput, RateListInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
 import { isDay, shortDay } from "./rules/dates.js";
 import { MAX_MONEY, money, priceRange, qty, roundMoney, roundQty } from "./rules/money.js";
@@ -8,10 +8,11 @@ import { findUnit } from "./rules/units.js";
 import { billRows } from "./rules/billRows.js";
 import { bySize, manyName, warnTogether } from "./rules/variants.js";
 import { countText } from "./rules/lineText.js";
-import { clean, customerOf, NO_DAY, NO_PERSON, orNull, priced, sale, squash } from "./salesWork.js";
-import type { Customer, RateItem, RateList } from "./store.js";
-import { freeOf, heldText } from "./thaanWork.js";
+import { RATE_WORDS, clean, customerOf, NO_DAY, NO_PERSON, orNull, priced, sale, squash } from "./salesWork.js";
+import type { Customer, Order, Product, RateItem, RateList } from "./store.js";
+import { freeOf, isThaan, which, heldText } from "./thaanWork.js";
 import type { Desk, WorkedOut } from "./workOut.js";
+import { shares } from "./setWork.js";
 
 /** The cards of orders, price offers, special prices and areas. */
 
@@ -31,9 +32,9 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
   const short: Short[] = [];
   const missing = leaving.flatMap(({ product, base }) => {
     const free = freeOf(product, parts[product.id]);
-    return base <= free ? [] : [{ ...product, part: parts[product.id], short: roundQty(base - Math.max(free, 0)) }];
+    return base <= free ? [] : [{ ...product, part: parts[product.id], short: roundQty(base - Math.max(free, 0)), all: roundQty(base - free) }];
   });
-  short.push(...missing.map((product) => ({ id: product.id, name: product.name, qty: product.short, unit: product.base_unit })));
+  short.push(...missing.map((product) => ({ id: product.id, name: product.name, qty: product.short, all: product.all, unit: product.base_unit })));
   card.warnings.push(...warnTogether(missing,
     ({ name, stock, base_unit, with_others, part, short: lack }) => `${name}: ${qty(lack)} ${base_unit} short. ${qty(Math.max(stock, 0))} ${base_unit} are in stock${with_others ? `, ${qty(with_others)} ${base_unit} of them are with another shop` : ""}${part !== undefined && part.held > 0 ? `, and ${qty(part.held)} ${base_unit} are held for other orders (${heldText(part, base_unit)})` : ""}.`,
     (name, parts) => `${name}: not enough in stock for ${parts}.`));
@@ -73,6 +74,27 @@ export async function quotation(input: QuotationInput, desk: Desk): Promise<Work
   return { payload: made.payload, card, facts: { customer: buyer?.name ?? null, total: made.total, valid_until: input.valid_until, not_enough_in_stock: made.short.map(({ name, qty: lack, unit }) => `${name}: ${qty(lack)} ${unit} short`) } };
 }
 
+export type ShortLine = { name: string; colour: string | null; ordered: string; there: string; missing: string };
+
+/** What is not there for an order, one row per product and colour. A product that stands in the order twice is counted together. */
+export function shortFor(items: Order["items"], goods: readonly Product[]): ShortLine[] {
+  return goods.flatMap((product) => {
+    const lines = items.filter((line) => line.product_id === product.id);
+    const wanted = roundQty(lines.reduce((sum, line) => sum + line.base_qty, 0));
+    const there = Math.max(product.stock, 0), unit = product.base_unit, [first] = lines;
+    if (first === undefined || wanted <= there) return [];
+    return [{ name: product.name, colour: first.colour ?? null, there: `${qty(there)} ${unit}`, missing: `${qty(roundQty(wanted - there))} ${unit}`,
+      ordered: lines.length === 1 ? countText(first.qty, first.unit, first.base_qty, unit) : `${qty(wanted)} ${unit}` }];
+  });
+}
+
+function shortProblem(no: number, short: readonly ShortLine[]): Problem {
+  const rows = short.slice(0, 6).map(({ name, ordered, there, missing }) => `${name}: ordered ${ordered}, in stock ${there}, missing ${missing}.`);
+  if (short.length > rows.length) rows.push(`And ${short.length - rows.length} more products.`);
+  return problem("too_little", `Order ${no} cannot be delivered yet. ${rows.join(" ")} Add or correct the stock first, or cancel this order and write a new one.`,
+    "No card was made. Say what is ordered, in stock and missing for each product, and the two ways. Do not ask about the payment, and never sell the goods with another tool. If the goods went out with a bill already, that bill can be linked.");
+}
+
 /** Delivered is a sale with the prices of the order; cancelled only closes it. */
 export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<WorkedOut | Problem> {
   const { currency } = desk;
@@ -94,6 +116,50 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     card.total = { label: "Total", value: money(old.total, currency) };
     return { payload: { order_no: old.no, status: "cancelled", sale: null }, card, facts: { order_no: old.no, customer: old.person.name, total: old.total, status: "cancelled" } };
   }
+  const { bills = [] } = await desk.shop.deliveryMatch(old.no, null, [], null);
+  if (input.link_sale_no != null) {
+    const no = input.link_sale_no;
+    const bill = bills.includes(no) ? await orNull(desk.shop.sale(no)) : null;
+    if (!bill || bill.kind !== "sale" || bill.cancelled || bill.person?.id !== old.person.id ||
+        bill.returns.length || bill.exchange_of != null || bill.order_no != null || bill.price_kind === null) {
+      return problem("bad_link", "This bill cannot be linked to this order.", "Recheck the customer, goods, returns and existing links. Never create another sale.");
+    }
+    // A bill may split a colour over several purchase rates. When both sides
+    // specify rolls, their count must also agree, even for identical yardage.
+    for (const id of new Set(old.items.map(i => i.product_id))) {
+      const ordered = old.items.filter(i => i.product_id === id);
+      const sold = bill.items.filter(i => i.product_id === id);
+      if (ordered.every(i => isThaan(i.unit)) && sold.every(i => isThaan(i.unit)) &&
+          ordered.reduce((n,i) => n + i.qty, 0) !== sold.reduce((n,i) => n + i.qty, 0)) {
+        return problem("bad_link", "The number of thaans differs.", "Check the bill and the order.");
+      }
+    }
+    const card = emptyCard(`Link bill #${no} to order #${old.no}?`, old.person.name);
+    card.lines.push({ label: "Order", value: String(old.no) }, { label: "Bill", value: String(no) },
+      { label: "Day", value: shortDay(bill.day) },
+      { label: "Rate", value: { from: RATE_WORDS[old.price_kind], to: RATE_WORDS[bill.price_kind] } },
+      { label: "Order total", value: money(old.total, currency) },
+      { label: "Difference", value: money(roundMoney(bill.total - old.total), currency) },
+      { label: "Still to pay", value: money(bill.open, currency) });
+    card.table = { columns: [{ label: "Product", number: false }, { label: "Quantity", number: true }],
+      rows: old.items.map(i => [i.name, countText(i.qty, i.unit, i.base_qty, i.base_unit ?? i.unit)]), more: 0 };
+    card.colours = old.items.map(i => i.colour ?? null);
+    card.total = { label: "Bill total", value: money(bill.total, currency) };
+    card.warnings.push("Link only. No new sale, stock change or payment.");
+    if (bill.total !== old.total) card.warnings.push("Check why the totals differ before you allow this link.");
+    return { card, payload: { order_no: old.no, status: "delivered", link_sale_no: no, bill_total: bill.total,
+      bill_rate: bill.price_kind, bill_open: bill.open, sale: null }, facts: { order_no: old.no, link_existing_bill: no, no_new_sale: true } };
+  }
+  if (bills.length) {
+    return problem("check_bill", `Check bill ${bills.join(", ")} before delivering order ${old.no}. Same customer and goods.`,
+      "Show the bill first. Ask which existing bill to link. Only after explicit confirmation use prepare_order_status with link_sale_no. Never create another sale or cancel the order.");
+  }
+  const kind = input.price_kind ?? old.price_kind;
+  const changing = kind !== old.price_kind;
+  const choices = input.stock ?? [];
+  if (choices.some(c => !old.items.some(i => i.product_id === c.product_id))) {
+    return problem("wrong_stock", "These goods do not belong to this order.", "Check the order and colours again.");
+  }
   const products = new Map((await desk.shop.products([...new Set(old.items.map((line) => line.product_id))])).map((item) => [item.id, item]));
   for (const line of old.items) {
     const product = products.get(line.product_id);
@@ -103,13 +169,72 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
       return problem("unit_changed", `The unit ${line.unit} of ${line.name} was changed after this order.`, "Say so. The order has to be cancelled and written again.");
     }
   }
+  // The database stops a delivery without enough stock, so it is said before a card is made.
+  const short = shortFor(old.items, [...products.values()]);
+  if (short.length > 0) return shortProblem(old.no, short);
+  // Reprice the ordered set itself, never expand today's (possibly changed)
+  // set definition into different goods. Each set keeps its exact price.
+  const portions = new Map<(typeof old.items)[number], { price: number; total: number }>();
+  if (changing && old.items.some(i => i.set)) {
+    const sets = await desk.shop.sets();
+    for (const line of old.items) {
+      const set = line.set;
+      if (!set || portions.has(line)) continue;
+      const rate = sets.find(s => s.id === set.id)?.[kind];
+      if (rate == null) return problem("no_price", `No ${kind} rate for ${set.name}.`, "Ask for the missing set price.");
+      const rows = old.items.filter(i => i.set?.no === set.no);
+      const prices = shares(rate, rows.map(i => {
+        const p = products.get(i.product_id)!;
+        return (p[kind] ?? p.retail ?? p.wholesale ?? 0) * i.base_qty;
+      }));
+      rows.forEach((i, index) => portions.set(i, { price: rate, total: roundMoney(prices[index]! * set.qty) }));
+    }
+  }
+  const items: SaleInput["items"] = [];
+  for (const line of old.items) {
+    const { product_id, qty: count, unit, discount, net, set } = line;
+    const product = products.get(product_id)!;
+    const share = portions.get(line);
+    let price = share ? roundMoney(share.total / count) : line.price;
+    if (changing && !set) {
+      const rate = product[kind];
+      if (rate === null) return problem("no_price", `No ${kind} rate for ${product.name}.`, "Ask for the missing rate. Never switch silently.");
+      price = roundMoney(rate * line.base_qty / count);
+    }
+    const picked = choices.filter(c => c.product_id === product_id);
+    let stock = picked[0] ?? null;
+    if (picked.length > 1 || picked.some(c => c.pieces != null)) {
+      const groups = (await desk.shop.parts([product_id]))[product_id]?.groups ?? [];
+      const ids = new Set<string>();
+      if (!isThaan(unit)) return problem("which_thaan", "Choose the exact thaans for this order.", "Check the ordered unit.");
+      if (picked.some(c => c.which === "old" && c.rate == null && groups.length > 2)) {
+        return problem("which_stock", "Which old purchase rate?", "Ask for the rate of each group of thaans.");
+      }
+      for (const c of picked) {
+        const n = c.pieces;
+        if (!n || (c.which == null && c.rate == null)) return problem("which_stock", "How many thaans from each stock?", "Ask for the split.");
+        const available = groups.filter((g,i) => (c.which == null || which(groups,i) === c.which) && (c.rate == null || g.cost === c.rate))
+          .flatMap(g => g.thaans.filter(t => t.place_id === null && t.given_id === null && !ids.has(t.id) &&
+            t.gaz === line.base_qty / count && (c.thaan_gaz == null || c.thaan_gaz === t.gaz)));
+        if (available.length < n) return problem("too_little", "The chosen thaans are not available.", "Ask which other thaans to use.");
+        for (const t of available.slice(0,n)) ids.add(t.id);
+      }
+      stock = { product_id, thaans: [...ids] };
+    }
+    if (stock?.thaans?.length && new Set(stock.thaans).size !== stock.thaans.length) {
+      return problem("wrong_stock", "A thaan was selected twice.", "Choose each thaan once.");
+    }
+    items.push({ product_id, qty: count, unit, price, discount, fixed: true, stock,
+      ...(set === undefined ? {} : { as_set: { ...set, total: net, ...share } }) });
+  }
   const made = await sale({
-    person_id: old.person.id, price_kind: old.price_kind, bill_discount: null, paid: input.paid, paid_percent: input.paid_percent ?? null, method: input.method, due_on: null, date: input.date, note: old.note, of_order: true,
-    items: old.items.map(({ product_id, qty: count, unit, price, discount, net, set }) => ({ product_id, qty: count, unit, price, discount, fixed: true, stock: input.stock?.find((one) => one.product_id === product_id) ?? null, ...(set === undefined ? {} : { as_set: { ...set, total: net } }) })),
+    person_id: old.person.id, price_kind: kind, bill_discount: null, paid: input.paid, paid_percent: input.paid_percent ?? null,
+    method: input.method, due_on: null, date: input.date, note: old.note, of_order: true, items,
   }, desk);
   if ("problem" in made) return made;
-  const card: Card = { ...made.card, title: "Deliver this order?", lines: [{ label: "Order", value: String(old.no) }, ...made.card.lines] };
-  return { payload: { order_no: old.no, status: "delivered", sale: made.payload }, card, facts: { order_no: old.no, becomes: "a sale, when you press Allow", ...made.facts } };
+  const card: Card = { ...made.card, delivery: { order: old.no, rate: kind }, title: "Deliver this order?", lines: [{ label: "Order", value: String(old.no) }, ...made.card.lines] };
+  return { payload: { order_no: old.no, status: "delivered", delivery_rate: kind, sale: made.payload }, card,
+    facts: { order_no: old.no, becomes: "a sale, when you press Allow", ...made.facts } };
 }
 
 const few = (names: readonly string[]) => (names.length <= 4 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`);

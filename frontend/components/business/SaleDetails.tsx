@@ -95,6 +95,7 @@ export default function SaleDetails({ no, leader, variants = false, currency }: 
     ["Day", dayLabel(sale.day)],
     ["Customer", sale.person?.name ?? "Without a name"],
     ...(back ? [["From sale", String(sale.of_sale)] as [string, string]] : []),
+    ...(sale.order_no == null ? [] : [["Order", String(sale.order_no)] as [string, string]]),
     ...(sale.exchange_of === undefined ? [] : [["Exchange for sale", String(sale.exchange_of)] as [string, string]]),
     ...(sale.bill_discount > 0 ? [["Before discount", amount(sale.subtotal)], ["Discount", amount(sale.bill_discount)]] as [string, string][] : []),
     ["Total", amount(sale.total)],

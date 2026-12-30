@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { businessErrorMessage } from "@/lib/businessApi";
+import { businessErrorCode, businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged } from "@/lib/businessChats";
 import { say } from "@/lib/businessDialogs";
 import { askFor, canAsk, mustWait } from "@/lib/businessWatch";
-import { allowCard, denyCard, type ShownCard } from "@/lib/businessWork";
+import { allowCard, changeDeliveryRate, denyCard, type ShownCard } from "@/lib/businessWork";
 import { CardContent, CardShell } from "./CardContent";
 import { OkLine, useAnswer } from "./OkParts";
 import { ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
@@ -20,6 +20,7 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
   const [card, setCard] = useState<ShownCard | null>(first);
   const [renewed, setRenewed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<string>();
   const asking = useThaanQuestion();
 
   useAnswer(card, setCard);
@@ -27,9 +28,11 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
   const work = async (task: () => Promise<void>) => {
     setBusy(true);
     setError(null);
+    setConflict(undefined);
     try {
       await task();
     } catch (reason) {
+      setConflict(businessErrorCode(reason));
       setError(businessErrorMessage(reason));
     } finally {
       setBusy(false);
@@ -54,6 +57,7 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
     if (card !== null) void denyCard(card).catch(() => undefined);
     setCard(null);
     setError(null);
+    setConflict(undefined);
   };
   const save = () =>
     work(async () => {
@@ -75,7 +79,14 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
     work(async () => {
       if (card !== null) setCard((await askFor(card)).card);
     });
-  return { card, renewed, error, setError, check, back, save, ask, asking };
+  const pickRate = (rate: "retail" | "wholesale") => work(async () => {
+    if (card?.card.delivery) {
+      const next = await changeDeliveryRate(card, rate);
+      setCard(next.card);
+      setRenewed(false);
+    }
+  });
+  return { card, renewed, conflict, error, setError, check, pickRate, back, save, ask, asking };
 }
 
 export type Checked = ReturnType<typeof useChecked>;
@@ -89,13 +100,13 @@ export function CheckedCard({ checked, busy, saveLabel = "Save" }: { checked: Ch
     <>
       {renewed && <p className="leading-[1.5] text-text-secondary">Some numbers changed. Please check and save again.</p>}
       <CardShell>
-        <CardContent card={card.card} />
+        <CardContent card={card.card} pickRate={checked.pickRate} busy={busy} />
       </CardShell>
       {ok && <OkLine ok={ok} />}
       <ErrorLine>{error}</ErrorLine>
       <div className="flex shrink-0 justify-end gap-2.5">
         <button type="button" disabled={busy} onClick={back} className={`${GHOST_BTN} max-lg:flex-1`}>
-          Back
+          {card.card.delivery ? "No" : "Back"}
         </button>
         {canAsk(ok) ? (
           <button type="button" data-autofocus disabled={busy} onClick={() => void ask()} className={`${MAIN_BTN} max-lg:flex-1`}>
@@ -104,7 +115,7 @@ export function CheckedCard({ checked, busy, saveLabel = "Save" }: { checked: Ch
         ) : (
           ok?.state !== "refused" && (
             <button type="button" data-autofocus disabled={busy || mustWait(ok)} onClick={() => void save()} className={`${MAIN_BTN} max-lg:flex-1`}>
-              {busy ? "Saving…" : mustWait(ok) ? "Waiting…" : saveLabel}
+              {busy ? "Saving…" : mustWait(ok) ? "Waiting…" : card.card.delivery ? "Allow" : saveLabel}
             </button>
           )
         )}

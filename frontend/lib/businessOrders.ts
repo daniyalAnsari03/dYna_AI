@@ -29,6 +29,8 @@ export type Order = Omit<OrderRow, "person" | "lines" | "items"> & {
   person: Customer | null;
   note: string | null;
   closed_by: string | null;
+  /** goods that are not there; with one of them the order cannot be delivered */
+  short?: { name: string; colour: string | null; ordered: string; there: string; missing: string }[];
   items: Pick<SaleItem, "product_id" | "name" | "qty" | "unit" | "base_qty" | "base_unit" | "price" | "discount" | "net" | "set">[];
 };
 export type OrderForm = {
@@ -70,7 +72,7 @@ export const listAreas = () => tsRequest<Areas>("/business/areas");
 
 /** These only make the card. It is saved with its own Save button. */
 export const checkOrder = (requestId: string, form: OrderForm) => send("orders", requestId, form);
-export const checkStatus = (requestId: string, no: number, body: { status: "delivered" | "cancelled"; paid: number | null; method: Method | null; date: string }) =>
+export const checkStatus = (requestId: string, no: number, body: { link_sale_no?: number; status: "delivered" | "cancelled"; paid: number | null; method: Method | null; date: string }) =>
   send(`orders/order/${no}/status`, requestId, body);
 export const checkRates = (
   requestId: string,

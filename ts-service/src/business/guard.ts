@@ -16,6 +16,13 @@ export function ownCalls(items: readonly Item[]): string[] {
   });
 }
 
+/** What the tools of this run answered, as text. */
+export const outputsOf = (items: readonly Item[]): string[] => items.flatMap((item) => {
+  const output = item.type === "tool_call_output_item" ? (item.rawItem as { output?: unknown } | undefined)?.output : undefined;
+  const text = typeof output === "string" ? output : (output as { text?: unknown } | undefined)?.text;
+  return typeof text === "string" ? [text] : [];
+});
+
 /** Sentences, with the space and the line breaks after them. */
 const sentences = (text: string): string[] => text.match(/[^.!?۔؟\n]+(?:[.!?۔؟]+(?=\s|$)|[.!?۔؟](?=\S)|\n|$)\s*/g) ?? [];
 

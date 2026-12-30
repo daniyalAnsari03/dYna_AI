@@ -4,6 +4,7 @@ import { defineTool } from "../registry.js";
 import { isDay } from "../rules/dates.js";
 import { checkBill as checked } from "../billCheck.js";
 import { ledgerWord, purchaseTable, SUPPLIER_WORDS, supplierLedgerTable } from "../views.js";
+import { problem } from "../problems.js";
 import { choiceOf } from "../said.js";
 import { NOTHING_SAVED, BOOKS, fromStock, HEADS, maybeMoney, method, money, note, page, paymentAmount, per, personId, productId, qty, range, unit } from "./fields.js";
 import { colourWord, sizeWord } from "./goods.js";
@@ -126,7 +127,7 @@ export const getSupplierLedger = defineTool({
 const purchaseLine = {
   product_id: Id.nullable().describe("The product from find_product; null when it is a new product."),
   qty, unit,
-  cost: money("The purchase rate as it was said or written, before the discount of the line."),
+  cost: maybeMoney("The purchase rate as it was said or written, before the discount of the line. null when the person did not say it for this bill: the rate of the records is the one of last time, never fill it in. The app then tells you what to ask."),
   cost_per: per("this purchase rate"),
   discount: maybeMoney("Discount of this line as an amount of money; null when there is none."),
   expiry: Day.nullable().describe("Expiry date of these goods; null when none is written."),
@@ -171,6 +172,8 @@ export const preparePurchase = defineTool({
   },
   busy: "Making the card",
   card: "purchase",
+  toInput: (input) => (input.items.some((item) => item.cost === null) ? problem("no_rate", "A line has no purchase rate.", "Send the rate of every line. When it was not said or cannot be read, ask for it.")
+    : { ...input, items: input.items.map((item) => ({ ...item, cost: item.cost! })) }),
   sizes: {
     text: "Every size and colour is a line of its own. When it is in the shop, send its product_id from sizes_and_colours. When this size or colour is new, or the whole product is, send new_product with the name of the whole product and the size and colour: " +
       "it joins the product with this name, or starts it. A line that says only '12 pieces, S to XXL' does not say how many of each size: ask, never split it yourself.",

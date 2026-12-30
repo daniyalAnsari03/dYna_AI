@@ -341,8 +341,10 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: `${actor} cancelled sale ${String(details.no)}`, sub: figure(details.total) };
     case "order.created":
       return { title: `${actor} took order ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
+    case "order.linked":
+      return { title: `${actor} linked order ${String(details.no)} to bill ${String(details.sale_no)}`, sub: `${name}, no new sale` };
     case "order.delivered":
-      return { title: `${actor} delivered order ${String(details.no)}`, sub: `sale ${String(details.sale_no)}, ${name}, ${figure(details.total)}` };
+      return { title: `${actor} delivered order ${String(details.no)}`, sub: `sale ${String(details.sale_no)}, ${name}, ${figure(details.bill_total ?? details.total)}` };
     case "order.cancelled":
       return { title: `${actor} cancelled order ${String(details.no)}`, sub: `${name}, ${figure(details.total)}` };
     case "quotation.created":

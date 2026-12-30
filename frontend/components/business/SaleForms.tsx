@@ -26,7 +26,7 @@ import { amount, cash, listProducts, typedNumber, unitsOf, type Product } from "
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Named } from "./DataView";
 import { ChoiceField, NumberField, TextField } from "./forms";
-import { BOX, ErrorLine, IconBox, Row } from "./parts";
+import { BOX, GHOST_BTN, ErrorLine, IconBox, Row } from "./parts";
 import { FIELD, LABEL } from "./SetupFields";
 import { AddSet, SetLines, useSets } from "./SetForms";
 import { AddMore, BackRows, ColourLine, goodsRow, SizedLine } from "./StyleLines";
@@ -510,14 +510,14 @@ export function SaleForm({ person, shopKind, customers, variants = false, curren
 
   const sum = variants ? goodsTotal(lines, picks, kind, special) : null;
   const off = typedNumber(discount) ?? 0;
-  const submit = () => {
+  const submit = (separate = false) => {
     const read = readSale({ customer, kind, lines, sets: picks, discount, part, paid, method, due, date, note, special });
     if ("mistake" in read) checked.setError(read.mistake);
-    else void checked.check((id) => checkSale(id, read.form));
+    else void checked.check((id) => checkSale(id, { ...read.form, separate }));
   };
 
   return (
-    <CheckedForm checked={checked} busy={busy} checkLabel={variants ? "Check the sale" : undefined} onCheck={submit}>
+    <CheckedForm checked={checked} busy={busy} checkLabel={variants ? "Check the sale" : undefined} onCheck={() => submit()}>
       {customers && <CustomerField customer={customer} label="Customer (empty if no name)" onPick={setCustomer} />}
       <LinesField lines={lines} setLines={setLines} kind={kind} special={special} onPick={() => checked.setError(null)} variants={variants} currency={currency} picks={picks} setPicks={setPicks} />
       {shopKind === "both" && (
@@ -552,6 +552,11 @@ export function SaleForm({ person, shopKind, customers, variants = false, curren
       )}
       <TextField label="Note on the bill" value={note} maxLength={300} onChange={setNote} />
       <LiveTotal total={sum === null || Number.isNaN(off) ? null : sum - off} currency={currency} />
+      {checked.conflict === "check_order" && (
+        <button type="button" disabled={busy} className={GHOST_BTN} onClick={() => submit(true)}>
+          Check as a separate sale
+        </button>
+      )}
     </CheckedForm>
   );
 }

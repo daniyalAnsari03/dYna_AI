@@ -127,6 +127,8 @@ export async function importFile(input: ImportInput, desk: Desk): Promise<Worked
   problems.sort((a, b) => a.line - b.line);
   const fresh = styles.filter((one) => one.old === null);
   const card = emptyCard("Add these products?", file.name);
+  const added = items.length + fresh.length;
+  card.goods = added > 0 ? `${qty(added)} ${added === 1 ? "product was" : "products were"}` : `${qty(cells.length)} ${cells.length === 1 ? "size or colour was" : "sizes and colours were"}`;
   if (items.length + fresh.length > 0) card.lines.push({ label: "New products", value: qty(items.length + fresh.length) });
   if (cells.length > 0) card.lines.push({ label: "New sizes and colours", value: qty(cells.length) });
   if (known > 0) card.lines.push({ label: "Already in the shop, left as they are", value: qty(known) });

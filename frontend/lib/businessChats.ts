@@ -3,6 +3,7 @@ import { businessErrorCode, businessErrorMessage } from "./businessApi";
 import { askFor } from "./businessWatch";
 import {
   allowCard,
+  changeDeliveryRate,
   ask,
   deleteChat,
   denyCard,
@@ -368,6 +369,20 @@ export async function askInChat(chatId: string, card: ShownCard): Promise<string
   try {
     const { card: next } = await askFor(card);
     if (mine === era) putCard(chatId, next);
+    return null;
+  } catch (error) {
+    return mine === era ? businessErrorMessage(error) : null;
+  }
+}
+
+/** A price choice swaps the unsaved card in place. Saving still requires Allow. */
+export async function changeChatRate(chatId: string, card: ShownCard, rate: "retail" | "wholesale") {
+  const mine = era;
+  try {
+    const next = await changeDeliveryRate(card, rate);
+    if (mine === era) put(chatId, chat => ({ ...chat, turns: chat.turns.map(turn => ({
+      ...turn, cards: turn.cards.map(item => item.id === card.id ? next.card : item),
+    })) }));
     return null;
   } catch (error) {
     return mine === era ? businessErrorMessage(error) : null;

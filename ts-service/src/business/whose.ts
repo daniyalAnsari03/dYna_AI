@@ -71,7 +71,9 @@ export async function ownersFor(run: Run, asked: string | null): Promise<{ peopl
     }
     if (said.length === 0) return { people: exact, from: "message" };
     const both = said.flat().filter((one) => exact.some((row) => row.id === one.id));
-    if (both.length === 0) return problem("other_customer", `The message is about ${names(said.flat())}, not about ${names(exact)}, so nothing was made.`, `Call the tool again with the customer of the message: ${names(said.flat())}.`);
+    // a customer can be named in passing: it stops once, and the same call after that counts
+    if (both.length === 0 && !run.mentions.once(`paper of ${wanted}`)) return { people: exact, from: "message" };
+    if (both.length === 0) return problem("other_customer", `The message is about ${names(said.flat())}, not about ${names(exact)}, so nothing was made.`, `Call the tool again with the customer of the message: ${names(said.flat())}. Only when the person really asked for the paper of ${names(exact)}, call it again exactly as before.`);
     return { people: both, from: "message" };
   }
   if (said.length > 1) return problem("several_customers", `The message names ${names(said.flat())}.`, "Call the tool once for each of them whose paper is wanted, with the name in customer.");

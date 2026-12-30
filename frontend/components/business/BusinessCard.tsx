@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
 import { STEP_MOTION } from "@/components/chat/constants";
 import Icon from "@/components/ui/icons";
-import { askInChat, decide, isRenewed, putCard } from "@/lib/businessChats";
+import { askInChat, changeChatRate, decide, isRenewed, putCard } from "@/lib/businessChats";
 import { canAsk, mustWait } from "@/lib/businessWatch";
 import type { CardState, ShownCard } from "@/lib/businessWork";
 import { BillRow } from "./BillRow";
@@ -77,7 +77,7 @@ const SMALL = "max-lg:!h-[38px] max-lg:flex-1 max-lg:!rounded-[19px] max-lg:!tex
 /** A card of the chat. Nothing is saved before Allow; afterwards it folds to one line. */
 export default function BusinessCard({ chatId, shown }: { chatId: string; shown: ShownCard }) {
   const reducedMotion = useReducedMotion();
-  const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
+  const [busy, setBusy] = useState<"allow" | "deny" | "rate" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState(false);
   const { card, state, ok } = shown;
@@ -90,6 +90,14 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
   const category = card.lines.find((line) => line.label === "Category")?.value;
 
   useAnswer(shown, (next) => putCard(chatId, next));
+
+  const choose = async (rate: "retail" | "wholesale") => {
+    if (busy || !open) return;
+    setBusy("rate");
+    setError(null);
+    setError(await changeChatRate(chatId, shown, rate));
+    setBusy(null);
+  };
 
   const press = async (allow: boolean) => {
     setBusy(allow ? "allow" : "deny");
@@ -141,7 +149,7 @@ export default function BusinessCard({ chatId, shown }: { chatId: string; shown:
             </div>
           )}
           <div className="border-t border-card-line">
-            <CardContent card={card} headed={!open || card.name !== null} />
+            <CardContent card={card} headed={!open || card.name !== null} pickRate={open ? choose : undefined} busy={busy !== null} />
           </div>
           {open && (
             <div className="biz-foot">

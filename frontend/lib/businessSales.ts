@@ -46,6 +46,7 @@ export type SaleItem = {
 };
 export type InSet = { id: string; no: number; name: string; qty: number; price: number };
 export type Sale = {
+  order_no?: number | null;
   no: number;
   kind: "sale" | "return";
   day: string;
@@ -94,6 +95,7 @@ export const METHODS = [
 ] as const;
 export type Method = (typeof METHODS)[number]["method"];
 export type SaleForm = {
+  separate?: boolean;
   person_id: string | null;
   price_kind: "retail" | "wholesale";
   items: { product_id: string; qty: number; unit: string; price: number | null; discount: number | null }[];

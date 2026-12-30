@@ -46,7 +46,17 @@ export function kindsIn(text: string): { wholesale: boolean; retail: boolean } {
   const retail = RETAIL.test(text) || words.some((word) => word.startsWith("r") && word !== "retain" && word.length >= 5 && apart(word, "retail") <= 1);
   return { wholesale, retail };
 }
-type Heard = Pick<Run, "job">;
+type Heard = Pick<Run, "job"> & Partial<Pick<Run, "asked">>;
+/** The app asked for the stock or the thaan: then the newest message is the answer, in whatever words. */
+const STOCK_ASKED = /(?<!\p{L})(?:stock|thaa?ns?|old|new|purana|puran[ei]|nay[ae]|naye|purchase rate)(?!\p{L})/iu;
+const stockAnswered = ({ asked = "" }: Heard) => /[?؟]/.test(asked) && STOCK_ASKED.test(asked);
+
+/**
+ * A list of words that does not know a spelling must not stop a right card: the model looks once more, and the same call
+ * after that counts. null: nothing is wrong, or it was looked at already.
+ */
+export const lookAgain = (run: Pick<Run, "mentions">, key: string, found: Problem | null): Problem | null =>
+  (found === null || !run.mentions.once(key) ? null : { ...found, next: `${found.next} When the person did say it, in words that the app did not understand, call the tool again exactly as before.` });
 
 /**
  * The newest word about it wins; both in one message leaves it to the model. null: nobody said it.
@@ -69,9 +79,12 @@ const saidNumber = (run: Heard, value: number) => wasCounted(run.job, value) || 
 export function choiceOf(run: Heard, sent: { which: "old" | "new" | null; rate: number | null; thaan_gaz: number | null } | null | undefined): StockChoice | null {
   if (sent === null || sent === undefined) return null;
   const word = (pattern: RegExp) => recent(run).some((text) => pattern.test(text));
-  const which = sent.which !== null && word(sent.which === "new" ? NEW : OLD) ? sent.which : null;
-  const rate = sent.rate !== null && saidNumber(run, sent.rate) ? sent.rate : null;
-  const thaan_gaz = sent.thaan_gaz !== null && (sent.thaan_gaz === 0 ? word(/khul|loose|divid|bagh?air|without|tukr|کھل|खुल/iu) : saidNumber(run, sent.thaan_gaz)) ? sent.thaan_gaz : null;
+  const answered = stockAnswered(run);
+  const newest = run.job.at(-1) ?? "";
+  const other = (which: "old" | "new") => (which === "new" ? OLD : NEW).test(newest) && !(which === "new" ? NEW : OLD).test(newest);
+  const which = sent.which !== null && (word(sent.which === "new" ? NEW : OLD) || (answered && !other(sent.which))) ? sent.which : null;
+  const rate = sent.rate !== null && (answered || saidNumber(run, sent.rate)) ? sent.rate : null;
+  const thaan_gaz = sent.thaan_gaz !== null && (answered || (sent.thaan_gaz === 0 ? word(/khul|loose|divid|bagh?air|without|tukr|کھل|खुल/iu) : saidNumber(run, sent.thaan_gaz))) ? sent.thaan_gaz : null;
   return which === null && rate === null && thaan_gaz === null ? null : { which, rate, thaan_gaz };
 }
 
@@ -114,6 +127,8 @@ export function thaansSaid({ work }: Pick<Run, "work">, lines: readonly Line[], 
   const count = whole.length > 0 ? roundQty(whole.reduce((sum, line) => sum + line.qty, 0)) : lines.length;
   const numbers = texts.flatMap((text) => [...text.matchAll(SAID_THAAN)].map((hit) => (hit[2] === undefined ? Number(hit[1] ?? hit[3]) : COUNTS[hit[2].toLowerCase()]!)));
   const said = roundQty(numbers.reduce((sum, one) => sum + one, 0));
-  const fits = numbers.length === 0 || numbers.includes(count) || said === count;
+  // "3 nahi, 2": the newest message has the number of the card, so it is the right one
+  const corrected = new RegExp(`(?<![\\d.,])${String(count).replace(".", "\\.")}(?![\\d.,]*\\d)`).test(texts.at(-1) ?? "");
+  const fits = corrected || numbers.length === 0 || numbers.includes(count) || said === count;
   return { lost: whole.length === 0 && !/thaa?n|roll/i.test(note ?? ""), other_count: fits ? null : { said: numbers.at(-1)!, on_the_card: count } };
 }

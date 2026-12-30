@@ -5,6 +5,7 @@ import { colourIn, coloursIn, joined } from "@/lib/businessStyles";
 import type { Card, Cell } from "@/lib/businessWork";
 import { CellText, DataTable, Named } from "./DataView";
 import { Pill } from "./parts";
+import { DeliveryRates, DeliveryTable, DeliveryStock, type PickRate } from "./DeliveryCardParts";
 
 /** What will be saved: the server wrote every word and figure of it. This file only gives it its look. */
 
@@ -186,9 +187,9 @@ export function lineColours(label: string, value: CardLine["value"]): string[] {
 }
 
 /** headed: the name and the category already stand above */
-export function CardContent({ card, headed = false }: { card: Card; headed?: boolean }) {
+export function CardContent({ card, headed = false, pickRate, busy = false }: { card: Card; headed?: boolean; pickRate?: PickRate | undefined; busy?: boolean }) {
   const { name, table, total, warnings } = card;
-  const one = oneProduct(table);
+  const one = card.delivery ? null : oneProduct(table);
   const colours = colourBoxes(table);
   const prices = priceBoxes(card.lines);
   const names = colours?.map((box) => box.colour).join(", ");
@@ -207,13 +208,13 @@ export function CardContent({ card, headed = false }: { card: Card; headed?: boo
   const end = total ?? all.find((line) => line.label.startsWith("Still with ")) ?? null;
   const lines = all.filter((line) => line !== end);
   return (
-    <div className="biz-body">
+    <div className={card.delivery ? "biz-body biz-delivery" : "biz-body"}>
       {!headed && name !== null && <p className="biz-strong"><Named name={name} /></p>}
       {one !== null && <ProductBox name={one.name} colour={card.colours?.[0] ?? null} what={one.what} figure={one.figure} />}
       {colours !== null && <ColourBoxes boxes={colours} what={table!.columns[1]!.label} unit={wordOf(card, "Unit")} />}
       {one === null && colours === null && table !== null && (
         <div className="biz-frame">
-          <DataTable columns={table.columns} rows={table.rows} colours={card.colours?.map((colour) => (colour === null ? [] : [colour]))} label={card.title} />
+          {card.delivery ? <DeliveryTable card={card} table={table} /> : <DataTable columns={table.columns} rows={table.rows} colours={card.colours?.map((colour) => (colour === null ? [] : [colour]))} label={card.title} />}
           {table.more > 0 && <p className="biz-sub border-t border-input-line px-[17px] py-2.5">and {table.more} more</p>}
         </div>
       )}
@@ -231,11 +232,15 @@ export function CardContent({ card, headed = false }: { card: Card; headed?: boo
       )}
       {lines.length > 0 && (
         <dl className="biz-frame biz-rows">
-          {lines.map(({ label, value }, index) => (
+          {lines.map(({ label, value }, index) => card.delivery && /, (?:old |new )?stock, /i.test(label) ? (
+            <DeliveryStock key={index} label={label} value={value} />
+          ) : (
             <div key={index}>
               <dt><Named name={label} /></dt>
               <dd className={isOwed(label, value) ? "text-bad" : ""}>
-                <Named name={label} colours={lineColours(label, value)}><CellText value={value} /></Named>
+                {card.delivery && label === "Rate" && pickRate
+                  ? <DeliveryRates rate={card.delivery.rate} pick={pickRate} busy={busy} />
+                  : <Named name={label} colours={lineColours(label, value)}><CellText value={value} /></Named>}
               </dd>
             </div>
           ))}

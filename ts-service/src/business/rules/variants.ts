@@ -59,6 +59,16 @@ export function manyName(items: readonly { style?: string; name: string; size?: 
   if (items.length > 6) return `${first.style ?? first.name} (${items.length} sizes and colours)`;
   return `${first.style ?? first.name}: ${items.map((item) => partText({ colour: item.colour ?? null, size: item.size ?? null }).replace(", ", " ")).join(", ")}`;
 }
+/** The goods of a card in the words of the shop: one product in 6 colours is one product. "Dohra Satan in 6 colours", "3 products" */
+export function goodsText(items: readonly { style_id?: string; style?: string; name: string; size?: string | null; colour?: string | null }[]): string {
+  const products = new Set(items.map((item, at) => item.style_id ?? at)).size;
+  const [first] = items;
+  if (first === undefined || items.length === 1) return first?.name ?? "";
+  if (products > 1) return `${products} products`;
+  const many = (of: "size" | "colour") => new Set(items.map((item) => item[of] ?? "")).size;
+  const [sizes, colours] = [many("size"), many("colour")];
+  return `${first.style ?? first.name} in ${items.length} ${sizes === 1 ? "colours" : colours === 1 ? "sizes" : "sizes and colours"}`;
+}
 /** "Blue XL, Black S and 3 more" */
 export function partsText(parts: readonly { colour: string | null; size: string | null }[]): string {
   const words = parts.map((part) => partText(part).replace(", ", " "));

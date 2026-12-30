@@ -1,10 +1,11 @@
+import { inFull, sameBones } from "./rules/shortWords.js";
 import { z } from "zod";
 import { COMMON, wasCounted } from "./mentions.js";
 import { dayAsked, goodsIn, NO_DAY, noneNamed, ORDER, SALE, strangeGoods } from "./orderTalk.js";
 import { paperOf } from "./paper.js";
 import { isProblem, problem, type Problem } from "./problems.js";
 import type { Run } from "./registry.js";
-import { daysIn } from "./rules/sayDays.js";
+import { datesOf, daysIn } from "./rules/sayDays.js";
 import { shortDay } from "./rules/dates.js";
 import { costPerBase } from "./rules/per.js";
 import { findUnit } from "./rules/units.js";
@@ -30,7 +31,7 @@ const TRADE: readonly DraftKind[] = ["sale", "order", "quotation", "given_sold",
 const FAMILIES: readonly (readonly DraftKind[])[] = [TRADE, ["expense", "expenses"], ["prices", "buy_price"]];
 const familyOf = (kind: DraftKind): readonly DraftKind[] => FAMILIES.find((family) => family.includes(kind)) ?? [kind];
 
-type Key = "customer" | "supplier" | "person" | "staff" | "goods" | "price_kind" | "day" | "payment" | "method" | "refund" | "settle" | "reason" | "amount" | "limit";
+type Key = "cost" | "customer" | "supplier" | "person" | "staff" | "goods" | "price_kind" | "day" | "payment" | "method" | "refund" | "settle" | "reason" | "amount" | "limit";
 type Leave = { field: string; is: "day" | "number"; /** what stands there when nothing was said */ usual: "null" | "today" };
 /** What the form of a tool says about its values. */
 export type Rule = {
@@ -59,6 +60,7 @@ export function ruleOf(agents: readonly string[], input: z.ZodRawShape): Rule {
     ...(has("person_id") || has("person_ids") ? [who as Key] : []),
     ...(has("employee_id") ? ["staff" as const] : []),
     ...((agent === "sales" || agent === "purchase") && "product_id" in lines && !has("sale_no") && !has("purchase_no") ? ["goods" as const] : []),
+    ...(agent === "purchase" && "product_id" in lines && "cost" in lines ? ["cost" as const] : []),
     ...(["price_kind", "payment", "method", "refund", "settle"] as const).filter((name) => choice(name) && usualOf(input[name]) === null),
     ...(choice("wanted") || (has("date") && empty(fields.date!)) ? ["day" as const] : []),
     ...(has("reason") && fields.reason!.enum === undefined ? ["reason" as const] : []),
@@ -91,6 +93,7 @@ const WHAT: Record<Key, { words: string; ask: string }> = {
   staff: { words: "which person of the staff", ask: "which person of the staff" },
   person: { words: "which customer or supplier", ask: "which customer or supplier" },
   goods: { words: "which goods, with their colour and size", ask: "which product, and which colour when it has colours" },
+  cost: { words: "the purchase rate, or that it is the same as before", ask: "at which purchase rate" },
   price_kind: { words: "wholesale or retail", ask: "wholesale or retail" },
   day: { words: "the day, or that no day is needed", ask: "for which day; no day, or today, is a fine answer" },
   payment: { words: "paid, a part, or on credit", ask: "paid, or on credit" },
@@ -113,7 +116,7 @@ export const saidSample = ({ ask }: Rule, words: Record<string, string>): Record
 
 const plain = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").replace(/(.)\1+/gu, "$1");
 const wordsOf = (text: string) => (text.match(/[\p{L}\p{N}]+/gu) ?? []);
-const close = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 5 && apart(a, b) <= (Math.min(a.length, b.length) >= 8 ? 2 : 1));
+const close = (a: string, b: string) => a === b || sameBones(a, b) || (Math.min(a.length, b.length) >= 5 && apart(a, b) <= (Math.min(a.length, b.length) >= 8 ? 2 : 1));
 const isName = (word: string) => word.length >= 3 && !/^\d/.test(word) && !URDU.has(word) && !ENGLISH.has(word) && !COMMON.has(word);
 
 /** "The same day", "wohi rate", "usi ka": then the earlier request is meant. */
@@ -257,9 +260,15 @@ const WAYS: Record<string, RegExp> = {
   easypaisa: /easy ?pais/iu, jazzcash: /jazz ?cash/iu, cheque: /(?<!\p{L})(?:cheque|check|chq)(?!\p{L})|چیک|चेक/iu, credit: CREDIT, money: FULL,
 };
 /** A mistake is reason enough, in whatever words it was said. */
-const REASON = /(?<!\p{L})(?:g[h]?al[a]?t\p{L}*|wrong\p{L}*|mistake\p{L}*|error|twice|double|duplicate|do ?ba+r|dobara|because|kyu?n ?k[eiy]|nahi (?:chahiye|liya|lia|aya|aaya)|no longer|changed)(?!\p{L})|غلط|गलत/iu;
+const REASON = /(?<!\p{L})(?:gh?a?la?t\p{L}*|wrong\p{L}*|mistake\p{L}*|error|twice|double|duplicate|do ?ba+r|dobara|because|kyu?n ?k[eiy]|nahi (?:chahiye|liya|lia|aya|aaya)|no longer|changed)(?!\p{L})|غلط|गलत/iu;
 /** "Take the day off": then no day is wanted. */
 const NO_MORE = /(?<!\p{L})(?:hata\p{L}*|remove|khatam|clear|take (?:it |the \p{L}+ )?off|nikal\p{L}*)(?!\p{L})|ہٹا|हटा/iu;
+/** "At the usual rate": then the rate of last time is meant. */
+const AS_BEFORE = /(?<!\p{L})(?:usual|puran\p{L}{0,2}|pichl\p{L}{1,2}|pehl\p{L}{1,2}|last)\s+(?:wa?l\p{L}*\s+)?(?:rate|ret|price|bhao|bhaw)(?!\p{L})/iu;
+/** What is done, not why. */
+const COMMAND = /^(?:cancel\p{L}*|kans\p{L}*|hata\p{L}*|remove|delete|undo|krd[oe]|kard[oe]|ka?r|ka?ro|do|de|den|dena|dain|dijiye|please|plz|bill|sale|order|purchase|payment|number|no|wal[aei]|is|us|isk[oaei]|usk[oaei]|ye|yeh|wo|woh|ko|ka|ki|ke)$/iu;
+/** Something is taken back or taken away. */
+const UNDO = /(?<!\p{L})(?:cancel\p{L}*|c[ae]?nc[ei]?l\p{L}*|kans\p{L}*|hata\p{L}*|remove|delete|undo|void|rever[st]\p{L}*|nika*l(?:o|\s+(?:do|de|den|dain|dijiye))|chh?or+\p{L}*|rehne|rhne|laut\p{L}*|roll\s?back|take\s+back|galat|na\s+kr[on]|mita\p{L}*|khat[ae]?m|wapa?s|wps|return|gh?a?la?t\p{L}*|wrong\p{L}*|mistake|dobara|do\s+(?:dafa|baar|bar)|double|duplicate|nahi+n?|nhi)(?!\p{L})|کینسل|منسوخ|ہٹا|غلط|واپس|نکال|वापस|गलत|ग़लत|निकाल|कैंसल|कैंसिल|रद्द|हटा/iu;
 const NO_LIMIT = /(?<!\p{L})(?:no|koi|bina|without|remove|hata\p{L}*|khatam|unlimited)(?!\p{L})/iu;
 const count = (texts: readonly string[], value: number) => texts.some((text) => wasCounted([text], value)) || texts.some((text) => /[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F]|(?<!\p{L})(?:derh|dhai|sawa|paune|pone|hazaa?r|sau|lakh|half|aadh\p{L})(?!\p{L})/iu.test(text));
 
@@ -270,8 +279,6 @@ export type Settled = {
   input: Input;
   /** what the person has to be asked */
   missing: string[];
-  /** values of the model that nobody said; the card has the custom of the shop instead */
-  taken: Record<string, string>;
 };
 
 /**
@@ -281,31 +288,43 @@ export type Settled = {
 export async function settle(tool: string, rule: Rule, raw: Input, words: Record<string, string | null> | null, run: Run, request: Request): Promise<Settled | Problem> {
   const input = { ...raw };
   const missing: Key[] = [];
-  const taken: Record<string, string> = {};
-  const newest = run.said;
+  const newest = inFull(run.said);
   // "haan" to "Aaj, cash se likh dun?" says both
   const agreed = YES.test(newest) && /[?؟]/.test(run.asked) ? [run.asked] : [];
-  const texts = [...agreed, ...request.texts];
+  const texts = [...agreed, ...request.texts].map(inFull);
   const back = POINTS.test(newest);
-  const all = back ? [...run.heard, ...texts] : texts;
+  const all = back ? [...run.heard.map(inFull), ...texts] : texts;
   // a whole long message proves nothing about one value of it
-  const quoted = (key: Key) => spoken(words?.[key], all) && (words![key]!.trim().split(/\s+/).length <= 8 || key === "reason" || key === "goods");
+  // an answer to the question of the app is proof enough, in whatever words
+  const answers = (key: Key) => /[?؟]/.test(run.asked) && spoken(words?.[key], [newest]);
+  const quoted = (key: Key) => answers(key) || (spoken(words?.[key], all) && (words![key]!.trim().split(/\s+/).length <= 8 || key === "reason" || key === "goods"));
+  /** the quote holds a word of its own: more than numbers, small words, and the names that were quoted for other values */
+  const tells = (key: Key) => answers(key) || (quoted(key) && wordsOf(words![key]!.toLowerCase()).some((word) => word.length >= 2 && !/^\d/.test(word) && !URDU.has(word) && !ENGLISH.has(word) && !COMMON.has(word) && !COMMAND.test(word)
+    && !(["customer", "supplier", "person", "staff", "goods"] as const).some((other) => other !== key && typeof words![other] === "string" && wordsOf(words![other]!).some((one) => plain(one) === plain(word)))));
+  /**
+   * Words that do not fit a value the model chose itself: it looks once more, and the same value after that counts. A list
+   * of words can miss a spelling, so it never changes a value and never stops the same card twice.
+   */
+  const doubt = (key: string, made: Problem): Problem | null => (run.mentions.once(`${tool} ${String(input.person_id ?? input.employee_id ?? input.sale_no ?? "")} ${key}`) ? made : null);
   const asks = (key: Key) => rule.ask.includes(key);
   const need = (key: Key) => { if (!missing.includes(key)) missing.push(key); };
   /** the figures of this request; a sum that is worked out from them, or stands in the records, was not taken from another job */
-  const before = run.heard.filter((text) => !texts.includes(text));
+  const before = run.heard.map(inFull).filter((text) => !texts.includes(text));
   const borrowed = (value: number) => !count(all, value) && !run.read.has(value) && (before.some((text) => figures(text).has(value)) || !all.some((text) => /\p{N}/u.test(text) || count([text], value)));
   // the open card holds the value already
   if (run.corrects) {
     const left = Object.entries(input).filter(([, value]) => value === "not_said").map(([name]) => name).filter((name) => (name === "price_kind" ? run.kept === null : name === "wanted" ? run.dayOfCard !== null : true));
     if (left.length > 0 && run.openCard !== null) return problem("left_out", `The open card has ${left.join(", ")} already, so not_said would change it. No card was made.`, `Call the tool again with every value of the open card that the person did not change. The open card says: ${run.openCard}`);
   }
+  // doubts about small values: when something is asked anyway, they can wait for the answer
+  const later: (() => Problem | null)[] = [];
   for (const [name, value] of Object.entries(rule.usual)) {
     const sent = input[name];
     if (sent === null || sent === undefined || run.corrects) continue;
-    if (!all.some((text) => WAYS[String(sent)]?.test(text)) && !request.file) {
-      if (sent !== "not_said" && sent !== value) taken[name] = value;
-      input[name] = value;
+    if (sent === "not_said") input[name] = value;
+    else if (sent !== value && !request.file && !all.some((text) => WAYS[String(sent)]?.test(text)) && !(name in WHAT && tells(name as Key))) {
+      later.push(() => doubt(`${name} ${String(sent)}`, problem("nobody_said", `Nobody said ${name} ${String(sent)} for this job. No card was made.`,
+        `Call the tool again with not_said there; the card then has ${value}, the custom of the shop. When the person did say it, in words that the app did not understand, call it again exactly as before.`)));
     }
   }
 
@@ -317,18 +336,24 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
     // "eid par": words that the app does not know, but the person said them
     return key !== null && quoted(key) && !kindsIn(words![key]!).wholesale && !kindsIn(words![key]!).retail && !NO_DAY.test(words![key]!) ? true : "none";
   };
-  const wrongDay = (day: string) => problem("other_day", `The person named a day, but not ${shortDay(day)}. No card was made.`, `Work the day out again from their words; today is ${run.today}. When their day belongs to something else, the day of this card was not said: leave it out.`);
+  const wrongDay = (day: string) => problem("other_day", `The person named a day, but not ${shortDay(day)}. No card was made.`, `Work the day out again from their words; today is ${run.today}.${meant(all, run.today)} When their day belongs to something else, the day of this card was not said: leave it out.`);
 
   if (typeof input.price_kind === "string") {
     const sent = input.price_kind as "retail" | "wholesale" | "not_said";
     const now = kindsIn(newest);
     const only = agreed.map(kindsIn).find((one) => one.retail !== one.wholesale);
+    const own = sent !== "not_said" && tells("price_kind");
     const read = sent === "not_said" ? now.wholesale ? "wholesale" : "retail" : sent;
     const said = run.kept !== null && !now.wholesale && !now.retail ? run.kept
-      : priceKind({ work: request.texts }, read) ?? (only === undefined ? null : only.wholesale ? "wholesale" : "retail") ?? (back ? priceKind({ work: run.heard }, read) : null) ?? (request.file && sent !== "not_said" ? sent : null);
+      : priceKind({ work: request.texts }, read) ?? (only === undefined ? null : only.wholesale ? "wholesale" : "retail") ?? (back ? priceKind({ work: run.heard }, read) : null) ?? ((request.file && sent !== "not_said") || own ? sent : null);
     // both words in one message and no choice of the model: it is still open
     if (said === null || (sent === "not_said" && now.wholesale && now.retail)) need("price_kind");
-    input.price_kind = said ?? "retail";
+    else if (sent !== "not_said" && sent !== said) {
+      const stop = doubt(`rate ${sent}`, problem("other_rate", `The card would be ${sent}, and ${run.kept === said ? "the open card is" : "the newest words about it say"} ${said}. No card was made.`,
+        `Read the messages again. Call the tool with ${said}, or with ${sent} again when the person really changed it.`));
+      if (stop !== null) return stop;
+    }
+    input.price_kind = sent === "not_said" ? said ?? "retail" : sent;
   }
 
   if (typeof input.payment === "string") {
@@ -336,7 +361,8 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
     const paid = rest.paid as number | null;
     const share = (rest.paid_percent ?? null) as number | null;
     const walkIn = tool === "prepare_sale" && rest.person_id === null;
-    const open = tool === "prepare_order_status" && rest.status === "cancelled";
+    // a cancelled order takes no money, and a bill that is only linked has its payment already
+    const open = tool === "prepare_order_status" && (rest.status === "cancelled" || (rest.link_sale_no ?? null) !== null);
     const part = (paid !== null && paid > 0) || share !== null;
     const fits = payment === "part" || part ? all.some((text) => SHARE.test(text)) : payment === "on_credit" ? all.some((text) => CREDIT.test(text)) : all.some((text) => FULL.test(text) || gavePaid(text));
     const own = quoted("payment") && ![FULL, CREDIT, GAVE].some((known) => known.test(words!.payment!));
@@ -358,22 +384,27 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
     delete input.wanted;
     if (wanted !== "day" || day === null) {
       if (run.corrects) {
-        if (wanted !== "no_day" && run.dayOfCard !== null) return problem("day_left_out", `The open card says ${run.dayOfCard}, and the new one has no day. No card was made.`, `Send that day in ${field}, or wanted no_day when the person wants no day any more.`);
+        if (wanted !== "no_day" && run.dayOfCard !== null && run.mentions.once("day of the open card")) return problem("day_left_out", `The open card says ${run.dayOfCard}, and the new one has no day. No card was made.`, `Send that day in ${field}, or wanted no_day when the person wants no day any more.`);
       } else if (!request.file && !texts.some((text) => NO_DAY.test(text)) && !(wanted === "no_day" && texts.some((text) => NO_MORE.test(text))) && !(wanted === "no_day" && quoted("day")) && !dayAsked(run, request)) need("day");
       input[field] = null;
     } else if (!run.corrects && !request.file) {
       const fits = dayFits(day, "day");
-      if (fits === "other") return wrongDay(day);
-      if (fits === "none") {
-        if (!dayAsked(run, request)) need("day");
-        input[field] = null;
+      const stop = fits === "other" ? doubt(`day ${day}`, wrongDay(day)) : null;
+      if (stop !== null) return stop;
+      if (fits === "none" && !answers("day")) {
+        if (!dayAsked(run, request)) { need("day"); input[field] = null; }
+        else {
+          const again = doubt(`day ${day}`, problem("not_said", `Nobody named ${shortDay(day)}. No card was made.`, "Call the tool again with wanted no_day. When the person did name this day, in words that the app did not understand, call it again exactly as before."));
+          if (again !== null) return again;
+        }
       }
     }
   } else if (asks("day") && !run.corrects) {
     const day = (input.date as string | null) ?? null;
     const fits = day === null ? dayFits(run.today, null) : dayFits(day, "day");
-    if (day !== null && fits === "other") return wrongDay(day);
-    if (fits !== true) need("day");
+    const stop = day !== null && fits === "other" ? doubt(`day ${day}`, wrongDay(day)) : null;
+    if (stop !== null) return stop;
+    if (day === null ? fits !== true : fits === "none") need("day");
     input.date = day ?? run.today;
   } else if (asks("day")) input.date ??= run.today;
 
@@ -389,61 +420,98 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
   // no day at all: the custom of the shop is today, unless a day was named
   for (const { field, usual } of rule.leave) {
     if (usual !== "today" || (input[field] ?? null) !== null) continue;
-    if (!run.corrects && !request.file && dayFits(run.today, null) === "other") return problem("other_day", "The person named a day, and the card has none. No card was made.", `Work the day out from their words and send it in ${field}; today is ${run.today}. When their day belongs to something else, send today.`);
+    const stop = !run.corrects && !request.file && dayFits(run.today, null) === "other"
+      ? doubt("no day", problem("other_day", "The person named a day, and the card has none. No card was made.", `Work the day out from their words and send it in ${field}; today is ${run.today}.${meant(all, run.today)} When their day belongs to something else, send today.`)) : null;
+    if (stop !== null) return stop;
     input[field] = run.today;
   }
   if (!run.corrects && !request.file) {
     const people = [input.person_id, input.employee_id, ...(Array.isArray(input.person_ids) ? input.person_ids : [])].filter((id): id is string => typeof id === "string");
     // another one was named: that is no question for the person, only the wrong id
     const other = request.who !== null && !back && people.length > 0 && rule.ask.some((key) => ["customer", "supplier", "person", "staff"].includes(key)) && people.every((id) => !personSaid(run, request, id, all, null));
-    if (other) return problem("other_person", `This job is about ${[...request.who!.names].slice(0, 3).join(", ")}, and the card would be for somebody else. No card was made.`, "Look that name up and call the tool again with the id of that person. When the name fits nobody, say so and ask who is meant.");
-    for (const key of ["customer", "supplier", "person", "staff"] as const) if (asks(key) && people.some((id) => !personSaid(run, request, id, all, quoted(key) ? words![key]! : null))) need(key);
-    if (asks("goods") && Array.isArray(input.items) && (await strangeGoods(run, (input.items as { product_id?: string | null }[]).map((item) => item.product_id), words?.goods ?? null, request.texts)).length > 0) need("goods");
+    const stop = other ? doubt(`person ${people.join(" ")}`, problem("other_person", `This job is about ${[...request.who!.names].slice(0, 3).join(", ")}, and the card would be for somebody else. No card was made.`, "Look that name up and call the tool again with the id of that person. When the name fits nobody, say so and ask who is meant. When the person did mean this one, call it again exactly as before.")) : null;
+    if (stop !== null) return stop;
+    for (const key of ["customer", "supplier", "person", "staff"] as const) if (asks(key) && !other && people.some((id) => !personSaid(run, request, id, all, quoted(key) ? words![key]! : null))) need(key);
+    if (asks("goods") && Array.isArray(input.items) && (await strangeGoods(run, (input.items as { product_id?: string | null }[]).map((item) => item.product_id), words?.goods ?? null, request.texts)).length > 0 && !answers("goods")) need("goods");
     if (rule.about === "goods" && !back && request.who !== null) {
       // another product was named: only the wrong id, nothing to ask
       const ids = [input.product_id, ...(Array.isArray(input.items) ? (input.items as { product_id?: unknown }[]).map((item) => item.product_id) : [])];
-      if (await noneNamed(run, ids.filter((id): id is string => typeof id === "string"), all, request.who.ids)) return problem("other_goods", `This job is about ${[...request.who.names].slice(0, 3).join(", ")}, and the card would change something else. No card was made.`, "Look that name up and call the tool again with its id. When the person means these goods by another word, ask which ones are meant.");
+      const goods = ids.filter((id): id is string => typeof id === "string");
+      // "dettol ab nahi rakhenge" after a word about Panadol: the goods of the newest message count, when it names some
+      const newestOnly = goods.length > 0 && (await goodsIn(run, [newest])).length > 0;
+      const wrong = await noneNamed(run, goods, newestOnly ? [newest] : all, request.who.ids) ? doubt(`goods ${goods.join(" ")}`, problem("other_goods", `This job is about ${[...request.who.names].slice(0, 3).join(", ")}, and the card would change something else. No card was made.`, "Look that name up and call the tool again with its id. When the person means these goods by another word, call it again exactly as before.")) : null;
+      if (wrong !== null) return wrong;
     }
-    if (asks("amount") && typeof input.amount === "number" && borrowed(input.amount)) need("amount");
-    if (asks("reason") && !quoted("reason") && !texts.some((text) => REASON.test(text) || CORRECTS.test(text)) && request.texts.join(" ").split(/\s+/).length <= 6 && !run.hints.wasAsked(`reason ${request.start}`)) need("reason");
-    if (asks("limit") && input.do === "limit" && (input.limit === null ? !texts.some((text) => NO_LIMIT.test(text)) : !count(all, input.limit as number))) need("limit");
+    if (asks("amount") && typeof input.amount === "number" && borrowed(input.amount) && !answers("amount")) need("amount");
+    // the rate that the records hold is the one of last time; what was paid now only the person knows
+    if (asks("cost") && Array.isArray(input.items)) {
+      type Line = { product_id?: string | null; cost?: number | null };
+      const lines = input.items as Line[];
+      const saved = await run.shop.products([...new Set(lines.flatMap((line) => line.product_id ?? []))]);
+      const same = all.some((text) => POINTS.test(text) || AS_BEFORE.test(text)) || answers("cost");
+      const open = (line: Line) => line.cost === null || line.cost === undefined || (!same && !count(all, line.cost) && saved.some((row) => row.id === line.product_id && row.cost === line.cost));
+      if (lines.some(open)) need("cost");
+      // only to see what else the card would need; no card is made without the rate
+      input.items = lines.map((line) => ({ ...line, cost: line.cost ?? 1 }));
+    }
+    // "ghalat ho gaya" about another job is no reason for bill 3: what counts begins where this paper is named
+    const paper = input.sale_no ?? input.order_no ?? input.purchase_no;
+    const from = typeof paper !== "number" ? -1 : request.texts.findIndex((text) => new RegExp(`(?:bill|sale|order|purchase|invoice|quotation|number|no|#)\\W{0,3}${paper}(?!\\d)`, "iu").test(text));
+    const why = from < 0 ? request.texts : request.texts.slice(from);
+    // "cancel" says what is done, not why, also right after a question about something else
+    const command = typeof words?.reason === "string" && wordsOf(words.reason).every((word) => COMMAND.test(word) || /^\d+$/.test(word));
+    if (asks("reason") && (command || !tells("reason")) && ![...agreed, ...why].some((text) => REASON.test(text) || CORRECTS.test(text)) && why.join(" ").split(/\s+/).length <= 6 && !run.hints.wasAsked(`reason ${request.start}`)) need("reason");
+    // "wo order aaj nikal diya" once brought a card that cancels the sale of somebody else
+    if (/^prepare_\w+_cancel$/.test(tool) && !all.some((text) => UNDO.test(text))) {
+      const stop = doubt("nobody cancels", problem("not_asked", "The message does not say that something is cancelled or wrong. No card was made.", "Read it once more and take the tool for what it does say: goods of an order that left are prepare_order_status. Only when the person really wants this record cancelled, call it again exactly as before."));
+      if (stop !== null) return stop;
+    }
+    if (asks("limit") && input.do === "limit" && (input.limit === null ? !texts.some((text) => NO_LIMIT.test(text)) : !count(all, input.limit as number)) && !answers("limit")) need("limit");
     const nobody: { field: string; value: string }[] = [];
     for (const { field, is, usual } of rule.leave) {
       const value = input[field];
       if (value === null || value === undefined || value === 0 || (usual === "today" && value === run.today)) continue;
       const fits = is === "day" ? dayFits(value as string, null) : !borrowed(value as number);
       if (fits === true) continue;
-      if (usual === "today" && fits === "other") return wrongDay(value as string);
       if (usual === "today") {
-        input[field] = run.today;
-        taken[field] = `today, ${run.today}`;
+        later.push(() => doubt(`${field} ${String(value)}`, fits === "other" ? wrongDay(value as string) : problem("nobody_said", `Nobody named ${shortDay(value as string)} for this job. No card was made.`,
+          `Call the tool again with today, ${run.today}. When the person did name this day, in words that the app did not understand, call it again exactly as before.`)));
         continue;
       }
       // something has to be asked anyway: then the value is only left out
       if (missing.length > 0) { input[field] = null; continue; }
       nobody.push({ field, value: is === "day" ? shortDay(value as string) : String(value) });
     }
-    if (nobody.length > 0) return problem("not_said", `Nobody said this in this request: ${nobody.map(({ field, value }) => `${field} ${value}`).join(", ")}. No card was made.`,
-      "Call the tool again with null there, or with the value that the person did name. It is no reason to ask.");
+    const extra = nobody.length > 0 ? doubt(`more ${nobody.map(({ field, value }) => `${field} ${value}`).join(" ")}`, problem("not_said", `Nobody said this in this request: ${nobody.map(({ field, value }) => `${field} ${value}`).join(", ")}. No card was made.`,
+      "Call the tool again with null there, or with the value that the person did name. It is no reason to ask. When the person did say it, in words that the app did not understand, call it again exactly as before.")) : null;
+    if (extra !== null) return extra;
   }
   if (!run.corrects) {
     const unit = await otherUnit(run, input);
     if (unit !== null) return unit;
   }
+  if (missing.length === 0) for (const one of later) {
+    const stop = one();
+    if (stop !== null) return stop;
+  }
   if (!run.corrects && !request.file && missing.length === 0) {
     // a figure of an earlier job, somewhere in the lines: it was said, but not for this one
     const strange = [...new Set(moneyIn(input))].filter((value) => value >= 10 && !run.read.has(value) && !count(all, value) && before.some((text) => figures(text).has(value)));
-    if (strange.length > 0) return problem("not_said", `${strange.join(", ")} was said for an earlier job, not for this one. No card was made.`,
-      "Leave it empty when the field may be empty, or take what the person said for this job. When it is needed and was not said, ask for it in one short question together with everything else that is missing.");
+    const stop = strange.length > 0 ? doubt(`money ${strange.join(" ")}`, problem("not_said", `${strange.join(", ")} was said for an earlier job, not for this one. No card was made.`,
+      "Leave it empty when the field may be empty, or take what the person said for this job. When it is needed and was not said, ask for it in one short question together with everything else that is missing. When it is said for this job as well, call it again exactly as before.")) : null;
+    if (stop !== null) return stop;
   }
   // sold or ordered: the tool does not prove it. After the question the answer decides
   const paper = run.corrects || request.file || missing.length === 0 || run.hints.asksBefore(`paper ${request.start}`) || (tool === "prepare_sale" && input.person_id === null) ? null
     : paperOf(tool, run, all, missing, { paid: (text) => FULL.test(text) || CREDIT.test(text) });
-  if (isProblem(paper)) return paper;
-  if (paper !== null) run.hints.wasAsked(`paper ${request.start}`);
-  if (missing.includes("day") || paper?.holds.includes("day") === true) run.hints.wasAsked(dayAskedKey(request));
+  if (isProblem(paper)) {
+    const stop = doubt("early", paper);
+    if (stop !== null) return stop;
+  } else if (paper !== null) run.hints.wasAsked(`paper ${request.start}`);
+  if (missing.includes("day") || (!isProblem(paper) && paper?.holds.includes("day") === true)) run.hints.wasAsked(dayAskedKey(request));
+  const held = isProblem(paper) ? null : paper;
   // asked in the order in which people say it: who, what, which rate, for when, the money
-  return { input, taken, missing: (Object.keys(WHAT) as Key[]).filter((key) => missing.includes(key) && paper?.holds.includes(key) !== true).map((key) => WHAT[key].ask).concat(paper === null ? [] : [paper.ask]) };
+  return { input, missing: (Object.keys(WHAT) as Key[]).filter((key) => missing.includes(key) && held?.holds.includes(key) !== true).map((key) => WHAT[key].ask).concat(held === null ? [] : [held.ask]) };
 }
 const MONEY = new Set(["price", "cost", "retail", "wholesale", "discount", "counted", "salary", "rate"]);
 /** The prices and costs of a card, also those in its lines. */
@@ -455,6 +523,10 @@ function moneyIn(value: unknown, key = ""): number[] {
 export const figures = (text: string) => new Set((text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((part) => Number(part.replaceAll(",", ""))));
 export const dayAskedKey = (request: Pick<Request, "start">) => `order day ${request.start}`;
 
+const meant = (texts: readonly string[], today: string): string => {
+  const days = datesOf(texts, today);
+  return days.length === 0 ? "" : ` Their words mean ${days.map((day) => `${day} (${shortDay(day)})`).join(" or ")}.`;
+};
 /** Is this customer or supplier the one of the request? */
 function personSaid(run: Run, { who, texts }: Request, id: string, all: readonly string[], words: string | null): boolean {
   if (who?.ids.has(id)) return true;
@@ -517,7 +589,7 @@ async function onlyBill(run: Run, no: number, ids: readonly string[]): Promise<{
   const others = await Promise.all(bills.map((row) => run.shop.sale(row.no).catch(() => null)));
   return others.some((one) => one === null || ids.every((id) => one.items.some((item) => item.product_id === id))) ? null : found;
 }
-export type Clear = { person: string | null; bill: number | null; goods: string[] };
+export type Clear = { person: string | null; bill: number | null; goods: string[]; /** what a price offer settles */ offer?: string };
 const ASKS_BILL = /(?<!\p{L})(?:kis|kaun ?s[aei]|konsa|kon ?s[aei]|which|what)\s+(?:\p{L}+\s+)?(?:bill|sale|purchase)(?!\p{L})|(?<!\p{L})(?:bill|sale)\s*(?:ka |ki )?(?:number|no\.?|num)(?!\p{L})[^.!]*[?؟]/iu;
 /** The answer asks for the bill although it is found: the shopkeeper would have to look for a number that the app has. */
 export const asksKnownBill = (answer: string, clear: Clear | null): boolean => clear !== null && clear.bill !== null && ASKS_BILL.test(answer);
@@ -529,4 +601,4 @@ async function nobodyOn(run: Run, input: Input): Promise<boolean> {
 }
 
 export const notSaid = (missing: readonly string[], more: Problem | null, clear: Clear | null = null, short: string | null = null): Problem => problem("not_said", `The person did not say in this request: ${missing.join("; ")}. No card was made, and you must not choose.`,
-  `Ask for ${missing.length === 1 ? "exactly this" : "all of these together"} in ONE short question, in their language, and for nothing that was said already.${clear === null || (clear.person === null && clear.bill === null && clear.goods.length === 0) ? "" : ` Settled, so never ask for it: ${[clear.bill === null ? null : `bill ${clear.bill}`, clear.person, clear.goods.join(", ") || null].filter((part) => part !== null).join("; ")}.`}${more === null || more.problem === "same" ? "" : ` The card also needs this, so put it into the same question: ${more.say} ${more.next}`}${short === null ? "" : ` The stock is not enough: ${short} Say how much is there and free in one short line before the question; it is no reason to stop.`} When the person did say it in this request, in words that the app did not understand, copy these words into said and call the tool once more.`);
+  `Ask for ${missing.length === 1 ? "exactly this" : "all of these together"} in ONE short question, in their language, and for nothing that was said already.${clear === null || (clear.person === null && clear.bill === null && clear.goods.length === 0 && clear.offer === undefined) ? "" : ` Settled, so never ask for it: ${[clear.bill === null ? null : `bill ${clear.bill}`, clear.person, clear.goods.join(", ") || null, clear.offer ?? null].filter((part) => part !== null).join("; ")}.`}${more === null || more.problem === "same" ? "" : ` The card also needs this, so put it into the same question: ${more.say} ${more.next}`}${short === null ? "" : ` The stock is not enough: ${short} Say how much is there and free in one short line before the question; it is no reason to stop.`} When the person did say it in this request, in words that the app did not understand, copy these words into said and call the tool once more.`);

@@ -11,6 +11,7 @@ import type { NeedsOk } from "./businessWatch";
 export type Cell = string | { from: string; to: string };
 export type Column = { label: string; number: boolean };
 export type Card = {
+  delivery?: { order: number; rate: "retail" | "wholesale" };
   title: string;
   name: string | null;
   lines: { label: string; value: Cell }[];
@@ -102,6 +103,8 @@ export const listChats = (offset = 0, limit = 30) =>
 export const readChat = (id: string, before?: number) =>
   tsRequest<ChatPart>(`/business/chats/${id}${before === undefined ? "" : `?before=${before}`}`);
 export const deleteChat = (id: string) => send<unknown>(`/business/chats/${id}`, "DELETE");
+export const changeDeliveryRate = ({ id, hash, card }: ShownCard, rate: "retail" | "wholesale") =>
+  send<{ card: ShownCard }>(`/business/orders/order/${card.delivery!.order}/status`, "POST", { draft: id, hash, rate });
 export const allowCard = ({ id, hash }: ShownCard) => send<Decision>(`/business/drafts/${id}/allow`, "POST", { hash });
 export const denyCard = ({ id }: ShownCard) => send<Decision>(`/business/drafts/${id}/deny`, "POST");
 

@@ -1,3 +1,4 @@
+import { goodsText } from "./rules/variants.js";
 import { emptyCard, orDash, type Cell } from "./cards.js";
 import type { BuyPriceInput, ThaansInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
@@ -76,7 +77,7 @@ export async function thaans(input: ThaansInput, desk: Desk): Promise<WorkedOut 
   card.lines.push({ label: "Thaans", value: qty(many) }, { label: "Stock and value", value: "Stay the same" });
   if (input.again) card.lines.push({ label: "The old division", value: "Is replaced" });
   if (rest.length > 0) card.warnings.push(`Not divided: ${rest.slice(0, 8).join(", ")}${rest.length > 8 ? ` and ${rest.length - 8} more` : ""}.`);
-  return { payload: { name: style ?? `${items.size} products`, items: [...items.values()] }, card, facts: { products: items.size, thaans: many, not_divided: rest } };
+  return { payload: { name: style ?? goodsText([...items.keys()].map((id) => products.get(id)!)), items: [...items.values()] }, card, facts: { products: items.size, thaans: many, not_divided: rest } };
 }
 
 /** A purchase rate that was never written, or is wrong. Goods that are sold already keep their figures. */
@@ -125,5 +126,5 @@ export async function buyPrice(input: BuyPriceInput, desk: Desk): Promise<Worked
   card.table = { columns: [{ label: "Product", number: false }, { label: "In stock", number: true }, { label: `Purchase rate${[...products.values()].every((row) => row.base_unit === unit) ? ` per ${unit}` : ""}`, number: true }], rows: rows.slice(0, 60), more: Math.max(0, rows.length - 60) };
   card.colours = colours.slice(0, 60);
   card.lines.push({ label: "Earlier sales", value: "Keep their profit" });
-  return { payload: { name: style ?? (items.length === 1 ? products.get(items[0]!.id)!.name : `${items.length} products`), items }, card, facts: { products: items.length, supplier_balance_and_cash: "do not change" } };
+  return { payload: { name: style ?? goodsText(items.map(({ id }) => products.get(id)!)), items }, card, facts: { products: items.length, supplier_balance_and_cash: "do not change" } };
 }

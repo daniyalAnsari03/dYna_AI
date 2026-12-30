@@ -1,3 +1,4 @@
+import { shortFor } from "../business/orderWork.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { drawOrder } from "../business/bill.js";
@@ -32,6 +33,11 @@ const newSchema = z.strictObject({
 }).refine(({ kind, person_id }) => kind === "quotation" || person_id !== null);
 const statusSchema = z.strictObject({
   request_id: requestId, status: z.enum(["delivered", "cancelled"]), paid: Money.nullable(), method: z.enum(METHODS).nullable(), date: day,
+  price_kind: z.enum(["retail","wholesale"]).optional(),
+  link_sale_no: z.number().int().positive().max(2_000_000_000).optional(),
+});
+const rateChange = z.strictObject({
+  draft: requestId, hash: z.string().length(64), rate: z.enum(["retail","wholesale"]),
 });
 const ratesSchema = z.strictObject({
   request_id: requestId, list_id: z.string().uuid().nullable(), rev: z.number().int().positive().nullable(), name: line(60), remove: z.boolean().default(false),
@@ -55,9 +61,12 @@ export function orderRoutes(app: FastifyInstance, door: Door): void {
   });
 
   app.get("/business/orders/:kind/:no", async (request) => {
-    const { shop } = await enter(request, SELLERS);
+    const { shop, mine } = await enter(request, SELLERS);
     const { kind, no } = parseId(oneSchema, request.params);
-    return shop.order(kind, no);
+    const order = await shop.order(kind, no);
+    // who can deliver it sees before pressing anything what is not there
+    if (kind !== "order" || order.state !== "open" || !HEADS.includes(mine.me.role)) return order;
+    return { ...order, short: shortFor(order.items, await shop.products([...new Set(order.items.map((line) => line.product_id))])) };
   });
 
   app.get("/business/orders/:kind/:no/paper", async (request, reply) => {
@@ -80,7 +89,24 @@ export function orderRoutes(app: FastifyInstance, door: Door): void {
   app.post("/business/orders/order/:no/status", async (request, reply) => {
     const entry = await enter(request, HEADS);
     const { no } = parseId(oneSchema, { kind: "order", ...(request.params as object) });
+    // A rate click replaces an open card. Never accept products, money or a chat id from this request.
+    const edit = rateChange.safeParse(request.body);
+    if (edit.success) {
+      const { draft, hash, rate } = edit.data;
+      const old = await entry.shop.draft(draft);
+      const data = old.input as Inputs["order_status"];
+      if (old.kind !== "order_status" || old.state !== "open" || old.hash !== hash ||
+          data.status !== "delivered" || data.order_no !== no || data.link_sale_no != null) {
+        return reply.code(409).send({ error: "card_differs", say: "This card is no longer current. Check the order again." });
+      }
+      const made = await new Cards(entry.shop, entry.mine, deps.files()).prepare("order_status",
+        { ...data, price_kind: rate }, { chatId: old.chat_id, answerId: old.message_id, replaces: old.id });
+      return isProblem(made) ? refuse(reply, made) : { card: made.draft };
+    }
     const { body: { request_id, ...input }, choices } = parseStock(statusSchema, request.body);
+    if (input.link_sale_no != null && (input.status !== "delivered" || input.paid !== 0 || input.price_kind || input.method || choices.length)) {
+      return reply.code(400).send({ error: "invalid_request", say: "Linking a bill cannot take a payment or change goods." });
+    }
     return card(entry, reply, "order_status", request_id, { order_no: no, ...input, stock: choices });
   });
 

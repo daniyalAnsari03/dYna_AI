@@ -222,7 +222,9 @@ function OrderFields({
 }
 
 export function OrderStatusForm({ order, status, currency, busy, setBusy }: Busy & { order: Order; status: "delivered" | "cancelled"; currency: string }) {
-  const [part, setPart] = useState(false);
+  const [part, setPart] = useState<boolean | null>(null);
+  const [billNo, setBillNo] = useState("");
+  const [linking, setLinking] = useState(false);
   const [paid, setPaid] = useState("");
   const [method, setMethod] = useState<Method>("cash");
   const checked = useChecked(setBusy, (card) => {
@@ -236,23 +238,71 @@ export function OrderStatusForm({ order, status, currency, busy, setBusy }: Busy
       </CheckedForm>
     );
   }
+  if (linking) {
+    const checkLink = () => {
+      if (!/^[1-9]\d*$/.test(billNo)) return checked.setError("Enter the existing bill number.");
+      void checked.check(id => checkStatus(id, order.no, { status, link_sale_no: Number(billNo), paid: 0, method: null, date: today() }));
+    };
+    return (
+      <CheckedForm checked={checked} busy={busy} saveLabel="Allow link" checkLabel="Check existing bill" onCheck={checkLink}>
+        <p className="text-text-secondary">Link a bill to order #{order.no}. No new sale, stock change or payment.</p>
+        <NumberField label="Existing bill number" value={billNo} onChange={setBillNo} />
+        <button type="button" className={GHOST_BTN} disabled={busy} onClick={() => { checked.setError(null); setLinking(false); }}>
+          Back to delivery
+        </button>
+      </CheckedForm>
+    );
+  }
+  if (order.short?.length) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="leading-[1.5]">This order cannot be delivered yet. There is not enough stock.</p>
+        <div className={`${BOX} shrink-0`}>
+          {order.short.map((row) => (
+            <div key={row.name} className="border-t border-row-line px-4 py-3.5 first:border-t-0">
+              <p className="font-medium [overflow-wrap:anywhere]">
+                <Named name={row.name} colours={row.colour === null ? undefined : [row.colour]} />
+              </p>
+              <dl className="mt-2 grid grid-cols-3 gap-3 text-[13.5px]">
+                {([["Ordered", row.ordered], ["In stock", row.there], ["Missing", row.missing]] as const).map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-[12.5px] text-text-secondary">{label}</dt>
+                    <dd className={`mt-0.5 [overflow-wrap:anywhere] ${label === "Missing" ? "font-medium text-bad" : ""}`}>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </div>
+        <p className="leading-[1.5] text-text-secondary">Add or correct the stock first. Or cancel this order and write a new one.</p>
+        <button type="button" className={GHOST_BTN} onClick={() => setLinking(true)}>
+          Link an existing bill
+        </button>
+      </div>
+    );
+  }
   const submit = () => {
-    const sum = part ? (typedNumber(paid) ?? 0) : null;
+    if (part === null) return checked.setError("Choose how much was paid.");
+    if (part && !paid.trim()) return checked.setError("Enter the payment, or 0 for credit.");
+    const sum = part ? typedNumber(paid) : null;
     if (Number.isNaN(sum)) return checked.setError("Paid now: write only a number.");
     void checked.check((id) => checkStatus(id, order.no, { status, paid: sum, method: sum === 0 ? null : method, date: today() }));
   };
   return (
     <CheckedForm checked={checked} busy={busy} saveLabel="Deliver" onCheck={submit}>
+      <button type="button" className={GHOST_BTN} disabled={busy} onClick={() => { checked.setError(null); setLinking(true); }}>
+        Link an existing bill
+      </button>
       <p className="leading-[1.5] text-text-secondary">
         {order.person?.name} gets the goods for <span className="font-medium text-text">{amount(order.total)} {currency}</span>. The order becomes a sale.
       </p>
       <div className="flex gap-3">
         <ChoiceField
           label="Payment"
-          value={part ? "Pay later" : "All paid"}
+          value={part === null ? "Choose" : part ? "Pay later" : "All paid"}
           choices={[
-            { label: "All paid", on: !part, pick: () => setPart(false) },
-            { label: "Pay later", hint: "Pays later or pays some now", on: part, pick: () => setPart(true) },
+            { label: "All paid", on: part === false, pick: () => setPart(false) },
+            { label: "Pay later", hint: "Pays later or pays some now", on: part === true, pick: () => setPart(true) },
           ]}
         />
         <MethodField value={method} onPick={setMethod} />

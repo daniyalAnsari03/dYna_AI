@@ -4,7 +4,7 @@ import { METHOD_NAMES } from "../cards.js";
 import { balanceTable, cashTable, expenseTable, whatText } from "../moneyViews.js";
 import { wasCounted } from "../mentions.js";
 import { defineTool } from "../registry.js";
-import { amountSaid } from "../said.js";
+import { amountSaid, lookAgain } from "../said.js";
 import { cashEnds } from "../reports.js";
 import { problem } from "../problems.js";
 import { isDay, isMonth, monthDays, monthName } from "../rules/dates.js";
@@ -211,8 +211,8 @@ export const prepareDayClosing = defineTool({
   busy: "Making the card",
   card: "day_closing",
   // the skill asks for a counted number; without it no card may look as if somebody had counted
-  toInput: (input, run) => (wasCounted(run.work, input.counted) ? input
-    : problem("not_counted", "Nobody said how much cash was counted.", "Make no card. Ask how much cash is in the drawer now, and do not name the amount that the record expects.")),
+  toInput: (input, run) => lookAgain(run, `counted ${input.counted}`, wasCounted(run.work, input.counted) ? null
+    : problem("not_counted", "Nobody said how much cash was counted.", "Make no card. Ask how much cash is in the drawer now, and do not name the amount that the record expects.")) ?? input,
 });
 
 export const listAttendance = defineTool({
@@ -324,8 +324,12 @@ export const prepareSalary = defineTool({
   example: { say: "pay the helper's salary for January", words: { staff: "the helper" }, input: { employee_id: A, month: "2026-01", bonus: null, cut: null, method: "cash" } },
   busy: "Making the card",
   card: "salary",
-  toInput: (input, run) => (input.cut?.how === "own" && (input.cut.amount === null || !amountSaid(run, input.cut.amount))
-    ? problem("amount_not_said", "How much is cut?", "Nobody named this amount. Ask how much.") : { ...input, ask_cut: input.cut === null, date: run.today }),
+  toInput: (input, run) => {
+    const cut = input.cut?.how === "own" ? input.cut.amount : undefined;
+    const unsaid = problem("amount_not_said", "How much is cut?", "Nobody named this amount. Ask how much.");
+    if (cut === null) return unsaid;
+    return (cut === undefined || amountSaid(run, cut) ? null : lookAgain(run, `cut ${cut}`, unsaid)) ?? { ...input, ask_cut: input.cut === null, date: run.today };
+  },
 });
 
 export const getGstSummary = defineTool({

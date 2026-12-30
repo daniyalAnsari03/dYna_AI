@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./business-delivery.css";
 
 /*
  * Theme tokens of the approved dYna design (docs/ui-final). :root is the dark

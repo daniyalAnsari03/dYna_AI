@@ -30,6 +30,7 @@ const noSchema = z.object({ no: z.coerce.number().int().positive().max(2_000_000
 export const setsSchema = z.array(z.strictObject({ set_id: z.string().uuid(), colour: line(24).nullable(), qty: Qty, price: Money.nullable() })).max(50);
 const saleSchema = z.strictObject({
   request_id: requestId, person_id: z.string().uuid().nullable(), price_kind: z.enum(["retail", "wholesale"]),
+  separate: z.boolean().optional(),
   items: z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, unit, price: Money.nullable(), discount: Money.nullable() })).max(200),
   sets: setsSchema.optional(),
   bill_discount: Money.nullable(), paid: Money.nullable(), method: z.enum(METHODS).nullable(), due_on: day.nullable(), date: day, note,

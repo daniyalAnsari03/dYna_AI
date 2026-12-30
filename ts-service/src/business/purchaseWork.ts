@@ -171,7 +171,7 @@ function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonl
     const unit = findUnit(product, item.unit);
     if (unit === null) {
       return problem("unknown_unit", `${product.name} is kept in ${unitNames(product).join(", ")}; "${said}" is not one of its units.`,
-        "Ask how many of a known unit it holds. The unit has to be added to the product first; the stock specialist does that.");
+        "Ask how many of a known unit it holds. The unit has to be added to the product first, with prepare_product.");
     }
     line = { key: product.id, product, fresh: null, name: product.name, unit: unit.name, base: roundQty(count * unit.contains), base_unit: product.base_unit };
   } else if (style !== undefined) {

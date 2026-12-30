@@ -1,14 +1,13 @@
 import type { Card } from "./cards.js";
-import { problem, type Problem } from "./problems.js";
 import { ENGLISH, URDU } from "./rules/speech.js";
 import type { ShopDoor } from "./store.js";
 
 /**
  * Nothing that the person named may get lost on the way to the card. In a test one of two
- * customers was dropped, and the card looked right to anybody who read it quickly. So before a
- * card is shown, the names of the message that this shop knows, and its amounts, are looked for
- * on the cards of the answer. What is missing stops the card once, with the question whether it
- * belongs there; the second try always passes, because a name can also be mentioned in passing.
+ * customers was dropped, and the card looked right to anybody who read it quickly. A message can
+ * hold several jobs, and each card is one of them, so no card is stopped for what is not on it.
+ * At the end of the answer the names of the message that this shop knows, and its amounts, are
+ * looked for on all cards, tables and in the text; what is open goes back to the model once.
  */
 
 type Named = { name: string; words: string[]; close: string[] };
@@ -35,8 +34,10 @@ function near(a: string, b: string): boolean {
 }
 
 /** Money and counts of the message, as numbers; no phone numbers, bill numbers, years, or an amount that is taken back. */
-export function amountsOf(text: string): number[] {
-  const found: number[] = [];
+export const amountsOf = (text: string): number[] => readingsOf(text).map(([value]) => value!);
+/** Each amount with everything it can mean: "345 k" is 345,000 or "345 ke", 345 each. */
+function readingsOf(text: string): number[][] {
+  const found = new Map<number, number[]>();
   for (const hit of text.matchAll(/(?<![\d.,/+-])(\d[\d,]*(?:\.\d+)?)\s*(k|hazar|hazaar|thousand|lakh|lac)?\b(?![-/]\d)/gi)) {
     const [whole, digits, times] = hit as unknown as [string, string, string | undefined];
     const [before, after] = [text.slice(0, hit.index), text.slice(hit.index + whole.length)];
@@ -44,9 +45,10 @@ export function amountsOf(text: string): number[] {
     if (/(?:\bnot|\binstead of|\bbill|\binvoice|\border|\bsale|\bpurchase|\bquotation|\bno\.?|#|january|february|march|april|may|june|july|august|september|october|november|december)\s*$/i.test(before)) continue;
     if (/^\s*(?:ki jagah|ke bajaye|(?:rs|rupay|rupees|wala|wali)?\s*(?:nahi|nahin|nai|nhi|not)\b)/i.test(after)) continue;
     const value = Number(digits.replaceAll(",", "")) * (times === undefined ? 1 : /^la/i.test(times) ? 100_000 : 1000);
-    if (value >= 50) found.push(value);
+    const plain = Number(digits.replaceAll(",", ""));
+    if (value >= 50) found.set(value, times?.toLowerCase() === "k" ? [value, plain] : [value]);
   }
-  return [...new Set(found)];
+  return [...found.values()];
 }
 
 const EMPTY = /(?<![\d.,])0(?![\d.,]*\d)|[۰٠]|\b(?:zero|zeero|sifar|sifr|khaa?li|empty|nothing|nil|none|kuch? (?:bhi )?na?h[iy]n?|khatam)\b|صفر|خالی|ختم|کچھ (?:بھی )?نہیں/i;
@@ -67,7 +69,6 @@ const numbersIn = (text: string) => new Set((text.match(/\d[\d,]*(?:\.\d+)?/g) ?
 
 export class Mentions {
   private readonly shown: string[] = [];
-  private readonly starting: Promise<void>[] = [];
   private readonly asked = new Set<string>();
   private readonly found = new Map<string, Promise<Named[]>>();
   private readonly words: string[];
@@ -76,28 +77,9 @@ export class Mentions {
     this.words = [...new Set((said.toLowerCase().match(/[a-z][a-z']{2,}/g) ?? []).filter((word) => !URDU.has(word) && !ENGLISH.has(word) && !COMMON.has(word)))].slice(0, 12);
   }
 
-  /** Cards of one turn are made side by side; each waits for the others, so that two jobs do not stop each other. */
-  begin(): (card: Card | null) => void {
-    let done: () => void = () => undefined;
-    this.starting.push(new Promise((resolve) => { done = resolve; }));
-    return (card) => {
-      if (card !== null) this.shown.push(textOf(card));
-      done();
-    };
-  }
-
-  /** null when nothing is missing, or when it was asked before */
-  async check(): Promise<Problem | null> {
-    await Promise.all(this.starting);
-    const cards = this.shown.join(" ");
-    const there = numbersIn(cards);
-    const names = (await this.missing(cards)).filter((name) => !this.asked.has(name));
-    const amounts = amountsOf(this.said).filter((value) => !there.has(value)).map((value) => value.toLocaleString("en-US")).filter((value) => !this.asked.has(value));
-    const all = [...names.map((name) => `"${name}"`), ...amounts];
-    if (all.length === 0) return null;
-    for (const item of [...names, ...amounts]) this.asked.add(item);
-    return problem("left_out", `The message also says ${all.join(", ")}, and that is not on this card. No card was made yet.`,
-      "Read the person's message again. When it belongs to this job, call the tool again with it included. When it belongs to another job or was only mentioned, call the tool again exactly as before, do the other job as well, and say in the answer what is not on a card.");
+  /** A card of this answer that is on the screen. */
+  add(card: Card): void {
+    this.shown.push(textOf(card));
   }
 
   /** true the first time: a check that stops only once */
@@ -108,15 +90,11 @@ export class Mentions {
     return true;
   }
 
-  /** Names of the message that are neither on a card nor in the answer. */
-  async unsaid(answer: string): Promise<string[]> {
-    return this.shown.length === 0 ? [] : this.missing(`${this.shown.join(" ")} ${answer}`);
-  }
-
-  /** The card that a stopped try would have made is not there. */
-  undo(card: Card): void {
-    const at = this.shown.lastIndexOf(textOf(card));
-    if (at >= 0) this.shown.splice(at, 1);
+  /** Names and amounts of the message that are on no card or table of the answer, nor in its text. `more` is what else the person sees. */
+  async open(more: string): Promise<string[]> {
+    const seen = `${this.shown.join(" ")} ${more}`;
+    const there = numbersIn(seen);
+    return [...(await this.missing(seen)).map((name) => JSON.stringify(name)), ...readingsOf(this.said).filter((all) => !all.some((value) => there.has(value))).map(([value]) => value!.toLocaleString("en-US"))];
   }
 
   private async missing(text: string): Promise<string[]> {

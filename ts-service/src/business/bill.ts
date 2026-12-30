@@ -42,7 +42,7 @@ export function billDoc(shop: Pick<Shop, "name" | "city" | "currency">, sale: Sa
   const names = [shop.name, sale.person?.name ?? "", ...sale.items.map((item) => item.name)];
   return {
     title: back ? `Return ${sale.no}` : `Bill ${sale.no}`,
-    subtitle: sale.cancelled ? "CANCELLED" : back ? `Goods came back from bill ${sale.of_sale}` : "",
+    subtitle: sale.cancelled ? "CANCELLED" : back ? `Goods came back from bill ${sale.of_sale}` : sale.order_no == null ? "" : `Order ${sale.order_no}`,
     date: shortDay(sale.day), business: tidy(shop.name), businessInfo: [shop.city ?? "", seller].filter((part) => part !== "").join("\n"),
     details, numbers: [], totals, rtl: mostlyUrdu(names),
     sections: [{

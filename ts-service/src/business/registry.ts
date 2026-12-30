@@ -1,3 +1,6 @@
+import { askedFor } from "./rules/shortWords.js";
+import { alsoNamed, forOneOnly, everyColour, guessedPart, otherPiece, whyLess, strangeId } from "./nameSearch.js";
+import { withTotals } from "./rules/totals.js";
 import { existsSync, readFileSync } from "node:fs";
 import { tool, type FunctionTool } from "@openai/agents";
 import { z } from "zod";
@@ -15,6 +18,7 @@ import { thaanOffer } from "./orderTalk.js";
 import { thaansSaid } from "./said.js";
 import { clearIn, notSaid, requestOf, ruleOf, saidField, saidSample, settle, withUsual, type Clear, type Known, type Turn } from "./request.js";
 import { shortNow } from "./paper.js";
+import { customersIn } from "./whose.js";
 import { Twins } from "./twins.js";
 import type { View } from "./views.js";
 
@@ -196,41 +200,52 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
       const base: Run = replaces === null ? run : { ...run, kept: run.twins.rateOf(replaces), corrects: true, openCard: open?.all ?? null, dayOfCard: open?.day ?? null };
       const request = await requestOf(base, ruled, kind, newName(input));
       const about: Run = { ...base, work: request.texts, job: request.texts };
-      const { said: words = null, ...values } = input;
-      const settled = await settle(name, ruled, values, words as Record<string, string | null> | null, about, request);
+      const unnamed = () => everyColour(run, name, raw) ?? guessedPart(run, name, raw);
+      const { said: words = null, from_quotation = null, ...values } = input;
+      const offer = from_quotation === null ? null : await fromOffer(run, from_quotation as number, values);
+      if (isProblem(offer)) return offer;
+      const settled = await settle(name, offer === null ? ruled : { ...ruled, ask: ruled.ask.filter((key) => key !== "price_kind" && key !== "goods") }, offer === null ? values : offer.rest, words as Record<string, string | null> | null, about, request);
       if (isProblem(settled)) return settled;
+      if (offer !== null) settled.input.price_kind = offer.price_kind;
       const wanted = spec.toInput === undefined ? (settled.input as unknown as Inputs[DraftKind]) : await spec.toInput(settled.input as never, about);
       if (settled.missing.length > 0) {
         const more = isProblem(wanted) ? wanted : await run.cards.try(kind, wanted as never);
         // a wrong id or tool is for the model to put right, nothing to ask the person
         if (more !== null && ["wrong_tool", "not_allowed", "not_found"].includes(more.problem)) return more;
-        const clear = more !== null && more.problem !== "same" ? null : await clearIn(run, settled.input);
+        // an order that cannot go out needs no answer about its payment
+        if (kind === "order_status" && more?.problem === "too_little") return more;
+        const clear = more !== null && more.problem !== "same" ? null : { ...await clearIn(run, settled.input), ...(offer === null ? {} : { offer: `${offer.price_kind} and the prices, as they stand in quotation ${String(from_quotation)}` }) };
         run.cleared(clear);
         const short = ["sale", "order", "quotation"].includes(kind) && !more?.problem.startsWith("too_little") ? await shortNow(run, settled.input) : null;
-        return notSaid(settled.missing, more, clear, short);
+        const question = notSaid(settled.missing, more, clear, short), part = unnamed();
+        // everything that is missing is one question
+        return part === null ? question : { ...question, say: `${part.say.replace(" No card was made.", "")} ${question.say}` };
       }
       if (isProblem(wanted)) return wanted;
-      const worked = run.mentions.begin();
+      const part = unnamed();
+      if (part !== null) return part;
+      let checked: string | null = null;
       const result = await run.cards.prepare(kind, wanted as never, {
         chatId: run.chatId, answerId: run.answerId, replaces,
         twin: async (card, payload) => {
-          worked(card);
-          const stopped = await run.mentions.check() ?? (replaces === null ? run.twins.check(kind, card, payload)
-            : run.twins.repeats(replaces, payload) ? SAME_CARD : null) ?? await sameOrder(run, kind, payload);
-          if (stopped !== null && typeof stopped !== "string") run.mentions.undo(card);
-          return stopped;
+          const other = "sale_no" in values || "order_no" in values ? await otherOwner(run, card.name) : null;
+          if (other !== null) return other;
+          const twin = replaces === null ? run.twins.check(kind, card, payload) : run.twins.repeats(replaces, payload) ? SAME_CARD : null;
+          // a call that was sent back is not the one that makes the card
+          if (!isProblem(twin)) checked = JSON.stringify(payload);
+          return twin ?? await sameOrder(run, kind, payload);
         },
-      }).finally(() => {
-        worked(null);
-      });
-      if (isProblem(result)) return result;
+      }).catch((error: unknown) => { if (checked !== null) run.twins.done(kind, checked); throw error; });
+      if (isProblem(result)) { if (checked !== null) run.twins.done(kind, checked); return result; }
       const { draft, facts, short } = result;
       run.carded(draft);
-      run.twins.add(draft, replaces);
+      run.mentions.add(draft.card);
+      run.twins.add(draft, replaces, checked ?? "");
+      if (checked !== null) run.twins.done(kind, checked);
       return {
         data: {
           card_shown: true, saved: false, draft_id: draft.id, ...facts,
-          ...(Object.keys(settled.taken).length === 0 ? {} : { not_said_so_the_card_has: settled.taken }), ...countNote(about, kind, wanted), ...waitingNote(run),
+          ...countNote(about, kind, wanted), ...waitingNote(run),
           ...(kind === "order" || kind === "quotation" ? await thaanOffer(run, (wanted as { items: { product_id?: string }[] }).items, (wanted as { note: string | null }).note) : {}),
           ...run.hints.beside(kind === "order" ? shortHint(short, (wanted as unknown as { deliver_on: string | null }).deliver_on) : null),
           lines: draft.card.lines, total: draft.card.total, warnings: draft.card.warnings,
@@ -242,6 +257,37 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
       };
     },
   };
+}
+
+/**
+ * Goods that go out, or are ordered, as an accepted price offer has them: what stands in it is settled, so its rate and its
+ * prices are taken from the record and never asked for again.
+ */
+async function fromOffer(run: Run, no: number, values: Record<string, unknown>): Promise<{ price_kind: "retail" | "wholesale"; rest: Record<string, unknown> } | Problem> {
+  const old = !run.mine.shop.sections.includes("quotations") ? null : await run.shop.order("quotation", no).catch((error: unknown) => {
+    if (error instanceof BusinessProblem && error.code === "not_found") return null;
+    throw error;
+  });
+  if (old === null) return problem("not_found", `There is no quotation ${no}.`, "Look for it with list_orders, kind quotation. When there is none, send null in from_quotation.");
+  if (old.person !== null && old.person.id !== values.person_id) return problem("other_customer", `Quotation ${no} belongs to ${old.person.name}.`, "Take the quotation of this customer, or send null in from_quotation.");
+  const items = (values.items ?? []) as { product_id: string; unit: string; price: number | null; discount: number | null }[];
+  const strange = items.filter((item) => !old.items.some((line) => line.product_id === item.product_id));
+  if (strange.length > 0) return problem("not_in_the_quotation", `Not every product of this card stands in quotation ${no}.`, "Send null in from_quotation; then ask what the app names as not said.");
+  const { price_kind: _asked, ...rest } = values;
+  return { price_kind: old.price_kind, rest: { ...rest, items: items.map((item) => {
+    const line = old.items.find((one) => one.product_id === item.product_id && one.unit === item.unit);
+    return line === undefined || item.price !== null ? item : { ...item, price: line.price, discount: item.discount ?? line.discount };
+  }) } };
+}
+
+/** A paper by its number, and the message names a customer that it does not belong to: the model looks once more. */
+async function otherOwner(run: Run, name: string | null): Promise<Problem | null> {
+  if (name === null) return null;
+  const said = (await customersIn(run.shop, run.said)).flat();
+  if (said.length === 0 || said.some((one) => one.name === name) || !run.mentions.once(`paper of ${name}`)) return null;
+  const names = [...new Set(said.map((one) => one.name))].join(", ");
+  return problem("other_person", `This paper belongs to ${name}, and the message names ${names}. No card was made.`,
+    `Look for the paper of ${names} and call the tool again with its number. When the person did mean this paper, call it again exactly as before.`);
 }
 
 const SAME_CARD = problem("same_card", "This would be exactly the card that is on the screen already, so no new card was made.",
@@ -331,18 +377,23 @@ export function toolFor(item: Tool, run: Run): FunctionTool {
   }) as unknown as FunctionTool;
 }
 
+/** Asked for the purchase rate, and the role may not see it: the answer says that, not that the figure is missing. */
+const notForThisRole = (run: Run, data: object): object => (["owner", "manager", "accounts"].includes(run.mine.me.role) || !askedFor(run.said).subjects.includes("purchase rate") ? data
+  : { ...data, not_for_this_role: "Purchase rate and profit. Say that only the owner and a manager may see them; do not say that they are missing." });
+
 async function call(item: Tool, input: unknown, run: Run): Promise<unknown> {
   if (!allowed(item, run.mine)) return problem("not_allowed", "This role may not do this.", "Say so plainly.");
   run.busy(item.busy);
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const answer = await item.execute(input, run);
+      const answer = await strangeId(run, input) ?? await forOneOnly(run, item.name, input) ?? whyLess(run, item.name, input) ?? await otherPiece(run, item.name, input) ?? await item.execute(input, run);
       if (isProblem(answer)) return problem(answer.problem, answer.say, answer.next);
       // an empty table says nothing that the answer does not say
       const views = [...answer.views ?? [], ...(answer.view === undefined ? [] : [answer.view])].filter((view) => view.type !== "table" || view.rows.length > 0);
-      if (views.length === 0) return answer.data;
+      const data = notForThisRole(run, await alsoNamed(run, item.name, withTotals(answer.data)));
+      if (views.length === 0) return data;
       for (const view of views) run.drawn(view);
-      return { ...answer.data, shown: "The person sees these rows on the screen now. Do not write them again." };
+      return { ...data, shown: "The person sees these rows on the screen now. Do not write them again." };
     } catch (error) {
       if (error instanceof BusinessProblem) {
         return error.code === "not_allowed"
@@ -384,6 +435,30 @@ export function skillOf(agent: AgentId, sizes = false): string {
   }
   return text;
 }
+
+/** What the one agent reads in place of the words about specialists. */
+const ALONE: readonly [string, string][] = [
+  ["hand on what belongs to another specialist.", "open the group of tools that has it."],
+  ["Read the person's own words, also after a handoff, and list", "Read the person's own words and list"],
+  ["Never send the person to another agent or \"team\"; hand over yourself, or do the job. When an agent handed over to you, the work is yours: do not hand it back.", "Never send the person to another agent or \"team\": do the job yourself."],
+  ["**Your tool list decides what is possible.** It is made for this person and this shop.", "**Your tools and the groups that you can open decide what is possible.** They are made for this person and this shop."],
+  ["go through the list once more: the job may have another name there. A tool that this text names but that is not in the list is off", "go through both once more: the job may have another name there. A tool that this text names but that is in neither is off"],
+];
+const texts = (key: string, make: () => string): string => {
+  let text = loaded.get(key);
+  if (text === undefined) { text = make(); loaded.set(key, text); }
+  return text;
+};
+/** The whole text of the one agent: its own file and the shared ones. */
+export const oneSkill = (sizes: boolean): string => texts(`one ${sizes}`, () => {
+  const all = ["one/SKILL.md", ...(sizes ? ["one/sizes.md", "_shared/sizes.md"] : []), ...SHARED_SKILLS.map((name) => `_shared/${name}.md`)].map((path) => withoutHead(read(path))).join("\n\n---\n\n");
+  return ALONE.reduce((text, [from, to]) => {
+    if (!text.includes(from)) throw new Error(`dYna Business: the shared skills no longer say "${from}".`);
+    return text.replace(from, to);
+  }, all);
+});
+/** How the work of one group is done. */
+export const groupSkill = (group: string): string => texts(`group ${group}`, () => read(`groups/${group}.md`));
 
 type JsonSchema = { description?: string; properties?: Record<string, JsonSchema>; items?: JsonSchema; anyOf?: JsonSchema[] };
 /** Fields that the model would have to guess. */
