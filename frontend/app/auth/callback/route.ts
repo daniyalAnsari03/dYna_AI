@@ -25,7 +25,8 @@ export async function GET(request: NextRequest) {
     : origin;
 
   const userAgent = request.headers.get("user-agent");
-  if (code && belongsToApp(userAgent, request.cookies.getAll().map(({ name }) => name))) {
+  const marked = searchParams.get("app") === "1";
+  if ((code || marked) && belongsToApp(userAgent, request.cookies.getAll().map(({ name }) => name), marked)) {
     return new NextResponse(backToApp(baseUrl, code), { headers: HTML });
   }
 
@@ -38,8 +39,11 @@ export async function GET(request: NextRequest) {
         if (needsPage(userAgent)) return new NextResponse(goOn(next.replace(/^\/+/, "/")), { headers: HTML });
         return NextResponse.redirect(`${baseUrl}${next}`);
       }
+      // only the kind of the problem, nothing of the person
+      console.warn("login return: not finished", error.code ?? error.name);
     }
   }
 
+  if (!code) console.warn("login return: came without a code", searchParams.get("error_code") ?? searchParams.get("error") ?? "and without a reason");
   return NextResponse.redirect(`${baseUrl}/login`);
 }

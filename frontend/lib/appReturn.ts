@@ -15,9 +15,13 @@ const agent = (text: string | null) => ({
   version: Number(/Chrome\/(\d+)/.exec(text ?? "")?.[1] ?? 0),
 });
 
-export const belongsToApp = (userAgent: string | null, cookies: readonly string[]): boolean => {
+/**
+ * marked: the app itself asked for this login (nativeApp.ts puts the mark on the address). Then the tab never tries to finish
+ * it, also when the same Chrome still keeps something of an earlier login of its own. Without the mark that is the only sign.
+ */
+export const belongsToApp = (userAgent: string | null, cookies: readonly string[], marked = false): boolean => {
   const { android, app } = agent(userAgent);
-  return android && !app && !cookies.some((name) => name.includes("code-verifier"));
+  return !app && (marked || (android && !cookies.some((name) => name.includes("code-verifier"))));
 };
 /** Under some old WebViews the app loads a page itself and loses the cookies of a redirect; those of a page it keeps. */
 export const needsPage = (userAgent: string | null): boolean => {
@@ -28,10 +32,11 @@ export const needsPage = (userAgent: string | null): boolean => {
 const escaped = (text: string) => text.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`);
 const inScript = (text: string) => JSON.stringify(text).replace(/</g, "\\u003c");
 
-export function appAddress(baseUrl: string, code: string): string {
+/** Without a code the login was not finished at Google; the app then shows its login page again. */
+export function appAddress(baseUrl: string, code: string | null): string {
   const { host } = new URL(baseUrl);
   const back = encodeURIComponent(`${baseUrl}/login`);
-  return `intent://${host}/auth/callback?code=${encodeURIComponent(code)}#Intent;scheme=https;package=${APP};S.browser_fallback_url=${back};end`;
+  return `intent://${host}/auth/callback${code === null ? "" : `?code=${encodeURIComponent(code)}`}#Intent;scheme=https;package=${APP};S.browser_fallback_url=${back};end`;
 }
 
 const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>dYna AI</title><style>
@@ -41,7 +46,7 @@ body{margin:0;padding:72px 24px 40px;background:#0b0b0b;color:#f0efec;font:16px/
 </style></head><body><script>try{if(localStorage.getItem("taskforce-theme")==="light")document.body.className="light"}catch(e){}</script>${body}</body></html>`;
 
 /** Tries it at once; a phone that wants a press first gets the button. */
-export function backToApp(baseUrl: string, code: string): string {
+export function backToApp(baseUrl: string, code: string | null): string {
   const address = appAddress(baseUrl, code);
   return page(`<h1>One more step</h1><p>Press the button to finish your login in the dYna app.</p><p class="soft">Login poora karne ke liye button dabayen.</p><a class="go" href="${escaped(address)}">Open the dYna app</a><p><a class="soft" href="/login">Use dYna in the browser</a></p><script>location.href=${inScript(address)}</script>`);
 }

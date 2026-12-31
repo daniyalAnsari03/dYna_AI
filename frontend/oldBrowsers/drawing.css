@@ -1,0 +1,57 @@
+/*
+ * For old browsers only; make.ts puts it behind the styles of the app. Everything must look exactly as without it.
+ *
+ * The owner's Samsung (Android 7, Chrome 106) drew only the first 40 pixels of the large sheet and left the rest empty.
+ * Buttons and boxes with four equal corners came out right there. So no large area here has unequal corners, and none
+ * is cut to a round shape: the colour lies on a box with equal corners that ends below the screen, and from the end of
+ * the corners on once more on a plain rectangle.
+ */
+@media (width < 64rem) {
+  .m-sheet,
+  .rounded-t-\[34px\] {
+    border-radius: 0;
+    border-top-color: transparent;
+    background: none;
+    isolation: isolate;
+  }
+  .m-sheet::before,
+  .m-sheet::after,
+  .rounded-t-\[34px\]::before,
+  .rounded-t-\[34px\]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+  }
+  .m-sheet::before,
+  .rounded-t-\[34px\]::before {
+    z-index: -2;
+    top: -1px;
+    bottom: -40px;
+    left: -1px;
+    right: -1px;
+    border: 1px solid var(--m-sheet-line);
+    border-radius: 34px;
+    background: var(--m-sheet);
+    background-size: 100% calc(100% - 40px);
+    background-repeat: no-repeat;
+  }
+  .m-sheet::after,
+  .rounded-t-\[34px\]::after {
+    z-index: -1;
+    top: 34px;
+    bottom: 0;
+    background: var(--m-sheet);
+    background-position: 0 -34px;
+    background-size: 100% calc(100% + 34px);
+    background-repeat: no-repeat;
+  }
+  .rounded-t-\[34px\]::before {
+    border-color: var(--m-steps-line);
+    background: var(--m-steps);
+  }
+  .rounded-t-\[34px\]::after {
+    background: var(--m-steps);
+  }
+}

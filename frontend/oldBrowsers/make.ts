@@ -249,8 +249,9 @@ function values(root: Root): void {
   if (moved) root.prepend(postcss.parse("*,::before,::after{--old-translate:initial;--old-rotate:initial;--old-scale:initial}"));
 }
 
+const DRAWING = readFileSync(join(import.meta.dirname, "drawing.css"), "utf8").replace("(width < 64rem)", "not all and (min-width: 64rem)");
 export function oldCss(css: string, found: Found): string {
-  const root = postcss.parse(css);
+  const root = postcss.parse(css.includes(".m-sheet{") || css.includes(".m-sheet {") ? css + DRAWING : css);
   flatten(root, LOOSE, found);
   values(root);
   const { code } = lowerCss({ filename: "old.css", code: Buffer.from(root.toString()), minify: true, targets: { chrome: LOWEST << 16 } });

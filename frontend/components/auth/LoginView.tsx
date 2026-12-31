@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApprovalPreview, ReorderPreview } from "@/components/home/SitePreviews";
 import { LogoText } from "@/components/ui/Logo";
 import ThemeSwitch from "@/components/ui/ThemeSwitch";
-import { firstPage, inApp, onLoginReturn, openLogin } from "@/lib/nativeApp";
+import { firstPage, inApp, onLoginReturn, openLogin, returnAddress } from "@/lib/nativeApp";
 import {
   getSupabaseBrowserClient,
   isSupabaseConfigured,
@@ -77,7 +77,7 @@ export default function LoginView() {
       const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: returnAddress(window.location.origin),
           skipBrowserRedirect: app,
         },
       });

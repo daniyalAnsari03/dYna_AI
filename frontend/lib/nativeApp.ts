@@ -34,6 +34,9 @@ export async function openLogin(url: string): Promise<void> {
   else await Browser.open({ url });
 }
 
+/** Where Google or GitHub sends the person after the login. The mark says that the app waits for it, not the browser. */
+export const returnAddress = (origin: string): string => `${origin}/auth/callback${inApp() ? "?app=1" : ""}`;
+
 /** The address in this app for the way back from the login, or null for any other address. */
 export function loginReturn(address: string, origin: string): string | null {
   let url: URL;
@@ -43,16 +46,21 @@ export function loginReturn(address: string, origin: string): string | null {
     return null;
   }
   if (url.origin !== origin || url.pathname !== "/auth/callback") return null;
+  url.searchParams.delete("app");
   url.searchParams.set("next", "/start");
   return `${url.pathname}${url.search}`;
 }
 
 /** Runs when the browser gives the login back to the app. */
 export function onLoginReturn(run: (path: string) => void): () => void {
+  // a phone can give the same address twice; the second one would break off the first, and a code counts only once
+  let before = "";
   const listener = inApp()
     ? plugins().App?.addListener("appUrlOpen", ({ url }) => {
         const path = loginReturn(url, window.location.origin);
-        if (path !== null) run(path);
+        if (path === null || path === before) return;
+        before = path;
+        run(path);
       })
     : undefined;
   return () => void listener?.remove();
