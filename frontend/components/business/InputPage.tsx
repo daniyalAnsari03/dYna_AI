@@ -26,7 +26,7 @@ export default function InputPage({
         // the last lines end softly above the input, on a phone above the icon row
         style={{ maskImage: phone ? "linear-gradient(to top, transparent 76px, #000 104px)" : "linear-gradient(to top, transparent, #000 28px)" }}
       >
-        <div ref={contentRef} className={`mx-auto flex w-full flex-col gap-[18px] max-lg:gap-3.5 ${CHAT_SIZE.text}`}>
+        <div ref={contentRef} data-enter="" className={`mx-auto flex w-full flex-col gap-[18px] max-lg:gap-3.5 ${CHAT_SIZE.text}`}>
           {children}
         </div>
       </div>

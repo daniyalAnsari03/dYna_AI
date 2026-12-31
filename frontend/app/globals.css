@@ -2553,6 +2553,41 @@ html {
   }
 }
 
+/* A phone: a new page comes in lightly, and a sheet that was pulled up is as high as the page lets it. */
+@media (width < 64rem) {
+  .m-enter {
+    animation: m-enter 0.2s cubic-bezier(0.215, 0.61, 0.355, 1);
+  }
+
+  /* every button answers the finger the same way, without the blue box of the browser */
+  .ui :is(a, button, select, [role="switch"]) {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  .ui :is(a, button, [role="switch"]):active:not(:disabled) {
+    opacity: 0.75;
+  }
+
+  .m-sheet-full {
+    height: calc(100dvh - var(--m-top) - 8px) !important;
+    max-height: none !important;
+  }
+}
+
+@media (width < 64rem) and (prefers-reduced-motion: reduce) {
+  .m-enter {
+    animation: none;
+  }
+}
+
+@keyframes m-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
 /* A phone while somebody types in a chat (lib/useTyping.ts): the page ends above the keyboard, the icon row stays down behind it. */
 @media (width < 64rem) {
   html[data-keyboard] .m-above-keyboard {

@@ -4,7 +4,8 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import Modal from "@/components/ui/Modal";
-import MobilePage, { RoundButton } from "@/components/shell/MobilePage";
+import { useShell } from "@/components/shell/AppShell";
+import MobilePage, { RoundButton, SearchBar } from "@/components/shell/MobilePage";
 import type { DisplayTask } from "@/lib/taskPreferences";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -109,28 +110,25 @@ function PhoneSearch({ tasks, loading, onClose, onSelect }: SearchDialogProps) {
   const [query, setQuery] = useState("");
   const needle = query.trim();
   const results = useMemo(() => searchTasks(tasks, query).slice(0, 100), [tasks, query]);
+  const { openDrawer } = useShell();
   return (
     <MobilePage
       sheet
       bar={
         <>
-          <RoundButton icon="back" label="Back" onClick={onClose} />
-          <label className="ml-px flex h-11 min-w-0 flex-1 items-center gap-3.5 rounded-[22px] bg-m-round px-[15px]">
-            <Icon name="search" size={20} className="text-text-secondary" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && results[0]) onSelect(results[0]);
-              }}
-              placeholder="Search tasks"
-              aria-label="Search your tasks"
-              autoComplete="off"
-              spellCheck={false}
-              enterKeyHint="search"
-              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-secondary placeholder:opacity-100"
-            />
-          </label>
+          <RoundButton icon="menu" label="Open sidebar" onClick={openDrawer} />
+          <SearchBar
+            closeLabel="Close search"
+            onClose={onClose}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && results[0]) onSelect(results[0]);
+            }}
+            placeholder="Search tasks"
+            aria-label="Search your tasks"
+            enterKeyHint="search"
+          />
         </>
       }
     >

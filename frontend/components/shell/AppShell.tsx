@@ -8,7 +8,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from "react";
 import SidePanel from "@/components/panel/SidePanel";
@@ -19,7 +18,8 @@ import { useTaskActions, type TaskActions } from "@/components/chat/useTaskActio
 import { forgetTurns } from "@/components/chat/turnCache";
 import SearchDialog from "@/components/search/SearchDialog";
 import { loadChatLocks, useChatLocks } from "@/lib/chatLocks";
-import { closePanel, usePanel } from "@/lib/panels";
+import { closeDrawer, closePanel, openDrawer, useDrawer, usePanel } from "@/lib/panels";
+import { leavesPage, onPhone } from "@/lib/phoneGo";
 import { useSidebarVisibility } from "@/lib/sidebarVisibility";
 import { getDisplayTasks, useTaskPreferences, type DisplayTask } from "@/lib/taskPreferences";
 import type { TaskListItem } from "@/lib/types";
@@ -70,11 +70,17 @@ type Shell = { openDrawer: () => void };
 const ShellContext = createContext<Shell>({ openDrawer: () => {} });
 export const useShell = () => useContext(ShellContext);
 
-/** A popup never stays open over another page. */
+/** A popup, or the drawer, never stays open over another page. */
 function CloseOnNavigation() {
   const search = useSearchParams();
   const key = `${usePathname()}?${search.get("run") ?? ""}`;
-  useEffect(() => closePanel, [key]);
+  useEffect(
+    () => () => {
+      closePanel();
+      closeDrawer();
+    },
+    [key],
+  );
   return null;
 }
 
@@ -100,18 +106,21 @@ export default function AppShell({
 }: AppShellProps) {
   const sidebarVisible = useSidebarVisibility();
   const panel = usePanel();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const shell = useMemo<Shell>(() => ({ openDrawer: () => setDrawerOpen(true) }), []);
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const drawerOpen = useDrawer();
+  const shell = useMemo<Shell>(() => ({ openDrawer }), []);
 
-  const newTask = () => {
-    setDrawerOpen(false);
+  const uncover = () => {
+    // from another page they go when the chat is there (CloseOnNavigation), not before
+    if (onPhone() && leavesPage("/new")) return;
+    closeDrawer();
     closePanel();
+  };
+  const newTask = () => {
+    uncover();
     onNewTask();
   };
   const selectTask = (task: DisplayTask) => {
-    setDrawerOpen(false);
-    closePanel();
+    uncover();
     onSelectTask(task);
   };
 

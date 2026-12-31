@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { BackRow, MobileBar, RoundButton } from "@/components/shell/MobilePage";
 import PhoneDrawer from "@/components/shell/PhoneDrawer";
 import Icon from "@/components/ui/icons";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import { ACCOUNT, businessNav, phoneNav, ROLE_LABEL, type MyBusiness, type NavItem, type Role } from "@/lib/business";
-import { useChat, useChatList } from "@/lib/businessChats";
+import { justAsked, useChat, useChatList } from "@/lib/businessChats";
 import { closeDialog, openDialog, type BusinessDialogState } from "@/lib/businessDialogs";
 import { loadBusiness, retryBusiness, useBusiness } from "@/lib/businessStore";
 import { t, useLanguage } from "@/lib/businessWords";
+import { enterAgain } from "@/lib/pageEnter";
 import { useIsPhone } from "@/lib/useIsPhone";
 import AccountMenu from "./AccountMenu";
 import { Bell, BellWork } from "./Bell";
@@ -184,6 +185,14 @@ function PhoneShell({
   const [drawerOn, setDrawerOn] = useState<string | null>(null);
   const [searchOn, setSearchOn] = useState<string | null>(null);
   const closeDrawer = useCallback(() => setDrawerOn(null), []);
+  // and it stays closed when the back button leads to its page again
+  const [shownPage, setShownPage] = useState(pathname);
+  if (shownPage !== pathname) {
+    setShownPage(pathname);
+    setMoreOn(null);
+    setDrawerOn(null);
+    setSearchOn(null);
+  }
   const row = phoneNav(items);
   const rest = items.filter((item) => !row.includes(item));
   const more = moreOn === pathname;
@@ -199,15 +208,28 @@ function PhoneShell({
   const cell = "ui-focus grid flex-1 place-items-center rounded-[24px] transition-colors duration-150 ease-out";
   const openMore = () => setMoreOn(pathname);
   const list = LISTS[pathname];
+  const mainRef = useRef<HTMLElement>(null);
+  const before = useRef(pathname);
+
+  // the pages of the shop are ready before somebody presses, so a press opens the right page at once
+  const hrefs = [CHAT, ...items.map((item) => item.href)].join(" ");
+  useEffect(() => {
+    for (const href of hrefs.split(" ")) router.prefetch(href);
+  }, [router, hrefs]);
+
+  // the new page comes in lightly; a chat asked just now grows by itself
+  useLayoutEffect(() => {
+    if (before.current === pathname) return;
+    before.current = pathname;
+    const asked = chatIn(pathname);
+    if (asked !== null && justAsked(asked)) return;
+    enterAgain(mainRef.current);
+  }, [pathname]);
 
   return (
     <div className="m-panel m-page m-above-keyboard absolute inset-0 overflow-hidden text-[15px]">
       <MobileBar>
-        {openId !== null || pathname === SHOP_SETTINGS ? (
-          <RoundButton icon="back" label={t("Back")} onClick={() => router.push(openId !== null ? CHAT : ACCOUNT)} />
-        ) : (
-          <RoundButton icon="menu" label={t("Open sidebar")} onClick={() => setDrawerOn(pathname)} />
-        )}
+        <RoundButton icon="menu" label={t("Open sidebar")} onClick={() => setDrawerOn(pathname)} />
         {!account && (
           <>
             <div className="ml-1 min-w-0 flex-1">
@@ -231,17 +253,20 @@ function PhoneShell({
           </>
         )}
       </MobileBar>
-      <main className={account ? "absolute inset-x-0 bottom-0 top-[calc(var(--m-top)+44px)]" : "m-sheet"}>
+      <main ref={mainRef} className={account ? "absolute inset-x-0 bottom-0 top-[calc(var(--m-top)+44px)]" : "m-sheet"}>
         {ownScroll(pathname) ? (
           children
         ) : account ? (
-          <div className="chat-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[100px] pt-3">{children}</div>
+          <div className="chat-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[100px] pt-3"><div data-enter="">{children}</div></div>
         ) : (
           <div
-            className="chat-scrollbar flex h-full flex-col gap-3.5 overflow-y-auto overflow-x-hidden overscroll-contain px-[18px] pb-[100px] pt-[22px]"
+            className="chat-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain"
             style={{ maskImage: "linear-gradient(to top, transparent 70px, #000 84px)" }}
           >
-            {children}
+            <div data-enter="" className="flex min-h-full flex-col gap-3.5 px-[18px] pb-[100px] pt-[22px]">
+              {pathname === SHOP_SETTINGS && <BackRow label={t("Back")} className="-mb-1.5 -mt-3" onClick={() => router.push(ACCOUNT)} />}
+              {children}
+            </div>
           </div>
         )}
       </main>
@@ -274,13 +299,14 @@ function PhoneShell({
                 href={item.href}
                 left={<IconBox name={item.icon} />}
                 title={item.label}
-                onClick={() => setMoreOn(null)}
+                // the sheet goes when the page is there
+                onClick={item.href === pathname ? () => setMoreOn(null) : undefined}
               />
             ))}
           </div>
         )}
         <div className={`${BOX} shrink-0`}>
-          <Row href="/new" left={<IconBox name="chevronLeft" />} title={t("Back to dYna")} onClick={() => setMoreOn(null)} />
+          <Row href="/new" left={<IconBox name="chevronLeft" />} title={t("Back to dYna")} />
         </div>
       </BusinessDialog>
       <PhoneDrawer open={drawerOn === pathname} label={t("Recent chats")} onClose={closeDrawer}>
@@ -293,7 +319,7 @@ function PhoneShell({
           onClose={closeDrawer}
         />
       </PhoneDrawer>
-      <ChatSearch open={searchOn === pathname} onClose={() => setSearchOn(null)} />
+      <ChatSearch open={searchOn === pathname} onMenu={() => setDrawerOn(pathname)} onClose={() => setSearchOn(null)} />
     </div>
   );
 }
@@ -305,7 +331,22 @@ function ChatTitle({ id }: { id: string | null }) {
 
 function Loading() {
   return (
-    <div role="status" aria-label={t("Loading")} className="m-auto w-full max-w-[520px] px-6">
+    <>
+      {/* a phone: the page as it will stand, only without its content */}
+      <div className="m-page absolute inset-0 lg:hidden">
+        <MobileBar>
+          <RoundButton icon="menu" label={t("Open sidebar")} />
+        </MobileBar>
+        <div className="m-sheet" />
+      </div>
+      <LoadingLines />
+    </>
+  );
+}
+
+function LoadingLines() {
+  return (
+    <div role="status" aria-label={t("Loading")} className="relative m-auto w-full max-w-[520px] px-6">
       <DelayedSkeleton>
         <div className="flex flex-col gap-3.5">
           <Skeleton className="h-7 w-1/2" />

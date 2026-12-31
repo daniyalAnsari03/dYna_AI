@@ -18,6 +18,7 @@ import type { DisplayTask } from "@/lib/taskPreferences";
 import type { ApprovalDecision, ApprovalDecisionResponse } from "@/lib/types";
 import { loadedConnector } from "@/lib/toolSteps";
 import { connectorsOn, refreshConnectors, switchToConnector } from "@/lib/useConnectors";
+import { openChatAt } from "@/lib/phoneGo";
 import { useIsPhone } from "@/lib/useIsPhone";
 import ApprovalNeededCard from "./ApprovalNeededCard";
 import ChatHeader from "./ChatHeader";
@@ -253,7 +254,7 @@ export default function ChatLayout() {
         if (askedCount.current !== number) return;
         setAsked({ ...question, id });
         setConversationGoal(cleanGoal);
-        router.push(`/new?run=${encodeURIComponent(id)}`);
+        openChatAt(router, `/new?run=${encodeURIComponent(id)}`);
       } catch (reason) {
         if (askedCount.current === number) setAsked(null);
         setGoal((draft) => draft || cleanGoal);
@@ -326,7 +327,7 @@ export default function ChatLayout() {
     setPendingToolsGoal(null);
     setPendingTools([]);
     setPendingApprovalGoal(null);
-    router.push("/new");
+    openChatAt(router, "/new");
   }, [leaveQuestion, router]);
 
   // deleting the open chat goes back to an empty one
@@ -349,7 +350,7 @@ export default function ChatLayout() {
       setPendingToolsGoal(null);
       setPendingTools([]);
       setPendingApprovalGoal(null);
-      router.push(`/new?run=${encodeURIComponent(selected.id)}`);
+      openChatAt(router, `/new?run=${encodeURIComponent(selected.id)}`);
     },
     [leaveQuestion, router],
   );

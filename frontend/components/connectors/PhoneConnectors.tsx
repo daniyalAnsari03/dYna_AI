@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useShell } from "@/components/shell/AppShell";
-import MobilePage, { RoundButton } from "@/components/shell/MobilePage";
+import MobilePage, { RoundButton, SearchBar } from "@/components/shell/MobilePage";
 import BrandLogo from "@/components/ui/BrandLogo";
 import Icon from "@/components/ui/icons";
 import PopMenu, { type PopMenuItem } from "@/components/ui/PopMenu";
@@ -72,25 +72,19 @@ export default function PhoneConnectors({
       bar={
         searching ? (
           <>
-            <RoundButton
-              icon="back"
-              label="Close search"
-              onClick={() => {
+            <RoundButton icon="menu" label="Open sidebar" onClick={openDrawer} />
+            <SearchBar
+              closeLabel="Close search"
+              onClose={() => {
                 setSearching(false);
                 onQuery("");
               }}
+              autoFocus
+              value={query}
+              onChange={(event) => onQuery(event.target.value)}
+              placeholder="Search"
+              aria-label="Search connectors"
             />
-            <label className="ui-fade-in ml-px flex h-11 min-w-0 flex-1 items-center gap-3.5 rounded-[22px] bg-m-round px-[15px]">
-              <Icon name="search" size={20} className="text-text-secondary" />
-              <input
-                autoFocus
-                value={query}
-                onChange={(event) => onQuery(event.target.value)}
-                placeholder="Search"
-                aria-label="Search connectors"
-                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-secondary placeholder:opacity-100"
-              />
-            </label>
           </>
         ) : (
           <>

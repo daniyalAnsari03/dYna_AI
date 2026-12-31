@@ -389,7 +389,7 @@ export default function MessageList({
         {waiting ? (
           <ChatSkeleton />
         ) : (
-          <div className={openedLive ? undefined : "ui-fade-in"}>
+          <div className={openedLive ? undefined : "ui-fade-in m-enter"}>
             {older.failed && (
               <p role="alert" className="mb-3 text-[13px] text-text-secondary">
                 Some earlier messages could not be loaded.

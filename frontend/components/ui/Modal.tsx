@@ -4,6 +4,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { enterAgain } from "@/lib/pageEnter";
+import { useVisit } from "@/lib/useVisit";
+import { useSheetDrag } from "./useSheetDrag";
 import { tInBusiness } from "@/lib/businessWords";
 
 /** ease-out cubic, the one curve of the approved motion */
@@ -16,6 +19,18 @@ const FOCUSABLE =
 // over a connector). Only the topmost one reacts to Escape and Tab.
 const stack: symbol[] = [];
 export const isModalOpen = () => stack.length > 0;
+/** Lies on top of everything that is open now; gives back a way to ask that, and a way to leave. */
+export function lieOnTop(): { onTop: () => boolean; leave: () => void } {
+  const id = Symbol("modal");
+  stack.push(id);
+  return {
+    onTop: () => stack[stack.length - 1] === id,
+    leave: () => {
+      const index = stack.indexOf(id);
+      if (index !== -1) stack.splice(index, 1);
+    },
+  };
+}
 
 const CloseContext = createContext<() => void>(() => {});
 /** Closes the popup this component is in. */
@@ -59,10 +74,11 @@ export default function Modal({
   sheetLeave = 0.24,
   dim = true,
 }: ModalProps) {
+  const visit = useVisit();
   if (typeof document === "undefined") return null;
   // on the body, so nothing of the page can cover or cut a popup
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence key={visit}>
       {open && (
         <ModalBox
           onClose={onClose}
@@ -98,17 +114,27 @@ function ModalBox({
   const reducedMotion = useReducedMotion();
   const phone = useIsPhone();
   const boxRef = useRef<HTMLDivElement>(null);
+  const moveRef = useRef<HTMLDivElement>(null);
   const latest = useRef({ onClose, closeDisabled });
   const page = mobile === "page";
   const sheet = mobile === "sheet";
+  // a page of a phone stands there at once, only its content comes in; so nothing of the page below shines through
+  const phonePage = page && phone;
+  useSheetDrag(sheet && phone, moveRef, boxRef, () => {
+    if (latest.current.closeDisabled) return false;
+    latest.current.onClose();
+    return true;
+  });
+
+  // a page that closes leaves at once, and the one below it comes in; two pages are never seen through each other
+  useEffect(() => (phonePage ? () => enterAgain(document) : undefined), [phonePage]);
 
   useEffect(() => {
     latest.current = { onClose, closeDisabled };
   }, [onClose, closeDisabled]);
 
   useEffect(() => {
-    const id = Symbol("modal");
-    stack.push(id);
+    const { onTop, leave } = lieOnTop();
     const previous =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame = requestAnimationFrame(() => {
@@ -119,7 +145,7 @@ function ModalBox({
     });
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (stack[stack.length - 1] !== id || event.defaultPrevented) return;
+      if (!onTop() || event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         if (!latest.current.closeDisabled) latest.current.onClose();
@@ -150,8 +176,7 @@ function ModalBox({
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown);
-      const index = stack.indexOf(id);
-      if (index !== -1) stack.splice(index, 1);
+      leave();
       previous?.focus({ preventScroll: true });
     };
   }, [initialFocus]);
@@ -160,20 +185,41 @@ function ModalBox({
     ? { opacity: 0 }
     : sheet
       ? { y: "100%" }
-      : page && phone
-        ? { opacity: 0 }
+      : phonePage
+        ? { opacity: 1 }
         : { opacity: 0, scale: 0.97, y: 10 };
   const shown = reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 };
   const enter = { duration: reducedMotion ? 0.01 : sheet ? 0.36 : 0.24, ease: EASE_OUT };
-  const leave = { duration: reducedMotion ? 0.01 : sheet ? sheetLeave : 0.18, ease: EASE_OUT };
+  const leave = { duration: reducedMotion || phonePage ? 0.01 : sheet ? sheetLeave : 0.18, ease: EASE_OUT };
+
+  const box = (
+    <motion.div
+      ref={boxRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={labelledBy}
+      aria-label={label}
+      tabIndex={-1}
+      initial={hidden}
+      animate={{ ...shown, transition: enter }}
+      exit={{ ...hidden, transition: leave }}
+      className={`relative z-10 outline-none ${
+        sheet
+          ? "m-text flex w-full flex-col overflow-hidden rounded-t-[34px] border-t border-[var(--m-steps-line)] bg-[var(--m-steps)] text-[16px]"
+          : "border border-input-line bg-modal shadow-[var(--shadow-modal)]"
+      } ${page ? "m-panel max-lg:[background:var(--m-page)]" : ""} ${className ?? ""}`}
+    >
+      <CloseContext.Provider value={onClose}>{children}</CloseContext.Provider>
+    </motion.div>
+  );
 
   return (
     <motion.div
-      className={`ui chat-page fixed inset-0 z-50 flex justify-center text-[15px] text-text ${
+      className={`ui chat-page fixed inset-0 ${page ? "z-50 max-lg:z-30" : "z-50"} flex justify-center text-[15px] text-text ${
         sheet ? "items-end" : page ? "items-center max-lg:items-stretch" : "items-center p-4"
       }`}
       // a sheet only moves; its dim fades on its own below
-      initial={{ opacity: sheet ? 1 : 0 }}
+      initial={{ opacity: sheet || phonePage ? 1 : 0 }}
       animate={{ opacity: 1, transition: enter }}
       exit={{ opacity: sheet ? 0.999 : 0, transition: leave }}
     >
@@ -190,24 +236,14 @@ function ModalBox({
           if (!closeDisabled) onClose();
         }}
       />
-      <motion.div
-        ref={boxRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        aria-label={label}
-        tabIndex={-1}
-        initial={hidden}
-        animate={{ ...shown, transition: enter }}
-        exit={{ ...hidden, transition: leave }}
-        className={`relative z-10 outline-none ${
-          sheet
-            ? "m-text flex w-full flex-col overflow-hidden rounded-t-[34px] border-t border-[var(--m-steps-line)] bg-[var(--m-steps)] text-[16px]"
-            : "border border-input-line bg-modal shadow-[var(--shadow-modal)]"
-        } ${page ? "m-panel max-lg:[background:var(--m-page)]" : ""} ${className ?? ""}`}
-      >
-        <CloseContext.Provider value={onClose}>{children}</CloseContext.Provider>
-      </motion.div>
+      {sheet ? (
+        // the finger moves this one, opening and closing moves the sheet inside
+        <div ref={moveRef} className="relative z-10 w-full">
+          {box}
+        </div>
+      ) : (
+        box
+      )}
     </motion.div>
   );
 }

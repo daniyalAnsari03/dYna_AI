@@ -31,6 +31,23 @@ function set(next: OpenPanel | null): void {
   for (const listener of listeners) listener();
 }
 
+// The drawer of a phone. It stays open until the page chosen in it is there, so the page before is never seen again.
+let drawer = false;
+function setDrawer(open: boolean): void {
+  if (drawer === open) return;
+  drawer = open;
+  for (const listener of listeners) listener();
+}
+export const openDrawer = (): void => setDrawer(true);
+export const closeDrawer = (): void => setDrawer(false);
+export function useDrawer(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => drawer,
+    () => false,
+  );
+}
+
 /** `section` is the tab to start on, for example "pending-suggestions". */
 export function openPanel(
   name: PanelName,

@@ -19,6 +19,44 @@ export function RoundButton({
   );
 }
 
+/** The way back, on top of the content; the place on the left of the bar belongs to the menu. */
+export function BackRow({ label = "Back", disabled, className = "", onClick }: { label?: string; disabled?: boolean; className?: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`ui-focus flex h-10 w-fit shrink-0 items-center gap-2 rounded-lg pr-3 text-[15px] text-text-secondary active:opacity-75 disabled:opacity-50 ${className}`}
+    >
+      <Icon name="arrowLeft" size={17} />
+      {label}
+    </button>
+  );
+}
+
+/** The field of a search page, right of the menu button; its cross ends the search. */
+export function SearchBar({ closeLabel, onClose, ...rest }: { closeLabel: string; onClose: () => void } & ComponentProps<"input">) {
+  return (
+    <label className="ml-px flex h-11 min-w-0 flex-1 items-center gap-3.5 rounded-[22px] bg-m-round pl-[15px]">
+      <Icon name="search" size={20} className="text-text-secondary" />
+      <input
+        autoComplete="off"
+        spellCheck={false}
+        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-secondary placeholder:opacity-100"
+        {...rest}
+      />
+      <button
+        type="button"
+        aria-label={closeLabel}
+        onClick={onClose}
+        className="ui-focus -ml-3.5 grid size-11 shrink-0 place-items-center rounded-full text-text-secondary active:opacity-75"
+      >
+        <Icon name="close" size={18} />
+      </button>
+    </label>
+  );
+}
+
 /** The buttons over a phone page; they stay while the page below scrolls. */
 export function MobileBar({ children }: { children: ReactNode }) {
   return (
@@ -58,7 +96,7 @@ export default function MobilePage({
             className={`chat-scrollbar h-full overflow-y-auto overflow-x-hidden overscroll-contain ${end}`}
             style={fade}
           >
-            {children}
+            <div className="m-enter">{children}</div>
           </div>
         </div>
       ) : (
@@ -66,7 +104,7 @@ export default function MobilePage({
           className={`chat-scrollbar absolute inset-x-0 bottom-0 top-[calc(var(--m-top)+44px)] overflow-y-auto overflow-x-hidden overscroll-contain pt-3 ${end}`}
           style={fade}
         >
-          {children}
+          <div className="m-enter">{children}</div>
         </div>
       )}
       {nav !== undefined && <MobileNav active={nav} />}

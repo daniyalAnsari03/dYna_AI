@@ -35,7 +35,7 @@ type PhoneChatProps = {
   footer: ReactNode;
 };
 
-/** The empty chat and the open chat on a phone; the input moves only for the keyboard. */
+/** The empty chat and the open chat on a phone; the menu button never goes, the input moves only for the keyboard. */
 export default function PhoneChat({
   inChat,
   live,
@@ -54,18 +54,17 @@ export default function PhoneChat({
 }: PhoneChatProps) {
   const reducedMotion = useReducedMotion();
   const { openDrawer } = useShell();
-  const slides = !live && !reducedMotion;
   const time = (seconds: number) => ({ duration: reducedMotion ? 0.01 : seconds, ease: EASE_OUT });
   const pair = "ui-focus grid h-11 w-[46px] place-items-center bg-m-round active:opacity-75";
 
   return (
     <div className="m-page m-above-keyboard absolute inset-0 overflow-hidden text-[16px]">
       <div inert={inChat} className="absolute inset-0">
-        <div className="absolute inset-x-4 top-[var(--m-top)] flex justify-between">
-          <RoundButton icon="menu" label={CHAT_COPY.menu} onClick={openDrawer} />
+        <div className="absolute right-4 top-[var(--m-top)]">
           <RoundButton icon="search" label="Search" onClick={() => openPanel("search")} />
         </div>
         <div className="m-sheet [container-type:size]">
+          <div className="m-enter absolute inset-0">
           <motion.div
             initial={false}
             // the logo makes room for the open "+" menu
@@ -78,39 +77,21 @@ export default function PhoneChat({
             </div>
             <LogoText size={42} ai={22} className="mt-3.5 block" />
           </motion.div>
+          </div>
         </div>
       </div>
 
-      <AnimatePresence initial={false} custom={slides}>
+      <AnimatePresence initial={false}>
         {inChat && (
-          <motion.div
-            key="chat"
-            className="absolute inset-0"
-            initial="away"
-            animate="here"
-            exit="gone"
-          >
             <motion.div
-              aria-hidden="true"
-              className="absolute inset-0 bg-black"
-              variants={{
-                away: { opacity: 0 },
-                here: { opacity: slides ? 0.3 : 0, transition: time(0.3) },
-                gone: { opacity: 0, transition: time(0.3) },
-              }}
-            />
-            <motion.div
+              key="chat"
               className="m-page absolute inset-0"
-              variants={{
-                away: slides ? { x: "100%" } : { opacity: 0 },
-                here: { x: 0, opacity: 1, transition: time(slides ? 0.3 : 0.28) },
-                gone: reducedMotion
-                  ? { opacity: 0, transition: time(0) }
-                  : { x: "100%", transition: time(0.3) },
-              }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: time(live ? 0.28 : 0.2) }}
+              exit={{ opacity: 0, transition: time(0.18) }}
             >
-              <header className="absolute inset-x-2 top-[var(--m-top)] z-[4] flex h-11 items-center">
-                <RoundButton icon="back" label="Back" onClick={onNewTask} />
+              {/* the menu button stands on the left, over both chats */}
+              <header className="absolute inset-x-4 top-[var(--m-top)] z-[4] flex h-11 items-center pl-11">
                 <div className={`ml-3 min-w-0 flex-1 pr-[21px] ${connector === null ? "" : "self-start pt-1"}`}>
                   {title === "" ? (
                     <DelayedSkeleton>
@@ -153,10 +134,10 @@ export default function PhoneChat({
               </header>
               <div className="m-sheet flex flex-col">{messages}</div>
             </motion.div>
-          </motion.div>
         )}
       </AnimatePresence>
 
+      <RoundButton icon="menu" label={CHAT_COPY.menu} onClick={openDrawer} className="absolute left-4 top-[var(--m-top)] z-[5]" />
       <div className="m-input-place absolute inset-x-4 bottom-20 z-[5]">{footer}</div>
       <MobileNav active="chat" />
     </div>

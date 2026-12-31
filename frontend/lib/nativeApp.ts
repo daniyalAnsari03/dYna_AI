@@ -3,7 +3,10 @@
  * page there; in a normal browser there is none and everything stays as it was.
  */
 type Plugins = {
-  App?: { addListener: (event: "appUrlOpen", run: (event: { url: string }) => void) => { remove: () => unknown } };
+  App?: {
+    addListener: ((event: "appUrlOpen", run: (event: { url: string }) => void) => { remove: () => unknown }) &
+      ((event: "backButton", run: (event: { canGoBack: boolean }) => void) => { remove: () => unknown });
+  };
   Browser?: { open: (options: { url: string }) => Promise<void> };
   Filesystem?: { writeFile: (options: { path: string; data: string; directory: "CACHE" }) => Promise<{ uri: string }> };
   /** our own part of the Android app (mobile/) */
@@ -63,6 +66,12 @@ export function onLoginReturn(run: (path: string) => void): () => void {
         run(path);
       })
     : undefined;
+  return () => void listener?.remove();
+}
+
+/** Runs when the back button of the phone is pressed in the Android app; the app then does nothing by itself. */
+export function onPhoneBack(run: (canGoBack: boolean) => void): () => void {
+  const listener = inApp() ? plugins().App?.addListener("backButton", ({ canGoBack }) => run(canGoBack)) : undefined;
   return () => void listener?.remove();
 }
 

@@ -3,9 +3,11 @@
 import type { ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import { useModalClose } from "@/components/ui/Modal";
+import { usePanel } from "@/lib/panels";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { useShell } from "./AppShell";
 import type { MobilePage as PageName } from "./MobileNav";
-import MobilePage, { RoundButton } from "./MobilePage";
+import MobilePage, { BackRow, RoundButton } from "./MobilePage";
 
 export type PanelTab = { id: string; label: string };
 
@@ -42,14 +44,18 @@ export default function PanelFrame({
 }: PanelFrameProps) {
   const close = useModalClose();
   const phone = useIsPhone();
+  const { openDrawer } = useShell();
+  const panel = usePanel();
 
   if (phone) {
+    // a page of the icon row has the row; every other one, and one opened from Settings, has a way back
+    const wayBack = nav === undefined || onBack !== undefined || (panel?.back ?? null) !== null;
     return (
       <MobilePage
         nav={nav}
         bar={
           <>
-            <RoundButton icon="back" label="Back" onClick={onBack ?? close} />
+            <RoundButton icon="menu" label="Open sidebar" onClick={openDrawer} />
             <h2 id={titleId} className="relative -top-px ml-[5px] min-w-0 truncate text-[17px] font-semibold">
               {title}
             </h2>
@@ -57,6 +63,7 @@ export default function PanelFrame({
         }
       >
         <div aria-busy={busy} className="px-3 pt-0.5">
+          {wayBack && <BackRow className="-mt-2 mb-1.5 ml-1" onClick={onBack ?? close} />}
           {tabs && onTab && (
             <Pills
               label={title}

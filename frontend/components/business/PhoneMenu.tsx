@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAccount } from "@/components/auth/UserRow";
 import { matchName } from "@/components/search/SearchDialog";
 import { AccountCard, SettingRow } from "@/components/settings/PhoneSettings";
-import MobilePage, { RoundButton } from "@/components/shell/MobilePage";
+import MobilePage, { RoundButton, SearchBar } from "@/components/shell/MobilePage";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Icon from "@/components/ui/icons";
 import { LogoText } from "@/components/ui/Logo";
@@ -18,6 +18,7 @@ import { ACCOUNT, findChats } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { everyChat, loadChats, useChatList } from "@/lib/businessChats";
 import type { ChatRow } from "@/lib/businessWork";
+import { leavesPage } from "@/lib/phoneGo";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { DarkLightSwitch } from "@/components/ui/TwoWaySwitch";
 import LanguageSwitch from "./LanguageSwitch";
@@ -41,8 +42,16 @@ export function BusinessSidebar({
   const list = useChatList();
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   useEffect(() => void loadChats(), []);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // a chat has a new address each time, so its page is made ready before somebody presses
+  useEffect(() => void [CHAT, ACCOUNT, `${CHAT}/${crypto.randomUUID()}`].forEach((href) => router.prefetch(href)), [router]);
   const go = (href: string) => {
-    onClose();
+    if (!leavesPage(href)) {
+      onClose();
+      return;
+    }
+    // the drawer goes when the page is there (BusinessFrame), so the page before is not seen again
+    setChosen(href);
     router.push(href);
   };
   const remove = (chat: ChatRow) =>
@@ -60,7 +69,7 @@ export function BusinessSidebar({
       <div className="chat-scrollbar m-side-list -mx-2.5 min-h-0 flex-1 overflow-y-auto px-2.5 pb-[104px]">
         {list !== null && list.rows.length === 0 && <p className="py-2 text-text-secondary">{t("No chats yet")}</p>}
         {list?.rows.map((chat) => {
-          const on = chat.id === openId;
+          const on = chosen === null ? chat.id === openId : chosen === `${CHAT}/${chat.id}`;
           return (
             <div key={chat.id} className={`-mx-2.5 flex h-12 items-center rounded-[14px] ${on ? "bg-side-on" : ""}`}>
               <button
@@ -111,7 +120,7 @@ export function BusinessSidebar({
 }
 
 /** Search in the chats of Business; the dYna chats are never in it. */
-export function ChatSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ChatSearch({ open, onMenu, onClose }: { open: boolean; onMenu: () => void; onClose: () => void }) {
   return (
     <Modal
       open={open}
@@ -121,12 +130,12 @@ export function ChatSearch({ open, onClose }: { open: boolean; onClose: () => vo
       mobile="page"
       className="flex h-full max-h-none w-full flex-col overflow-hidden rounded-none border-0"
     >
-      <SearchPage onClose={onClose} />
+      <SearchPage onMenu={onMenu} onClose={onClose} />
     </Modal>
   );
 }
 
-function SearchPage({ onClose }: { onClose: () => void }) {
+function SearchPage({ onMenu, onClose }: { onMenu: () => void; onClose: () => void }) {
   const router = useRouter();
   const [chats, setChats] = useState<ChatRow[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -148,8 +157,9 @@ function SearchPage({ onClose }: { onClose: () => void }) {
 
   const open = (chat: ChatRow | undefined) => {
     if (chat === undefined) return;
-    onClose();
-    router.push(`${CHAT}/${chat.id}`);
+    const href = `${CHAT}/${chat.id}`;
+    if (leavesPage(href)) router.push(href);
+    else onClose();
   };
 
   return (
@@ -157,23 +167,19 @@ function SearchPage({ onClose }: { onClose: () => void }) {
       sheet
       bar={
         <>
-          <RoundButton icon="back" label={t("Back")} onClick={onClose} />
-          <label className="ml-px flex h-11 min-w-0 flex-1 items-center gap-3.5 rounded-[22px] bg-m-round px-[15px]">
-            <Icon name="search" size={20} className="text-text-secondary" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") open(found[0]);
-              }}
-              placeholder={t("Search")}
-              aria-label={t("Search your business chats")}
-              autoComplete="off"
-              spellCheck={false}
-              enterKeyHint="search"
-              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-secondary placeholder:opacity-100"
-            />
-          </label>
+          <RoundButton icon="menu" label={t("Open sidebar")} onClick={onMenu} />
+          <SearchBar
+            closeLabel={t("Close")}
+            onClose={onClose}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") open(found[0]);
+            }}
+            placeholder={t("Search")}
+            aria-label={t("Search your business chats")}
+            enterKeyHint="search"
+          />
         </>
       }
     >

@@ -226,6 +226,9 @@ async function watch(id: string): Promise<void> {
   }
 }
 
+/** Whether the question of this chat was sent on this page just now. */
+export const justAsked = (id: string): boolean => (chats.get(id)?.live ?? null) !== null;
+
 export async function openChat(id: string): Promise<void> {
   const mine = era;
   const now = chats.get(id);

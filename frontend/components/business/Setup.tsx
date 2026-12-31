@@ -4,7 +4,7 @@ import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
+import { BackRow, MobileBar } from "@/components/shell/MobilePage";
 import Icon from "@/components/ui/icons";
 import Switch from "@/components/ui/Switch";
 import { businessNav, firstSections, kindName, toggleSection, type Kind, type Section, type ShopForm } from "@/lib/business";
@@ -155,15 +155,14 @@ export default function Setup() {
     return (
       <div className="m-panel m-page absolute inset-0 overflow-hidden text-[16px]">
         <MobileBar>
-          <RoundButton icon="back" label={t("Back")} disabled={busy} onClick={back} />
           <span className="flex-1 text-center font-semibold">{t("Set up")}</span>
-          <span className="w-11" />
         </MobileBar>
         <div className="m-sheet flex flex-col">
           <div
             ref={bodyRef}
             className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-[18px] pb-6 pt-[22px]"
           >
+            <BackRow label={t("Back")} disabled={busy} className="-mb-1.5 -mt-3" onClick={back} />
             <div role="img" className="flex shrink-0 gap-1.5" aria-label={t`Step ${step} of 3`}>
               {STEPS.map(({ name }, index) => (
                 <span key={name} className={`h-1 flex-1 rounded ${index < step ? "bg-btn" : "bg-card-line"}`} />

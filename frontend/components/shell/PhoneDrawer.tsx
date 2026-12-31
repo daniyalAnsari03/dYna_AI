@@ -2,8 +2,9 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, type ReactNode } from "react";
-import { EASE_OUT } from "@/components/ui/Modal";
+import { EASE_OUT, lieOnTop } from "@/components/ui/Modal";
 import { tInBusiness } from "@/lib/businessWords";
+import { useVisit } from "@/lib/useVisit";
 
 /** The drawer from the left of a phone; the page behind it is dimmed. */
 export default function PhoneDrawer({
@@ -18,19 +19,27 @@ export default function PhoneDrawer({
   children: ReactNode;
 }) {
   const reducedMotion = useReducedMotion();
+  const visit = useVisit();
   const out = reducedMotion ? 0.01 : 0.26;
 
   useEffect(() => {
     if (!open) return;
+    const { onTop, leave } = lieOnTop();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape" || !onTop() || event.defaultPrevented) return;
+      event.preventDefault();
+      onClose();
     };
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      leave();
+    };
   }, [open, onClose]);
 
   return (
-    <AnimatePresence>
+    // open already when its page appears: it was open on the page before and only has to go
+    <AnimatePresence key={visit} initial={false}>
       {open && (
         <motion.div
           className="fixed inset-0 z-40 lg:hidden"

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Tinos } from "next/font/google";
+import PhoneBack from "@/components/shell/PhoneBack";
 import { KEPT } from "@/oldBrowsers/keep";
 import "./globals.css";
 
@@ -39,7 +40,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: KEPT }} />
       </head>
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {children}
+        <PhoneBack />
+      </body>
     </html>
   );
 }

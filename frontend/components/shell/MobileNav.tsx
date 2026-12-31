@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { closePanel, openPanel } from "@/lib/panels";
 
 export type MobilePage = "chat" | "employees" | "connectors" | "approvals";
@@ -68,17 +68,24 @@ export default function MobileNav({ active }: { active: MobilePage }) {
   const router = useRouter();
   const pathname = usePathname();
 
+  // they are here before somebody presses
+  useEffect(() => {
+    router.prefetch("/new");
+    router.prefetch("/connectors");
+  }, [router]);
+
   const go = (page: MobilePage) => {
     if (page === active) return;
     if (page === "employees" || page === "approvals") {
       openPanel(page);
       return;
     }
-    // the chat or the connectors may be the page under an open panel
-    closePanel();
     const onConnectors = pathname.startsWith("/connectors");
+    // an open panel stays until the other page is there, so the page under it is not seen in between
     if (page === "chat" && onConnectors) router.push("/new");
-    if (page === "connectors" && !onConnectors) router.push("/connectors");
+    else if (page === "connectors" && !onConnectors) router.push("/connectors");
+    // the chat or the connectors are the page under the open panel
+    else closePanel();
   };
 
   return (

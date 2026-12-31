@@ -20,6 +20,7 @@ import { useMarketplaceEnabled } from "@/lib/marketplaceStatus";
 import { visibleNavItems } from "@/lib/navItems";
 import { lastDays, money } from "@/lib/panelFormat";
 import { closePanel, openPanel } from "@/lib/panels";
+import { leavesPage } from "@/lib/phoneGo";
 import { DarkLightSwitch } from "@/components/ui/TwoWaySwitch";
 
 type Values = Partial<
@@ -139,8 +140,9 @@ export default function PhoneSettings() {
   );
 
   const go = (href: string) => {
-    closePanel();
-    router.push(href);
+    // on the way to another page this one stays until the other is there
+    if (leavesPage(href)) router.push(href);
+    else closePanel();
   };
 
   return (
@@ -149,10 +151,7 @@ export default function PhoneSettings() {
         <RoundButton
           icon="menu"
           label="Open sidebar"
-          onClick={() => {
-            closePanel();
-            openDrawer();
-          }}
+          onClick={openDrawer}
         />
       }
     >
