@@ -14,12 +14,21 @@ export type Hint = {
   key: string;
   fact: string;
   offer: string;
+  /** what the offer depends on and no record holds. Never put it into the offer as "when" or "once": that was read as if it had happened */
+  not_known?: string;
 };
+
+/** An offer once became news: "the goods have gone", which nobody had said. */
+const ONLY_KNOWN = " The fact is all that is known: add nothing to it. What stands in not_known was said by nobody: ask it, never say that it is so.";
 
 /** In one answer never more than this. */
 const MOST = 2;
 
 const ONLY_SAY = "nothing to do in this chat for this role: say that the owner or a manager should know it";
+
+type Told = Omit<Hint, "key">;
+/** What the model reads of it. Who may not do it only says the fact. */
+const told = ({ fact, offer, not_known }: Hint, heads: boolean): Told => (heads ? { fact, offer, ...(not_known === undefined ? {} : { not_known }) } : { fact, offer: ONLY_SAY });
 
 export class Hints {
   readonly given: string[] = [];
@@ -54,20 +63,20 @@ export class Hints {
     if (hint === null || this.besideCard.length > 0 || this.before.has(hint.key)) return {};
     this.besideCard.push(hint.key);
     return {
-      suggest: [{ fact: hint.fact, offer: this.heads ? hint.offer : ONLY_SAY }],
-      how_to_suggest: "After the sentence about the card, on one line of its own, say this fact and offer to do it, as a short question. It is the only suggestion of this answer: leave out those of the tools before.",
+      suggest: [told(hint, this.heads)],
+      how_to_suggest: "After the sentence about the card, on one line of its own, say this fact and offer to do it, as a short question. It is the only suggestion of this answer: leave out those of the tools before." + ONLY_KNOWN,
     };
   }
 
   /** The most important first. Nothing at all when there is nothing new to say. */
-  give(hints: readonly Hint[]): { suggest?: { fact: string; offer: string }[]; how_to_suggest?: string } {
-    const mine = this.heads ? hints : hints.filter(({ key }) => /^(short|order) /.test(key)).map((hint) => ({ ...hint, offer: ONLY_SAY }));
+  give(hints: readonly Hint[]): { suggest?: Told[]; how_to_suggest?: string } {
+    const mine = this.heads ? hints : hints.filter(({ key }) => /^(short|order) /.test(key));
     const fresh = mine.filter(({ key }) => !this.before.has(key) && !this.given.includes(key)).slice(0, MOST - this.given.length);
     if (fresh.length === 0) return {};
     this.given.push(...fresh.map(({ key }) => key));
     return {
-      suggest: fresh.map(({ fact, offer }) => ({ fact, offer })),
-      how_to_suggest: "After the answer, on a line of its own, say the fact in a few words and offer to do it, as a short question. One line for each. Leave it out only when the person is in the middle of another job.",
+      suggest: fresh.map((hint) => told(hint, this.heads)),
+      how_to_suggest: "After the answer, on a line of its own, say the fact in a few words and offer to do it, as a short question. One line for each. Leave it out only when the person is in the middle of another job." + ONLY_KNOWN,
     };
   }
 }
@@ -99,12 +108,14 @@ export function goodsHints(rows: readonly Product[], parts: StockParts, currency
     ...(below.length === 0 ? [] : [{
       key: `below ${below.map((row) => row.style_id ?? row.id).sort()[0]!}`,
       fact: `the retail rate is lower than the wholesale rate${same === null ? "" : ` (${money(same.retail!, currency)} and ${money(same.wholesale!, currency)})`}: ${list(below)}`,
-      offer: "correct the rates, once the person says the right ones",
+      offer: "correct the rates",
+      not_known: "the right rates",
     }]),
     ...(noCost.length === 0 ? [] : [{
       key: `cost ${noCost.map((row) => row.style_id ?? row.id).sort()[0]!}`,
       fact: `no purchase rate is written, so the profit is not known: ${list(noCost)}`,
-      offer: "write the purchase rate, once the person says it",
+      offer: "write the purchase rate",
+      not_known: "the purchase rate",
     }]),
   ];
 }
@@ -130,7 +141,8 @@ export function orderHints(rows: readonly { no: number; state: string; for_day: 
   return soon.slice(0, MOST).map((row) => ({
     key: `order ${row.no} ${row.for_day}`,
     fact: `order ${row.no}${row.person === null ? "" : ` of ${row.person}`} ${row.for_day! < today ? `was wanted on ${shortDay(row.for_day!)} and is still open` : row.for_day === today ? "is wanted today" : "is wanted tomorrow"}`,
-    offer: "mark it as delivered when the goods went out",
+    // before its day nothing is late: whether the goods have gone is no question yet
+    ...(row.for_day! > today ? { offer: "show its goods, so that they can be made ready" } : { offer: "make the delivery card", not_known: "whether the goods were given to the customer" }),
   }));
 }
 
@@ -140,7 +152,8 @@ export function phoneHints(rows: readonly { id: string; name: string; phone: str
   return wrong.length === 0 ? [] : [{
     key: `phone ${wrong.map((row) => row.id).sort().join(" ").slice(0, 200)}`,
     fact: `the phone number is too short: ${wrong.slice(0, 4).map((row) => `${row.name} (${row.phone})`).join(", ")}${wrong.length > 4 ? ` and ${wrong.length - 4} more` : ""}`,
-    offer: "correct it, once the person says the right number",
+    offer: "correct it",
+    not_known: "the right number",
   }];
 }
 
