@@ -66,6 +66,14 @@ const listeners = new Set<() => void>();
 const stockListeners = new Set<() => void>();
 let stockVersion = 0;
 
+/** The chat that is on the screen: only there is an answer written softly. */
+let onScreen: string | null = null;
+/** Text that is there already is not written again. */
+export const still = (chat: OpenChat): OpenChat =>
+  chat.turns.some((turn) => turn.fresh && turn.text !== "")
+    ? { ...chat, turns: chat.turns.map((turn) => (turn.text === "" ? turn : { ...turn, fresh: false })) }
+    : chat;
+
 const tell = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -74,7 +82,8 @@ const subscribe = (listener: () => void) => {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function put(id: string, change: (chat: OpenChat) => OpenChat): void {
-  chats = new Map(chats).set(id, change(chats.get(id) ?? LOADING));
+  const next = change(chats.get(id) ?? LOADING);
+  chats = new Map(chats).set(id, id === onScreen ? next : still(next));
   tell();
 }
 
@@ -229,8 +238,15 @@ async function watch(id: string): Promise<void> {
 /** Whether the question of this chat was sent on this page just now. */
 export const justAsked = (id: string): boolean => (chats.get(id)?.live ?? null) !== null;
 
+/** The person looks at another page: when this chat is opened again it is complete and still. */
+export function leaveChat(id: string): void {
+  if (onScreen === id) onScreen = null;
+  if (chats.has(id)) put(id, (chat) => ({ ...chat, live: null }));
+}
+
 export async function openChat(id: string): Promise<void> {
   const mine = era;
+  onScreen = id;
   const now = chats.get(id);
   if (now?.busy) return;
   if (now !== undefined) put(id, (chat) => ({ ...chat, live: null, turns: chat.turns.map((turn) => ({ ...turn, fresh: false })) }));
@@ -322,6 +338,7 @@ export function sendMessage(id: string, text: string, files: readonly SentFile[]
   if (chats.get(id)?.busy) return;
   const question = crypto.randomUUID();
   const key = answerKey(question);
+  onScreen = id;
   put(id, (chat) => ({
     ...chat,
     status: "ready",

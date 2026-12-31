@@ -24,7 +24,7 @@ import ApprovalNeededCard from "./ApprovalNeededCard";
 import ChatHeader from "./ChatHeader";
 import ChatInput from "./ChatInput";
 import { CHAT_SIZE, NEW_CHAT_SIZE } from "./chatSize";
-import { ACTIVE_STATUSES, CHAT_COPY, type ToolName } from "./constants";
+import { ACTIVE_STATUSES, CHAT_COPY, FINAL_STATUSES, type ToolName } from "./constants";
 import EmptyState from "./EmptyState";
 import { useToolState } from "./hooks";
 import MessageList from "./MessageList";
@@ -55,6 +55,10 @@ export default function ChatLayout() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const runParam = searchParams.get("run");
+  const openRun = useRef(runParam);
+  useEffect(() => {
+    openRun.current = runParam;
+  }, [runParam]);
   // "Try in chat" links (/new?connector=<id>) switch that connection on in the
   // "+" menu; the switch decides from then on.
   const connectorParam = searchParams.get("connector");
@@ -94,6 +98,18 @@ export default function ChatLayout() {
     setAsked({ ...asked, open: true });
   }
   const askedCount = useRef(0);
+  // A question counts as asked just now until another chat or page is opened. Next.js keeps
+  // a page that was left, hidden, and would write its reply again on the way back.
+  if (asked !== null && asked.open && asked.id !== runParam) setAsked(null);
+  const [visit, setVisit] = useState(0);
+  useEffect(
+    () => () => {
+      askedCount.current += 1;
+      setAsked(null);
+      setVisit((number) => number + 1);
+    },
+    [],
+  );
   const {
     tools,
     toggleTool,
@@ -103,11 +119,19 @@ export default function ChatLayout() {
   const deletedRef = useRef<(rows: DisplayTask[]) => void>(() => {});
   const shell = useShellData(useCallback((rows: DisplayTask[]) => deletedRef.current(rows), []));
   const { tasks, displayTasks, lockedTasks, refresh } = shell;
+  // an old chat that is only opened had already ended: the list knows it
+  const listed = useRef(tasks);
+  useEffect(() => {
+    listed.current = tasks;
+  }, [tasks]);
   const handleFinished = useCallback(() => {
+    const row = listed.current.find((item) => item.id === openRun.current);
+    if (row !== undefined && FINAL_STATUSES.includes(row.status as (typeof FINAL_STATUSES)[number])) return;
     void refresh();
   }, [refresh]);
   const {
     task,
+    readAt,
     error: pollingError,
     notFound: taskNotFound,
     locked: refused,
@@ -439,7 +463,7 @@ export default function ChatLayout() {
   );
   const messages = (
     <MessageList
-      key={thread}
+      key={`${thread} ${visit}`}
       previousIds={previousIds}
       current={
         runId === null
@@ -451,6 +475,7 @@ export default function ChatLayout() {
               live: live !== null,
               data: {
                 task,
+                readAt,
                 loading: taskLoading,
                 reconnecting,
                 connectionLost,

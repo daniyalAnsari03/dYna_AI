@@ -32,6 +32,7 @@ import StreamedText from "./StreamedText";
 import { forgetOpenSteps } from "./ToolSteps";
 import { cachedTurn, rememberTurn } from "./turnCache";
 import { useFollowReply } from "./useFollowReply";
+import { useNearTop } from "./useNearTop";
 
 const TURN = "flex min-w-0 flex-col gap-3 max-lg:gap-[15px]";
 const BUBBLE = "mb-2 max-lg:mb-0";
@@ -127,6 +128,8 @@ export function PastTurn({ turn }: { turn: TaskDetail }) {
 
 export type OpenTurn = {
   task: TaskDetail | null;
+  /** when this was read from the server */
+  readAt: number;
   loading: boolean;
   reconnecting: boolean;
   connectionLost: boolean;
@@ -143,6 +146,7 @@ export type OpenTurn = {
 const JUST_SENT: OpenTurn = {
   ...EMPTY_TEAM_STATE,
   task: null,
+  readAt: 0,
   loading: false,
   reconnecting: false,
   connectionLost: false,
@@ -168,6 +172,7 @@ function CurrentTurn({
   goal,
   photos,
   live,
+  last,
   data,
   note = null,
   actions,
@@ -178,6 +183,8 @@ function CurrentTurn({
   /** Asked on this page just now: its parts appear one after another. */
   live: boolean;
   data: OpenTurn;
+  /** The last question of the chat has room below it, so it can stand at the top of the page. */
+  last: boolean;
   /** Said under the question while it is being sent, for example "Tools ready: Email". */
   note?: string | null;
   actions: TurnActions;
@@ -196,9 +203,11 @@ function CurrentTurn({
   );
   const answer = useMemo(() => cleanAnswer(task?.summary ?? null).summary, [task?.summary]);
 
-  // Written softly when it was asked here, or when it ends while being watched.
+  // Written softly when it was asked here, or when it ends while being watched. What was
+  // known before this chat was opened does not count: the run can have ended since then.
   const [watched, setWatched] = useState(live);
-  if (!watched && task !== null && !finished) setWatched(true);
+  const [openedAt] = useState(() => Date.now());
+  if (!watched && task !== null && !finished && data.readAt >= openedAt) setWatched(true);
   // The answer starts when the steps and cards above it are all shown.
   const [stepsShown, setStepsShown] = useState(false);
   const [answerShown, setAnswerShown] = useState(false);
@@ -225,8 +234,9 @@ function CurrentTurn({
   return (
     <section
       data-live-turn={watched ? "" : undefined}
-      // room under a new question, so it can glide to the top of the page
-      className={live ? "min-h-[calc(100cqh-2px)]" : undefined}
+      data-last-turn={last ? "" : undefined}
+      // room under the last question, so it can stand at the top of the page
+      className={last ? "min-h-[calc(100cqh-2px)]" : undefined}
     >
       <div className={TURN}>
         {goal && (
@@ -302,8 +312,21 @@ function CurrentTurn({
   );
 }
 
-/** The older questions of a chat; turns seen before are there at once. */
-function useOlderTurns(ids: readonly string[]) {
+/** So many older questions are loaded at once; the ones before them come when the reader goes up. */
+export const OLDER_PART = 4;
+
+/** Which of the older questions are asked for; a question that becomes an older one does not push another out. */
+export function olderFrom(count: number): number {
+  return Math.max(0, count - OLDER_PART);
+}
+
+/** The older questions of a chat, the newest of them first; turns seen before are there at once. */
+function useOlderTurns(all: readonly string[], wanted: boolean) {
+  const chat = all[0] ?? "";
+  const [part, setPart] = useState({ chat, from: olderFrom(all.length) });
+  if (part.chat !== chat) setPart({ chat, from: olderFrom(all.length) });
+  const from = part.chat === chat ? part.from : olderFrom(all.length);
+  const ids = wanted ? all.slice(from) : [];
   const key = ids.join(",");
   const [loaded, setLoaded] = useState<Record<string, TaskDetail | null>>({});
 
@@ -314,15 +337,12 @@ function useOlderTurns(ids: readonly string[]) {
     const { signal } = controller;
     const load = async () => {
       const found: Record<string, TaskDetail | null> = {};
-      for (let index = 0; index < missing.length && !signal.aborted; index += 5) {
-        const batch = missing.slice(index, index + 5);
-        const results = await Promise.allSettled(batch.map((id) => getTask(id, signal)));
-        results.forEach((result, position) => {
-          const turn = result.status === "fulfilled" ? result.value : null;
-          found[batch[position]] = turn;
-          if (turn !== null) rememberTurn(turn);
-        });
-      }
+      const results = await Promise.allSettled(missing.map((id) => getTask(id, signal)));
+      results.forEach((result, position) => {
+        const turn = result.status === "fulfilled" ? result.value : null;
+        found[missing[position]] = turn;
+        if (turn !== null) rememberTurn(turn);
+      });
       if (!signal.aborted) setLoaded((current) => ({ ...current, ...found }));
     };
     void load();
@@ -332,10 +352,18 @@ function useOlderTurns(ids: readonly string[]) {
   const rows: (TaskDetail | null | undefined)[] = ids.map(
     (id) => loaded[id] ?? cachedTurn(id) ?? loaded[id],
   );
+  const next = useCallback(
+    () => setPart((now) => ({ ...now, from: Math.max(0, now.from - OLDER_PART) })),
+    [],
+  );
+  // what is still on its way comes in as a whole, above the ones that are there
+  const start = rows.lastIndexOf(undefined) + 1;
   return {
-    turns: rows.filter((turn): turn is TaskDetail => turn !== null && turn !== undefined),
+    turns: rows.slice(start).filter((turn): turn is TaskDetail => turn !== null && turn !== undefined),
     failed: rows.includes(null),
     pending: rows.includes(undefined),
+    more: wanted && from > 0,
+    next,
   };
 }
 
@@ -360,8 +388,16 @@ export default function MessageList({
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const older = useOlderTurns(previousIds);
   const liveKey = sending?.key ?? (current?.live ? current.key : null);
+  const waiting =
+    liveKey === null &&
+    current !== null &&
+    current.data.loading &&
+    !current.data.connectionLost &&
+    !current.data.taskNotFound;
+  // the last question first, then the ones above it
+  const older = useOlderTurns(previousIds, !waiting);
+  const topRef = useNearTop(scrollRef, older.more && !older.pending, older.turns.length, older.next);
   useFollowReply(scrollRef, contentRef, liveKey);
   const [openedLive] = useState(liveKey !== null);
   // opened steps stay open for as long as this chat is on the screen
@@ -371,14 +407,6 @@ export default function MessageList({
     ...(current ? [{ ...current, note: null, live: current.live && sending === null }] : []),
     ...(sending ? [{ ...sending, live: true, data: JUST_SENT }] : []),
   ];
-  const waiting =
-    liveKey === null &&
-    (older.pending ||
-      (current !== null &&
-        current.data.loading &&
-        !current.data.connectionLost &&
-        !current.data.taskNotFound));
-
   return (
     <div
       ref={scrollRef}
@@ -389,26 +417,30 @@ export default function MessageList({
         {waiting ? (
           <ChatSkeleton />
         ) : (
-          <div className={openedLive ? undefined : "ui-fade-in m-enter"}>
+          // two pixels stand for the room above a question that has older ones over it
+          <div className={`${openedLive ? "" : "ui-fade-in m-enter"} ${previousIds.length > 0 ? "pt-0.5" : ""}`}>
+            <div ref={topRef} aria-hidden="true" />
             {older.failed && (
               <p role="alert" className="mb-3 text-[13px] text-text-secondary">
                 Some earlier messages could not be loaded.
               </p>
             )}
             {older.turns.map((turn, index) => (
-              <div key={turn.id} className={index > 0 ? NEXT_TURN : undefined}>
+              <div key={turn.id} data-turn={turn.id} className={index > 0 ? NEXT_TURN : undefined}>
                 <PastTurn turn={turn} />
               </div>
             ))}
             {newest.map((turn, index) => (
               <div
                 key={turn.key}
+                data-turn={turn.key}
                 className={older.turns.length + index > 0 ? NEXT_TURN : undefined}
               >
                 <CurrentTurn
                   goal={turn.goal}
                   photos={turn.photos}
                   live={turn.live}
+                  last={index === newest.length - 1}
                   data={turn.data}
                   note={turn.note ?? null}
                   actions={actions}

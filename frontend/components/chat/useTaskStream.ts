@@ -903,8 +903,9 @@ export function useTaskStream(runId: string | null, onFinished: () => void) {
     return eventReviewState;
   }, [eventReviewState, polled.task, polled.updatedAt, runId, status, streamEntry]);
 
-  const task = useMemo(() => {
-    if (!runId) return null;
+  const { task, readAt } = useMemo((): { task: TaskDetail | null; readAt: number } => {
+    const none = { task: null, readAt: 0 };
+    if (!runId) return none;
     const stream =
       status !== "reconnecting" && streamEntry?.runId === runId
         ? streamEntry
@@ -913,10 +914,8 @@ export function useTaskStream(runId: string | null, onFinished: () => void) {
       polled.updatedAt !== null && polled.task
         ? { detail: polled.task, at: polled.updatedAt }
         : null;
-    if (stream && !polledEntry) return stream.detail;
-    if (polledEntry && !stream) return polledEntry.detail;
-    if (!polledEntry || !stream) return null;
-    return stream.at >= polledEntry.at ? stream.detail : polledEntry.detail;
+    const newest = stream && (!polledEntry || stream.at >= polledEntry.at) ? stream : polledEntry;
+    return newest ? { task: newest.detail, readAt: newest.at } : none;
   }, [runId, status, streamEntry, polled.task, polled.updatedAt]);
 
   const error = polled.error;
@@ -925,6 +924,8 @@ export function useTaskStream(runId: string | null, onFinished: () => void) {
 
   return {
     task,
+    /** when that detail was read, so an old one is not taken for news */
+    readAt,
     error,
     notFound,
     locked: polled.locked,

@@ -36,6 +36,14 @@ export default function StreamedText({ content, animate, onSettled }: StreamedTe
     return () => clearTimeout(timer);
   }, [streaming, content]);
 
+  // a page that was left is kept, hidden: when it is shown again its text is simply there
+  useEffect(() => {
+    const root = rootRef.current;
+    return () => {
+      if (root?.offsetParent === null) setStreaming(false);
+    };
+  }, []);
+
   return (
     <div ref={rootRef} className="min-w-0" data-streaming={streaming ? "" : undefined}>
       <MarkdownAnswer content={content} stream={streaming} />

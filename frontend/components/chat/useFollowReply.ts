@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { PHONE_QUERY } from "@/lib/useIsPhone";
 import { LONGEST_SECONDS, UNHURRIED_SECONDS } from "./rehypeStream";
 
@@ -44,11 +44,26 @@ function visibleEnd(turn: HTMLElement): number {
   return (first ?? part).getBoundingClientRect().bottom + 4;
 }
 
+/** Where a part of the chat stands in it, without the movement of an entrance (offsets know no transform). */
+export function placeIn(viewport: HTMLElement, part: HTMLElement): number {
+  let top = 0;
+  let node: HTMLElement | null = part;
+  while (node !== null && node !== viewport && viewport.contains(node)) {
+    top += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  // the viewport itself is no parent for offsets in every browser
+  return node === viewport ? top : top - viewport.offsetTop;
+}
+
 /**
  * Keeps the chat where the reader needs it. A new question glides to the top
  * and the page then follows the reply in one eased movement (a critically
  * damped spring), never in jumps. It stops as soon as the reader scrolls up.
- * An old chat simply opens at its end.
+ * An old chat opens with its last question at the top (`data-last-turn`) and
+ * stays there, also while something above or below it is still loading, until
+ * the reader moves it. Older turns (`data-turn`) that come in above never move
+ * what is being read.
  */
 export function useFollowReply(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -57,8 +72,13 @@ export function useFollowReply(
   liveKey: string | null,
 ) {
   const start = useRef<() => void>(() => {});
+  const shift = useRef<(by: number) => void>(() => {});
+  const asked = useRef(liveKey);
+  useLayoutEffect(() => {
+    asked.current = liveKey;
+  }, [liveKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = scrollRef.current;
     const content = contentRef.current;
     if (!viewport || !content) return;
@@ -71,13 +91,28 @@ export function useFollowReply(
     let velocity = 0;
     let lastTime = 0;
     let bornAt = 0;
+    /** an old chat: its last question was put at the top once */
+    let placed = asked.current !== null;
+    /** the reader has taken over an old chat */
+    let moved = false;
 
     const liveTurn = () => content.querySelector<HTMLElement>("[data-live-turn]");
+    const lastTurn = () => {
+      const turns = content.querySelectorAll<HTMLElement>("[data-last-turn]");
+      return turns[turns.length - 1] ?? null;
+    };
+    /** the scroll place at which this question is the first thing on the screen */
+    const topOf = (turn: HTMLElement) => {
+      const top = placeIn(viewport, turn);
+      // the first question of a chat already stands at the top
+      if (top - placeIn(viewport, content) < 2) return 0;
+      return top - (phone.matches ? PHONE : DESKTOP).question;
+    };
     const maxScroll = () => Math.max(0, viewport.scrollHeight - viewport.clientHeight);
     const targetOf = (turn: HTMLElement) => {
       const gap = phone.matches ? PHONE : DESKTOP;
       const offset = viewport.scrollTop - viewport.getBoundingClientRect().top;
-      const question = turn.getBoundingClientRect().top + offset - gap.question;
+      const question = topOf(turn);
       const end = visibleEnd(turn) + offset - viewport.clientHeight + gap.end;
       return Math.min(maxScroll(), Math.max(0, question, end));
     };
@@ -86,15 +121,22 @@ export function useFollowReply(
       written = viewport.scrollTop;
     };
 
+    /** An old chat: at its place at once, before the page is painted. */
+    const pin = () => {
+      const turn = lastTurn();
+      if (turn === null || moved) return;
+      placed = true;
+      viewport.style.overflowAnchor = "none";
+      const top = Math.min(maxScroll(), Math.max(0, topOf(turn)));
+      if (Math.abs(viewport.scrollTop - top) > 0.5) write(top);
+      position = written = viewport.scrollTop;
+    };
+
     const step = (now: number) => {
       frame = 0;
       if (!following) return;
       const turn = liveTurn();
-      if (!turn) {
-        write(maxScroll());
-        position = written;
-        return;
-      }
+      if (!turn) return;
       // the page only ever moves down by itself
       const target = Math.max(targetOf(turn), written);
       if (reduced.matches) {
@@ -120,10 +162,14 @@ export function useFollowReply(
       frame = requestAnimationFrame(step);
     };
     const run = () => {
-      if (frame === 0 && following) frame = requestAnimationFrame(step);
+      const live = liveTurn() !== null;
+      if (!live || !placed) pin();
+      if (live && frame === 0 && following) frame = requestAnimationFrame(step);
     };
     const pause = () => {
       following = false;
+      moved = true;
+      viewport.style.overflowAnchor = "";
       if (frame !== 0) cancelAnimationFrame(frame);
       frame = 0;
       velocity = 0;
@@ -131,16 +177,23 @@ export function useFollowReply(
     };
 
     const onWheel = (event: WheelEvent) => {
-      if (event.deltaY < 0 && viewport.scrollTop > 0) pause();
+      if (liveTurn() === null ? event.deltaY !== 0 : event.deltaY < 0 && viewport.scrollTop > 0) pause();
     };
     const onKey = (event: KeyboardEvent) => {
       if (["ArrowUp", "PageUp", "Home"].includes(event.key)) pause();
+      else if (["ArrowDown", "PageDown", "End", " "].includes(event.key) && liveTurn() === null) pause();
     };
     const onScroll = () => {
       const top = viewport.scrollTop;
       if (Math.abs(top - written) <= 2) return;
       const turn = liveTurn();
-      const target = turn ? targetOf(turn) : maxScroll();
+      if (!turn) {
+        // the bar at the side was pulled; a page that only became shorter is put right by pin
+        if (top < maxScroll() - 2 || top > written) pause();
+        written = position = top;
+        return;
+      }
+      const target = targetOf(turn);
       const back = top < written;
       written = top;
       position = top;
@@ -158,6 +211,9 @@ export function useFollowReply(
 
     start.current = () => {
       following = true;
+      placed = true;
+      moved = false;
+      viewport.style.overflowAnchor = "";
       position = viewport.scrollTop;
       written = position;
       velocity = 0;
@@ -166,6 +222,26 @@ export function useFollowReply(
       run();
     };
 
+    shift.current = (by) => {
+      if (liveTurn() === null && !moved) {
+        pin();
+        return;
+      }
+      // some browsers have put the page right by themselves already, others never do
+      const now = viewport.scrollTop;
+      if (Math.abs(now - written - by) < Math.abs(now - written)) {
+        position += now - written;
+        written = now;
+        return;
+      }
+      // the browser must not add its own correction to this one, but to what grows after it
+      viewport.style.overflowAnchor = "none";
+      write(now + by);
+      position += by;
+      viewport.style.overflowAnchor = "";
+    };
+
+    run();
     const observer = new ResizeObserver(run);
     observer.observe(content);
     observer.observe(viewport);
@@ -186,4 +262,22 @@ export function useFollowReply(
   useEffect(() => {
     if (liveKey !== null) start.current();
   }, [liveKey]);
+
+  // older turns came in above: what is being read stays where it is
+  const first = useRef<{ key: string; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current;
+    const turns = contentRef.current?.querySelectorAll<HTMLElement>("[data-turn]");
+    if (!viewport || !turns || turns.length === 0) {
+      first.current = null;
+      return;
+    }
+    const before = first.current;
+    const key = turns[0].dataset.turn ?? "";
+    if (before !== null && before.key !== key) {
+      const same = [...turns].find((turn) => turn.dataset.turn === before.key);
+      if (same) shift.current(placeIn(viewport, same) - before.top);
+    }
+    first.current = { key, top: placeIn(viewport, turns[0]) };
+  });
 }
