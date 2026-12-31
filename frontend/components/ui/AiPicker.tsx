@@ -21,10 +21,9 @@ export default function AiPicker({ chat, phone = false, className = "" }: { chat
       width={240}
       gap={8}
       keepFocus={phone}
-      triggerClassName={`ui-focus relative shrink-0 whitespace-nowrap text-text-secondary transition-colors duration-150 after:absolute after:-inset-y-1.5 ${
-        phone
-          ? "flex h-7 items-center gap-1.5 rounded text-[12.5px] after:-inset-x-2 hover:text-text data-[open=true]:text-text"
-          : `${SMALL_BUTTON} after:inset-x-0 hover:bg-sel data-[open=true]:bg-sel`
+      triggerClassName={`ui-focus relative shrink-0 whitespace-nowrap text-text-secondary transition-colors duration-150 after:absolute after:inset-x-0 ${SMALL_BUTTON} ${
+        // a phone has no mouse: there the box is always to be seen
+        phone ? "bg-sel after:-inset-y-2.5" : "after:-inset-y-1.5 hover:bg-sel data-[open=true]:bg-sel"
       } ${className}`}
       items={[
         ...AIS.map(({ id, label, hint }) => ({

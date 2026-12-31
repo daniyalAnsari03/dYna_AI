@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 
 /** The AI and how much it thinks, chosen in the input. Each chat keeps its own choice on this device. */
 export const AIS = [
-  { id: "luna", label: "Luna", hint: "Fast, costs the least" },
-  { id: "terra", label: "Terra", hint: "Smarter, costs much more" },
+  { id: "luna", label: "GPT-6 Luna", hint: "Fast, costs the least" },
+  { id: "terra", label: "GPT-6.1 Terra", hint: "Smarter, costs much more" },
 ] as const;
 export const LEVELS = [
   { id: "low", label: "Low", hint: "Quick answers" },

@@ -1,7 +1,7 @@
 /** The sizes the normal dYna chat and the dYna Business chat share, so that both always look the same. */
 
-/** The corners of every chat input. */
-export const INPUT_ROUND = "rounded-[14px]";
+/** The corners of every chat input: fully round on a phone, less round on a computer. */
+export const INPUT_ROUND = "rounded-[24px] lg:rounded-[14px]";
 
 type PageSize = {
   /** room beside the text */

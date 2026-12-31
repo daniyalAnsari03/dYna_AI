@@ -3,6 +3,7 @@
 import { t } from "@/lib/businessWords";
 import { useEffect, useRef, useState } from "react";
 import { INPUT_ROUND } from "@/components/chat/chatSize";
+import RowBelow from "@/components/chat/PhoneInputMotion";
 import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
 import { buys, leads, type MyBusiness } from "@/lib/business";
@@ -143,7 +144,7 @@ export default function BusinessInput({
         <Icon name="plus" size={home ? 20 : 18} />
       </PopMenu>
     ));
-  const model = <AiPicker chat="business" phone={phone} className={phone ? "mr-3" : home ? "" : "mr-1"} />;
+  const model = <AiPicker chat="business" phone={phone} className={phone ? "mb-1.5 ml-auto mr-1" : home ? "" : "mr-1"} />;
   const sendButton = (
     <button
       type="submit"
@@ -228,7 +229,7 @@ export default function BusinessInput({
       )}
       <div
         className={`border lg:border-input-line lg:bg-input ${INPUT_ROUND} ${
-          home ? "px-[18px] py-[13px]" : `flex min-h-12 items-center py-[5px] pr-3 max-lg:items-end max-lg:gap-3.5 max-lg:pr-[5px] ${phone && !typing && plus ? "pl-[5px]" : "pl-[18px] max-lg:pl-[17px]"}`
+          home ? "px-[18px] py-[13px]" : `relative flex min-h-12 items-center py-[5px] pr-3 max-lg:items-end max-lg:gap-3.5 max-lg:pr-[5px] ${phone && !typing && plus ? "pl-[5px]" : "pl-[18px] max-lg:pl-[17px]"}`
         }`}
         style={phone ? { background: "var(--m-input)", borderColor: "var(--m-input-line)" } : undefined}
       >
@@ -268,9 +269,15 @@ export default function BusinessInput({
         ) : (
           sendButton
         )}
+        {phone && (
+          <RowBelow inBox shown={typing}>
+            {plus}
+            {model}
+          </RowBelow>
+        )}
       </div>
-      {!home && (!phone || typing) && (
-        <div className={`flex items-center gap-2 ${phone ? "ui-fade-in mt-2 min-h-9" : "mt-2.5 min-h-8"}`}>
+      {!home && !phone && (
+        <div className="mt-2.5 flex min-h-8 items-center gap-2">
           {plus}
           <span className="flex-1" />
           {model}

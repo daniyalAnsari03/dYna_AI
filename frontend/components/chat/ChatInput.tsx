@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import AiPicker from "@/components/ui/AiPicker";
 import Icon from "@/components/ui/icons";
 import { CHAT_COPY, TOOL_OPTIONS, type ToolName } from "./constants";
+import RowBelow from "./PhoneInputMotion";
 import { INPUT_ROUND, SMALL_BUTTON } from "./chatSize";
 import PhotoViewer from "./PhotoViewer";
 import ToolsMenu from "./ToolsMenu";
@@ -108,7 +109,7 @@ export default function ChatInput({
     </button>
   );
 
-  const picker = chooseAi && <AiPicker chat="chat" phone={phone} className={phone ? "mr-3" : chatMode ? "mr-1" : ""} />;
+  const picker = chooseAi && <AiPicker chat="chat" phone={phone} className={phone ? "mb-1.5 mr-1" : chatMode ? "mr-1" : ""} />;
 
   const chips = TOOL_OPTIONS.filter((tool) => tools.includes(tool.name)).map((tool) => (
     <span key={tool.name} className={`ui-chip ${SMALL_BUTTON}`}>
@@ -195,19 +196,17 @@ export default function ChatInput({
       {phone ? (
         <div className="relative">
           <div
-            className={`flex min-h-12 items-end gap-3.5 border p-[5px] ${typing ? "pl-[17px]" : ""} ${INPUT_ROUND}`}
+            className={`flex min-h-12 items-end border p-[5px] gap-3.5 ${typing ? "pl-[17px]" : ""} ${INPUT_ROUND}`}
             style={{ background: "var(--m-input)", borderColor: "var(--m-input-line)" }}
           >
             {!typing && phonePlus}
             <div className="flex min-h-9 min-w-0 flex-1 items-center">{textarea}</div>
             {send}
           </div>
-          {typing && (
-            <div className="ui-fade-in mt-2 flex items-center justify-between">
-              {phonePlus}
-              {picker}
-            </div>
-          )}
+          <RowBelow shown={typing}>
+            {phonePlus}
+            {picker}
+          </RowBelow>
         </div>
       ) : chatMode ? (
         <>
