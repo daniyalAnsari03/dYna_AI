@@ -50,7 +50,6 @@ export default function McpPermissionsSheet({
       onClose={onClose}
       label={connection?.name ?? "Connector"}
       mobile="sheet"
-      className="h-[calc(100dvh-var(--m-top)-40px)]"
     >
       {connection !== null && <Tools connection={connection} />}
     </Modal>

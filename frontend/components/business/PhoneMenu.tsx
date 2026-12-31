@@ -4,6 +4,7 @@ import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import LogoutDialog from "@/components/auth/LogoutDialog";
 import { useAccount } from "@/components/auth/UserRow";
 import { matchName } from "@/components/search/SearchDialog";
 import { AccountCard, SettingRow } from "@/components/settings/PhoneSettings";
@@ -246,6 +247,7 @@ export function AccountPage() {
 function Account({ owner }: { owner: boolean }) {
   const router = useRouter();
   const account = useAccount();
+  const [leaving, setLeaving] = useState(false);
   return (
     <div className="text-[16px]">
       <h1 className="mb-5 px-[17px] text-[27px] font-bold">{t("Settings")}</h1>
@@ -264,8 +266,9 @@ function Account({ owner }: { owner: boolean }) {
           <Icon name="globe" size={20} />
           <LanguageSwitch phone />
         </div>
-        <SettingRow icon="logout" label={t("Log out")} onClick={() => void account.logout()} />
+        <SettingRow icon="logout" label={t("Log out")} danger onClick={() => setLeaving(true)} />
       </div>
+      <LogoutDialog open={leaving} onClose={() => setLeaving(false)} logout={account.logout} />
     </div>
   );
 }

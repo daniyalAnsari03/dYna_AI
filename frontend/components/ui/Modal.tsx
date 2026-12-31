@@ -54,6 +54,8 @@ type ModalProps = {
    * "sheet": slides up from the bottom (used on phones only)
    */
   mobile?: "popup" | "page" | "sheet";
+  /** a sheet with a photo or a file: as high as it may be, because that has no height of its own */
+  fill?: boolean;
   /** seconds a sheet takes to go down */
   sheetLeave?: number;
   /** false: nothing behind this popup is dimmed (now) */
@@ -71,6 +73,7 @@ export default function Modal({
   closeDisabled = false,
   initialFocus,
   mobile = "popup",
+  fill = false,
   sheetLeave = 0.24,
   dim = true,
 }: ModalProps) {
@@ -88,6 +91,7 @@ export default function Modal({
           closeDisabled={closeDisabled}
           initialFocus={initialFocus}
           mobile={mobile}
+          fill={fill}
           sheetLeave={sheetLeave}
           dim={dim}
         >
@@ -108,6 +112,7 @@ function ModalBox({
   closeDisabled,
   initialFocus,
   mobile,
+  fill,
   sheetLeave,
   dim,
 }: Omit<ModalProps, "open">) {
@@ -205,9 +210,9 @@ function ModalBox({
       exit={{ ...hidden, transition: leave }}
       className={`relative z-10 outline-none ${
         sheet
-          ? "m-text flex w-full flex-col overflow-hidden rounded-t-[34px] border-t border-[var(--m-steps-line)] bg-[var(--m-steps)] text-[16px]"
+          ? "m-sheet-box m-text flex w-full flex-col overflow-hidden rounded-t-[34px] border-t border-[var(--m-steps-line)] bg-[var(--m-steps)] text-[16px]"
           : "border border-input-line bg-modal shadow-[var(--shadow-modal)]"
-      } ${page ? "m-panel max-lg:[background:var(--m-page)]" : ""} ${className ?? ""}`}
+      } ${sheet && fill ? "is-fill" : ""} ${page ? "m-panel max-lg:[background:var(--m-page)]" : ""} ${className ?? ""}`}
     >
       <CloseContext.Provider value={onClose}>{children}</CloseContext.Provider>
     </motion.div>

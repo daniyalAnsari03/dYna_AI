@@ -189,7 +189,7 @@ export function BusinessDialog({
       label={title}
       initialFocus={initialFocus}
       mobile={phone ? "sheet" : "popup"}
-      className={phone ? "max-h-[calc(100dvh-var(--m-top)-20px)]" : `flex max-h-[calc(100dvh-40px)] w-full flex-col rounded-[18px] p-6 text-[14px] ${wide ? "max-w-[680px]" : "max-w-[440px]"}`}
+      className={phone ? "" : `flex max-h-[calc(100dvh-40px)] w-full flex-col rounded-[18px] p-6 text-[14px] ${wide ? "max-w-[680px]" : "max-w-[440px]"}`}
     >
       {phone ? (
         <>

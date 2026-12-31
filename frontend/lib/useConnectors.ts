@@ -22,6 +22,11 @@ export function rememberConnectors(rows: AnyConnection[]): void {
   set({ rows, loaded: true });
 }
 
+/** The list as it is known already, or null before it came for the first time. */
+export function knownConnectors(): AnyConnection[] | null {
+  return state.loaded ? state.rows : null;
+}
+
 export function forgetConnectors(): void {
   set(EMPTY);
 }

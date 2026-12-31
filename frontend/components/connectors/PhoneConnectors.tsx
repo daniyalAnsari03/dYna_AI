@@ -65,6 +65,9 @@ export default function PhoneConnectors({
   const { openDrawer } = useShell();
   const [searching, setSearching] = useState(false);
   const [tools, setTools] = useState<McpConnection | null>(null);
+  // a list that came after the page fades in; one that was known comes with the page
+  const [late, setLate] = useState(loading);
+  const fade = late ? "ui-fade-in" : "";
 
   return (
     <MobilePage
@@ -144,7 +147,7 @@ export default function PhoneConnectors({
               : "No connectors yet. Pick a database below to connect it."}
           </p>
         ) : (
-          <ul className={`${GROUP} ui-fade-in`}>
+          <ul className={`${GROUP} ${fade}`}>
             {connections.map((row) => (
               <li key={row.id} className={ROW}>
                 <Link
@@ -178,7 +181,10 @@ export default function PhoneConnectors({
           </ul>
         )}
       </section>
-      <section aria-labelledby="popular-databases">
+      {/* its place is known when the list above it is there, so it never moves */}
+      <section aria-labelledby="popular-databases" className={loading ? "invisible" : fade}
+        onAnimationEnd={() => setLate(false)}
+      >
         <h2 id="popular-databases" className={LABEL}>
           Popular databases
         </h2>

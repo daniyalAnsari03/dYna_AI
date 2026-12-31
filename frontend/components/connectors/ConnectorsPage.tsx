@@ -18,7 +18,8 @@ import {
   type ProviderKey,
 } from "@/lib/connectorsApi";
 import { connectorPath, isMcp, listAllConnectors, refreshMcpConnector, type AnyConnection } from "@/lib/mcpApi";
-import { rememberConnectors } from "@/lib/useConnectors";
+import { onPhone } from "@/lib/phoneGo";
+import { knownConnectors, rememberConnectors } from "@/lib/useConnectors";
 import AddConnectorMenu from "./AddConnectorMenu";
 import ConnectorLogo from "./ConnectorLogo";
 import ConnectModal from "./ConnectModal";
@@ -65,7 +66,11 @@ function Logo({ children }: { children: ReactNode }) {
 
 export default function ConnectorsPage() {
   const router = useRouter();
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [state, setState] = useState<LoadState>(() => {
+    // a phone shows the known list at once; the fresh one takes its place
+    const rows = knownConnectors();
+    return rows === null || !onPhone() ? { kind: "loading" } : { kind: "ready", rows };
+  });
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");

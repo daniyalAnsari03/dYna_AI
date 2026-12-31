@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { closePanel, openPanel } from "@/lib/panels";
+import { knownConnectors, refreshConnectors } from "@/lib/useConnectors";
 
 export type MobilePage = "chat" | "employees" | "connectors" | "approvals";
 
@@ -72,7 +73,9 @@ export default function MobileNav({ active }: { active: MobilePage }) {
   useEffect(() => {
     router.prefetch("/new");
     router.prefetch("/connectors");
-  }, [router]);
+    // so does the list of connectors; its own page asks for it itself
+    if (active !== "connectors" && knownConnectors() === null) void refreshConnectors();
+  }, [router, active]);
 
   const go = (page: MobilePage) => {
     if (page === active) return;

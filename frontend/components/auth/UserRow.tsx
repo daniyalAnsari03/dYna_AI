@@ -21,6 +21,7 @@ import { closeSidePanel } from "@/lib/sidePanel";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { DarkLightSwitch } from "@/components/ui/TwoWaySwitch";
 import { forgetConnectors } from "@/lib/useConnectors";
+import LogoutDialog from "./LogoutDialog";
 
 function displayName(user: User): string {
   const metadata = user.user_metadata;
@@ -106,6 +107,7 @@ export default function UserRow() {
   const marketplaceEnabled = useMarketplaceEnabled();
   const menuMotion = useMenuMotion("bottom");
   const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -191,13 +193,22 @@ export default function UserRow() {
               <Icon name="sun" className="shrink-0" />
               <DarkLightSwitch />
             </div>
-            <button type="button" role="menuitem" onClick={() => void logout()} className="ui-it">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                setLeaving(true);
+              }}
+              className="ui-it text-bad"
+            >
               <Icon name="logout" />
               Log out
             </button>
           </motion.div>
         )}
       </AnimatePresence>
+      <LogoutDialog open={leaving} onClose={() => setLeaving(false)} logout={logout} />
     </div>
   );
 }

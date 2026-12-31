@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import LogoutDialog from "@/components/auth/LogoutDialog";
 import { useAccount } from "@/components/auth/UserRow";
 import { ACCOUNT_MENU } from "@/components/chat/constants";
 import { useShell } from "@/components/shell/AppShell";
@@ -81,15 +82,18 @@ export function SettingRow({
   icon,
   label,
   value,
+  danger = false,
   onClick,
 }: {
   icon: IconName;
   label: string;
   value?: string;
+  /** red */
+  danger?: boolean;
   onClick: () => void;
 }) {
   return (
-    <button type="button" onClick={onClick} className="ui-focus m-row focus-visible:-outline-offset-2">
+    <button type="button" onClick={onClick} className={`ui-focus m-row focus-visible:-outline-offset-2 ${danger ? "!text-bad" : ""}`}>
       <Icon name={icon} size={20} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {value !== undefined && value !== "" && (
@@ -132,6 +136,7 @@ export function AccountCard({
 export default function PhoneSettings() {
   const router = useRouter();
   const { user, name, email, letter, logout } = useAccount();
+  const [leaving, setLeaving] = useState(false);
   const { openDrawer } = useShell();
   const values = useValues(user?.id);
   const marketplaceEnabled = useMarketplaceEnabled();
@@ -181,8 +186,9 @@ export default function PhoneSettings() {
           <Icon name="sun" size={20} />
           <DarkLightSwitch phone />
         </div>
-        <SettingRow icon="logout" label="Log out" onClick={() => void logout()} />
+        <SettingRow icon="logout" label="Log out" danger onClick={() => setLeaving(true)} />
       </div>
+      <LogoutDialog open={leaving} onClose={() => setLeaving(false)} logout={logout} />
     </MobilePage>
   );
 }

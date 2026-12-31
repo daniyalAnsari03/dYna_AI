@@ -78,7 +78,7 @@ export default function SidePanel() {
         label={panel === null ? undefined : titleOf(panel)}
         mobile="sheet"
         sheetLeave={0.26}
-        className="h-[calc(100dvh-var(--m-top))]"
+        fill
       >
         {panel !== null && <Content panel={panel} sheet />}
       </Modal>

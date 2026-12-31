@@ -53,7 +53,7 @@ export default function McpModal({
       mobile={phone ? "sheet" : "popup"}
       className={
         phone
-          ? "h-[calc(100dvh-var(--m-top)-40px)]"
+          ? ""
           : "max-h-[calc(100dvh-32px)] w-full max-w-[560px] overflow-y-auto rounded-[18px] p-[26px]"
       }
     >

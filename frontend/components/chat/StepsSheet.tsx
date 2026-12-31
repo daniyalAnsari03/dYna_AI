@@ -54,7 +54,6 @@ export default function StepsSheet({
         label={title}
         mobile="sheet"
         dim={detail === null}
-        className="max-h-[calc(100dvh-var(--m-top)-54px)] min-h-[47dvh]"
       >
         <Handle />
         <div className={TITLE_ROW}>
@@ -84,7 +83,6 @@ export default function StepsSheet({
         label={detail === null ? title : stepName(detail)}
         mobile="sheet"
         dim={false}
-        className="h-[calc(100dvh-var(--m-top))]"
       >
         {detail !== null && <StepDetail step={detail} onBack={() => setDetailId(null)} />}
       </Modal>

@@ -2553,7 +2553,7 @@ html {
   }
 }
 
-/* A phone: a new page comes in lightly, and a sheet that was pulled up is as high as the page lets it. */
+/* A phone: a new page comes in lightly, and a sheet from below opens at half the screen at most. */
 @media (width < 64rem) {
   .m-enter {
     animation: m-enter 0.2s cubic-bezier(0.215, 0.61, 0.355, 1);
@@ -2569,9 +2569,15 @@ html {
     opacity: 0.75;
   }
 
-  .m-sheet-full {
-    height: calc(100dvh - var(--m-top) - 8px) !important;
-    max-height: none !important;
+  /* a sheet is as high as its content, up to half the screen; the finger pulls it higher (useSheetDrag.ts) */
+  .m-sheet-box {
+    --m-high: min(var(--m-limit, var(--m-half, 50dvh)), calc(100dvh - var(--m-top) - 8px));
+    height: auto;
+    max-height: var(--m-high);
+  }
+
+  .m-sheet-box.is-fill {
+    height: 100dvh;
   }
 }
 

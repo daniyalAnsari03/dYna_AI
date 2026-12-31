@@ -10,16 +10,16 @@ import rehypeTableImages from "./rehypeTableImages";
 import rehypeUrduLines, { mostlyUrdu } from "./rehypeUrduLines";
 import ViewImageButton from "./ViewImageButton";
 
-// Inter 400 looks heavy in light text on a dark page, so plain words use 350 of
-// the same font file; headings and words marked bold keep their own weight.
+// Plain words were 350 of the font file, which the owner found too thin; now they
+// have 420, and bold words 700. Headings keep their own weight.
 const answerStyles = `min-w-0 space-y-3 font-sans ${REPLY_SIZE} leading-[1.65] text-text [overflow-wrap:anywhere]
       max-lg:space-y-[15px] max-lg:leading-[1.5]
-      [font-variation-settings:'wght'_350] [&_:is(h1,h2,h3,h4,h5,h6,strong,td:first-child)]:[font-variation-settings:normal]
+      [font-variation-settings:'wght'_420] [&_:is(h1,h2,h3,h4,h5,h6,strong,td:first-child)]:[font-variation-settings:normal]
       [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:leading-snug
       [&>:is(h1,h2,h3,h4,h5,h6):not(:first-child)]:mt-5
       [&_h1]:text-[20px] [&_h2]:text-[18px] [&_h3]:text-[16px] [&_:is(h4,h5,h6)]:text-[15px]
       [&_hr]:my-5 [&_hr]:border-card-line
-      [&_strong]:font-semibold [&_a]:text-link [&_a:hover]:underline
+      [&_strong]:font-bold [&_:is(h1,h2,h3,h4,h5,h6)_strong]:font-semibold [&_a]:text-link [&_a:hover]:underline
       [&_:is(ul,ol)]:space-y-3 [&_li_:is(ul,ol)]:mt-2 [&_li_:is(ul,ol)]:space-y-2 [&_li>p+p]:mt-2
       [&_li]:relative [&_li]:pl-5
       [&_ul>li]:before:absolute [&_ul>li]:before:left-[5px] [&_ul>li]:before:top-[calc(0.5lh-2.5px)]
