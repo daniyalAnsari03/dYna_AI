@@ -127,7 +127,8 @@ function Sidebar({ business, items, pathname }: { business: MyBusiness; items: N
   const newChatOn = pathname === CHAT || (openId !== null && !listed);
   return (
     <aside
-      className="ui-side ui-side-edge z-20 flex h-full w-[260px] shrink-0 flex-col gap-0.5 px-2.5 pb-3 pt-4"
+      // as wide as the sidebar of the normal chat, so both chats stand at the same place
+      className="ui-side ui-side-edge z-20 flex h-full w-[300px] shrink-0 flex-col gap-0.5 px-2.5 pb-3 pt-4"
       style={{ background: "var(--side)" }}
     >
       <div className="mb-3 ml-2 mr-1 flex shrink-0 items-center justify-between">

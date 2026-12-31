@@ -3,7 +3,6 @@
 import { said, t } from "@/lib/businessWords";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import type { PageSize } from "@/components/chat/chatSize";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
@@ -58,9 +57,6 @@ import { Leave, WithBusiness } from "./WithBusiness";
 
 export const OverviewPage = () => <WithBusiness>{(business) => <Overview business={business} />}</WithBusiness>;
 
-/** The overview is no chat: it keeps its own width. */
-const OVERVIEW_SIZE: PageSize = { side: "max-lg:px-[18px] lg:px-6", text: "max-w-[872px]", inputSide: "lg:px-6", input: "max-w-[872px]" };
-
 function Overview({ business }: { business: MyBusiness }) {
   const { shop, me } = business;
   const phone = useIsPhone();
@@ -85,7 +81,6 @@ function Overview({ business }: { business: MyBusiness }) {
   ];
   return (
     <InputPage
-      size={OVERVIEW_SIZE}
       footer={
         <>
           {!phone && chips.length > 0 && (

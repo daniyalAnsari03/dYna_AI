@@ -3,7 +3,7 @@
 /** The corners of every chat input. */
 export const INPUT_ROUND = "rounded-[14px]";
 
-export type PageSize = {
+type PageSize = {
   /** room beside the text */
   side: string;
   /** the column of the text */
@@ -14,7 +14,7 @@ export type PageSize = {
   input: string;
 };
 
-/** An open chat. */
+/** An open chat, and every Business page with an input. */
 export const CHAT_SIZE: PageSize = {
   side: "max-lg:px-5 lg:px-10",
   text: "max-w-[900px] lg:px-[22px]",
@@ -22,7 +22,7 @@ export const CHAT_SIZE: PageSize = {
   input: "max-w-[900px]",
 };
 
-/** A chat without a message yet. */
+/** The normal chat without a message yet. */
 export const NEW_CHAT_SIZE: PageSize = {
   side: "max-lg:px-5 lg:px-6",
   text: "max-w-[800px]",
