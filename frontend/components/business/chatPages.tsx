@@ -3,6 +3,7 @@
 import { said, t } from "@/lib/businessWords";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { CHAT_SIZE, NEW_CHAT_SIZE } from "@/components/chat/chatSize";
 import PromptBubble from "@/components/chat/PromptBubble";
 import StreamedText from "@/components/chat/StreamedText";
 import { ThinkingMark } from "@/components/chat/Thinking";
@@ -36,8 +37,6 @@ import SentPhoto from "./SentPhoto";
 import InputPage from "./InputPage";
 import { ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";
 import { WithBusiness } from "./WithBusiness";
-
-const WIDTH = "max-w-[712px]";
 
 /** Asks in a new chat and opens it. */
 export function useNewChat() {
@@ -80,7 +79,7 @@ function NewChat({ business }: { business: MyBusiness }) {
   const start = useNewChat();
   return (
     <InputPage
-      width={WIDTH}
+      size={NEW_CHAT_SIZE}
       footer={<BusinessInput autoFocus placeholder={t("Ask about your shop")} adds={addsOf(business)} onSend={start} />}
     >
       <div>
@@ -203,7 +202,7 @@ function Chat({ id, business }: { id: string; business: MyBusiness }) {
   const groups = groupsOf(chat.turns);
   return (
     <InputPage
-      width={WIDTH}
+      size={CHAT_SIZE}
       scrollRef={scrollRef}
       contentRef={contentRef}
       footer={

@@ -2,6 +2,7 @@
 
 import { t } from "@/lib/businessWords";
 import { useEffect, useRef, useState } from "react";
+import { INPUT_ROUND } from "@/components/chat/chatSize";
 import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
 import { buys, leads, type MyBusiness } from "@/lib/business";
@@ -67,8 +68,8 @@ export default function BusinessInput({
     const textarea = box.current;
     if (textarea === null) return;
     textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
-    textarea.style.overflowY = textarea.scrollHeight > 160 ? "auto" : "hidden";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
+    textarea.style.overflowY = textarea.scrollHeight > 200 ? "auto" : "hidden";
   }, [text, phone]);
 
   const uploading = files.some((item) => item.file === null);
@@ -180,7 +181,7 @@ export default function BusinessInput({
         </ul>
       )}
       <div
-        className={`flex items-end rounded-[26px] border max-lg:min-h-12 max-lg:gap-3 max-lg:rounded-[24px] max-lg:p-[5px] lg:min-h-[51px] lg:border-input-line lg:bg-input lg:p-[7px] ${actions.length > 0 ? "lg:pl-[13px]" : "lg:pl-5 max-lg:pl-[17px]"}`}
+        className={`flex min-h-12 items-end border p-[5px] max-lg:gap-3.5 lg:border-input-line lg:bg-input lg:pr-3 ${INPUT_ROUND} ${actions.length > 0 ? "lg:pl-[13px]" : "lg:pl-[18px] max-lg:pl-[17px]"}`}
         style={phone ? { background: "var(--m-input)", borderColor: "var(--m-input-line)" } : undefined}
       >
         {actions.length > 0 &&
@@ -232,7 +233,7 @@ export default function BusinessInput({
               event.preventDefault();
               void attach(dropped);
             }}
-            className="chat-scrollbar block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-[1.35] text-text outline-none placeholder:text-text-secondary placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:opacity-100"
+            className="chat-scrollbar block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-[normal] lg:py-[5px] text-text outline-none placeholder:text-text-secondary placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:opacity-100"
           />
         </div>
         <AiPicker chat="business" phone={phone} className={phone ? "" : "ml-2"} />

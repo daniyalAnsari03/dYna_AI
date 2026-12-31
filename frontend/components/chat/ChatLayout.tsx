@@ -22,6 +22,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import ApprovalNeededCard from "./ApprovalNeededCard";
 import ChatHeader from "./ChatHeader";
 import ChatInput from "./ChatInput";
+import { CHAT_SIZE, NEW_CHAT_SIZE } from "./chatSize";
 import { ACTIVE_STATUSES, CHAT_COPY, type ToolName } from "./constants";
 import EmptyState from "./EmptyState";
 import { useToolState } from "./hooks";
@@ -536,8 +537,8 @@ export default function ChatLayout() {
               onLock={() => activeTask && shell.actions.lock(activeTask)}
             />
             {messages}
-            <div className="shrink-0 px-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:px-6 lg:px-10">
-              <motion.div {...inputMotion} className="mx-auto w-full max-w-[900px]">
+            <div className={`shrink-0 px-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:px-6 ${CHAT_SIZE.inputSide}`}>
+              <motion.div {...inputMotion} className={`mx-auto w-full ${CHAT_SIZE.input}`}>
                 {input}
                 {inputError}
               </motion.div>
@@ -553,8 +554,8 @@ export default function ChatLayout() {
               <EmptyState />
             </div>
             {/* as wide as in a chat, so it only moves down */}
-            <motion.div {...inputMotion} className="relative z-10 mt-9 w-full max-w-[900px]">
-              <div className="mx-auto w-full max-w-[800px]">
+            <motion.div {...inputMotion} className={`relative z-10 mt-9 w-full ${CHAT_SIZE.input}`}>
+              <div className={`mx-auto w-full ${NEW_CHAT_SIZE.input}`}>
               {questionCards}
               {input}
               {inputError}

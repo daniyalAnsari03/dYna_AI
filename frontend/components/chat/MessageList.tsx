@@ -19,6 +19,7 @@ import type {
   TeamState,
 } from "@/lib/types";
 import ApprovalCard, { ApprovalDecisionLine } from "./ApprovalCard";
+import { CHAT_SIZE } from "./chatSize";
 import ChatSkeleton from "./ChatSkeleton";
 import { cleanAnswer } from "./cleanAnswer";
 import { CHAT_COPY, FINAL_STATUSES } from "./constants";
@@ -382,9 +383,9 @@ export default function MessageList({
     <div
       ref={scrollRef}
       tabIndex={-1}
-      className="chat-scrollbar chat-fade min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-7 pt-2 outline-none [container-type:size] max-lg:px-5 max-lg:pb-[164px] max-lg:pt-3 lg:px-10 lg:[scrollbar-gutter:stable_both-edges]"
+      className={`chat-scrollbar chat-fade min-h-0 flex-1 overflow-y-auto overscroll-contain pb-7 pt-2 outline-none [container-type:size] max-lg:pb-[164px] max-lg:pt-3 lg:[scrollbar-gutter:stable_both-edges] ${CHAT_SIZE.side}`}
     >
-      <div ref={contentRef} className="mx-auto w-full max-w-[900px] lg:px-[22px]">
+      <div ref={contentRef} className={`mx-auto w-full ${CHAT_SIZE.text}`}>
         {waiting ? (
           <ChatSkeleton />
         ) : (

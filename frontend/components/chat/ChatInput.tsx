@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import AiPicker from "@/components/ui/AiPicker";
 import Icon from "@/components/ui/icons";
 import { CHAT_COPY, TOOL_OPTIONS, type ToolName } from "./constants";
+import { INPUT_ROUND } from "./chatSize";
 import PhotoViewer from "./PhotoViewer";
 import ToolsMenu from "./ToolsMenu";
 import type { Photo } from "@/lib/photos";
@@ -180,7 +181,7 @@ export default function ChatInput({
       {(phone || chatMode) && strip}
       {phone ? (
         <div
-          className="relative flex min-h-12 items-end gap-3.5 rounded-[24px] border p-[5px]"
+          className={`relative flex min-h-12 items-end gap-3.5 border p-[5px] ${INPUT_ROUND}`}
           style={{ background: "var(--m-input)", borderColor: "var(--m-input-line)" }}
         >
           <ToolsMenu
@@ -196,7 +197,7 @@ export default function ChatInput({
         </div>
       ) : chatMode ? (
         <>
-          <div className="flex min-h-12 items-center rounded-[20px] border border-input-line bg-input py-[5px] pl-[18px] pr-3">
+          <div className={`flex min-h-12 items-center border border-input-line bg-input py-[5px] pl-[18px] pr-3 ${INPUT_ROUND}`}>
             {textarea}
             {picker}
             {send}
@@ -207,7 +208,7 @@ export default function ChatInput({
           </div>
         </>
       ) : (
-        <div className="relative rounded-[18px] border border-input-line bg-input px-[18px] py-[13px]">
+        <div className={`relative border border-input-line bg-input px-[18px] py-[13px] ${INPUT_ROUND}`}>
           {strip}
           {textarea}
           <div className="flex items-center gap-2">
