@@ -12,7 +12,7 @@ import type { DraftKind, SavedResult } from "./store.js";
 /** Old and new value of one field, or one plain value. */
 export type Cell = string | { from: string; to: string };
 export type Card = {
-  delivery?: { order: number; rate: "retail" | "wholesale" };
+  delivery?: { order: number; rate: "retail" | "wholesale"; /** the goods have only this rate, so there is nothing to choose */ fixed?: boolean };
   /** the question of the card, for example "Save this product?" */
   title: string;
   /** what it is about, for example the name of the product */

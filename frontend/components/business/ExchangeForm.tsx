@@ -1,9 +1,11 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState } from "react";
 import Icon from "@/components/ui/icons";
 import { openDialog } from "@/lib/businessDialogs";
 import { checkExchange, METHODS, returnable, today, type Method, type Sale } from "@/lib/businessSales";
+import { rateFor } from "@/lib/businessRates";
 import { across, coloursOf, isStyle, listGoods, readStyle, same, type Goods } from "@/lib/businessStyles";
 import { amount, cash, typedNumber, unitsOf } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
@@ -43,7 +45,7 @@ export default function ExchangeForm({ sale, currency, busy, setBusy }: { sale: 
     const no = saleNumber(card.saved);
     openDialog({ kind: "sale", no: Number.isNaN(no) ? sale.no : no });
   });
-  if (data === null) return <p role="status" className="text-text-secondary">Loading…</p>;
+  if (data === null) return <p role="status" className="text-text-secondary">{t("Loading…")}</p>;
 
   const items = returnable(sale);
   const prices = pricesOf(sale.items);
@@ -54,7 +56,7 @@ export default function ExchangeForm({ sale, currency, busy, setBusy }: { sale: 
   };
   const lines = outs.flatMap((out): Line[] => {
     const product = rowOf(out);
-    return product === undefined ? [] : [{ product, qty: out.qty, unit: out.unit, price: "" }];
+    return product === undefined ? [] : [{ product, qty: out.qty, unit: out.unit }];
   });
   // the value of a line is what was really paid for it, after discounts
   const back = Math.round(items.reduce((sum, item) => {
@@ -71,29 +73,29 @@ export default function ExchangeForm({ sale, currency, busy, setBusy }: { sale: 
     for (const { product_id, name, unit } of items) {
       const qty = typedNumber(typed[product_id] ?? "");
       if (qty === null || qty === 0) continue;
-      if (Number.isNaN(qty)) return checked.setError(`${name}: write how many, as a number.`);
+      if (Number.isNaN(qty)) return checked.setError(t`${name}: write how many, as a number.`);
       came.push({ product_id, qty, unit });
     }
-    if (came.length === 0) return checked.setError("Write how many came back.");
+    if (came.length === 0) return checked.setError(t("Write how many came back."));
     const open = outs.find((item) => rowOf(item) === undefined);
     if (open !== undefined) {
-      const missing = isStyle(open.goods) && open.goods.colours.length > 0 && open.colour === null ? "choose the colour." : isStyle(open.goods) && open.size === null ? "choose the size." : "this size is not there in this colour.";
+      const missing = isStyle(open.goods) && open.goods.colours.length > 0 && open.colour === null ? t("choose the colour.") : isStyle(open.goods) && open.size === null ? t("choose the size.") : t("this size is not there in this colour.");
       return checked.setError(`${open.goods.name}: ${missing}`);
     }
-    if (outs.length === 0) return checked.setError("Choose what goes out.");
+    if (outs.length === 0) return checked.setError(t("Choose what goes out."));
     const read = readLines(lines, kind, special);
     if ("mistake" in read) return checked.setError(read.mistake);
     void checked.check((id) => checkExchange(id, sale.no, { back: came, out: read.items, settle: credit ? "credit" : "money", method, note: note.trim() || null, date: today() }));
   };
 
   return (
-    <CheckedForm checked={checked} busy={busy} checkLabel="Check the exchange" onCheck={submit}>
+    <CheckedForm checked={checked} busy={busy} checkLabel={t("Check the exchange")} onCheck={submit}>
       <div>
-        <p className="mb-1.5 font-medium">Comes back</p>
+        <p className="mb-1.5 font-medium">{t("Comes back")}</p>
         <BackRows items={items.map((item) => ({ ...item, price: prices.get(item.product_id) ?? null }))} typed={typed} currency={currency} onType={(id, value) => setTyped((now) => ({ ...now, [id]: value }))} />
       </div>
       <div>
-        <p className="mb-1.5 font-medium">Goes out</p>
+        <p className="mb-1.5 font-medium">{t("Goes out")}</p>
         {outs.map((item, at) => {
           const { goods } = item;
           const row = rowOf(item);
@@ -102,7 +104,7 @@ export default function ExchangeForm({ sale, currency, busy, setBusy }: { sale: 
             if (!isStyle(goods)) return undefined;
             const rows = goods.rows.filter((one) => (colour === null || same(one.colour, colour)) && (size === null || same(one.size, size)));
             const stock = rows.reduce((sum, one) => sum + one.stock, 0);
-            return stock <= 0 ? "Out" : `${amount(stock)} left`;
+            return stock <= 0 ? t("Out") : t`${amount(stock)} left`;
           };
           return (
             <fieldset key={`${goods.id}-${at}`} className={`${BOX} mb-2.5 min-w-0`}>
@@ -110,20 +112,20 @@ export default function ExchangeForm({ sale, currency, busy, setBusy }: { sale: 
               <div className="flex items-start justify-between gap-3 px-4 pb-2.5 pt-3">
                 <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
                   <Named name={goods.name} colours={coloursOf(goods)} />
-                  {row !== undefined && <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{amount(row.stock)} {row.base_unit} in stock</span>}
+                  {row !== undefined && <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{amount(row.stock)} {row.base_unit}{" "}{t("in stock")}</span>}
                 </p>
-                <button type="button" aria-label={`Remove ${goods.name} from what goes out`} onClick={() => setOuts(outs.filter((_, index) => index !== at))} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
+                <button type="button" aria-label={t`Remove ${goods.name} from what goes out`} onClick={() => setOuts(outs.filter((_, index) => index !== at))} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
                   <Icon name="close" size={17} />
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5">
                 {isStyle(goods) && goods.colours.length > 0 && (
-                  <SmallMenu label="Colour" dots value={item.colour} className="w-[132px] shrink-0 max-lg:w-[128px]" words={goods.colours.map((word) => ({ word, hint: left(word, item.size) }))} onPick={(colour) => change(at, { colour })} />
+                  <SmallMenu label={t("Colour")} dots value={item.colour} className="w-[132px] shrink-0 max-lg:w-[128px]" words={goods.colours.map((word) => ({ word, hint: left(word, item.size) }))} onPick={(colour) => change(at, { colour })} />
                 )}
                 {isStyle(goods) && goods.sizes.length > 0 && (
-                  <SmallMenu label="Size" value={item.size} className="w-[100px] shrink-0 max-lg:w-[84px]" words={across(goods.sizes).map((word) => ({ word: word!, hint: left(item.colour, word) }))} onPick={(size) => change(at, { size })} />
+                  <SmallMenu label={t("Size")} value={item.size} className="w-[100px] shrink-0 max-lg:w-[84px]" words={across(goods.sizes).map((word) => ({ word: word!, hint: left(item.colour, word) }))} onPick={(size) => change(at, { size })} />
                 )}
-                <SmallBox label={`${goods.name}, how many go out`} value={item.qty} after={units.length > 1 ? undefined : item.unit} className="min-w-[84px] flex-1" onChange={(qty) => change(at, { qty })} />
+                <SmallBox label={t`${goods.name}, how many go out`} value={item.qty} after={units.length > 1 ? undefined : item.unit} className="min-w-[84px] flex-1" onChange={(qty) => change(at, { qty })} />
                 <UnitSeg units={units} value={item.unit} onPick={(unit) => change(at, { unit })} />
               </div>
             </fieldset>
@@ -131,43 +133,43 @@ export default function ExchangeForm({ sale, currency, busy, setBusy }: { sale: 
         })}
         {finding || outs.length === 0 ? (
           <Finder<Goods>
-            label="Product that goes out"
+            label={t("Product that goes out")}
             autoFocus={finding}
             find={async (query) => (await listGoods({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
-            row={(item) => goodsRow(item, item[kind])}
+            row={(item) => goodsRow(item, rateFor(item, kind)?.rate ?? null)}
             onPick={(item) => {
               checked.setError(null);
               setFinding(false);
               setOuts([...outs, outOf(item)]);
             }}
-            none="No product was found."
+            none={t("No product was found.")}
           />
         ) : (
           <button type="button" onClick={() => setFinding(true)} className="ui-focus inline-flex items-center gap-1.5 rounded text-text-secondary hover:text-text max-lg:py-1.5">
-            <Icon name="plus" size={15} /> Other product
+            <Icon name="plus" size={15} />{" "}{t("Other product")}
           </button>
         )}
       </div>
       {diff !== null && out !== null && (
         <Lines
           rows={[
-            ["Comes back", cash(back, currency)],
-            ["Goes out", cash(out, currency)],
-            [diff === 0 ? "Nothing to pay" : diff > 0 ? (credit ? "Added to the open amount" : "Customer pays") : credit ? "Taken off the open amount" : "Give back", cash(Math.abs(diff), currency), true],
+            [t("Comes back"), cash(back, currency)],
+            [t("Goes out"), cash(out, currency)],
+            [diff === 0 ? t("Nothing to pay") : diff > 0 ? (credit ? t("Added to the open amount") : t("Customer pays")) : credit ? t("Taken off the open amount") : t("Give back"), cash(Math.abs(diff), currency), true],
           ]}
         />
       )}
       <div className="flex gap-3">
         <ChoiceField
-          label={diff !== null && diff < 0 && !credit ? "Given back by" : "Paid by"}
-          value={credit ? "Pay later" : METHODS.find((item) => item.method === method)!.label}
+          label={diff !== null && diff < 0 && !credit ? t("Given back by") : t("Paid by")}
+          value={credit ? t("Pay later") : METHODS.find((item) => item.method === method)!.label}
           width={240}
           choices={[
-            ...(sale.person === null ? [] : [{ label: "Pay later", hint: "The customer owes more or less", on: credit, pick: () => setCredit(true) }]),
+            ...(sale.person === null ? [] : [{ label: t("Pay later"), hint: t("The customer owes more or less"), on: credit, pick: () => setCredit(true) }]),
             ...METHODS.map((item) => ({ label: item.label, on: !credit && item.method === method, pick: () => (setCredit(false), setMethod(item.method)) })),
           ]}
         />
-        <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+        <TextField label={t("Note")} value={note} maxLength={300} onChange={setNote} />
       </div>
     </CheckedForm>
   );

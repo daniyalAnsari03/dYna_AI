@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useRef, useState, useSyncExternalStore } from "react";
 import Icon from "@/components/ui/icons";
 import { businessErrorMessage } from "@/lib/businessApi";
@@ -18,7 +19,7 @@ export function useBillButtons({ no, kind }: Pick<Sale, "no" | "kind">) {
   const shares = useSyncExternalStore(never, canShareFiles, () => false);
   /** kept only for the second press; otherwise the bill is always made new */
   const ready = useRef<File | null>(null);
-  const name = kind === "return" ? `Return ${no}` : `Bill ${no}`;
+  const name = kind === "return" ? t`Return ${no}` : t`Bill ${no}`;
 
   const press = async (what: "share" | "download") => {
     setBusy(what);
@@ -47,15 +48,15 @@ export function useBillButtons({ no, kind }: Pick<Sale, "no" | "kind">) {
   return {
     buttons: (
       <div className="biz-pills">
-        {shares && button("share", "Share")}
-        {button("download", "Download")}
+        {shares && button("share", t("Share"))}
+        {button("download", t("Download"))}
       </div>
     ),
     foot: (again || error !== null) && (
       <div className="biz-foot">
         {again && (
           <p role="status" className="text-[13px] leading-[1.45] text-text-secondary">
-            The bill is ready. Press Share again.
+            {t("The bill is ready. Press Share again.")}
           </p>
         )}
         <ErrorLine>{error}</ErrorLine>
@@ -68,18 +69,18 @@ export function useBillButtons({ no, kind }: Pick<Sale, "no" | "kind">) {
 export function BillRow({ bill: { no, note, total, due } }: { bill: NonNullable<ShownCard["bill"]> }) {
   const { buttons, foot } = useBillButtons({ no, kind: "sale" });
   return (
-    <section aria-label={`Bill ${no}`} className="ui-fade-in border-t border-card-line">
+    <section aria-label={t`Bill ${no}`} className="ui-fade-in border-t border-card-line">
       <div className="biz-head biz-bill">
         <span aria-hidden="true" className="biz-mark biz-file bg-btn text-btn-text">
           PDF
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="biz-title">Bill {no}</h3>
+          <h3 className="biz-title">{t("Bill")}{" "}{no}</h3>
           {note !== "" && <p className="biz-sub">{note}</p>}
         </div>
         <div className="biz-side">
           <p className="biz-title">{total}</p>
-          {due !== undefined && <p className={`biz-sub ${due === null ? "" : "!text-bad"}`}>{due === null ? "Paid" : `${due} due`}</p>}
+          {due !== undefined && <p className={`biz-sub ${due === null ? "" : "!text-bad"}`}>{due === null ? t("Paid") : t`${due} due`}</p>}
         </div>
         {buttons}
       </div>

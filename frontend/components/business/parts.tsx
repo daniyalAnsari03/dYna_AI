@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Handle, TITLE_ICON, TITLE_ROW } from "@/components/chat/StepsSheet";
@@ -22,7 +23,7 @@ export function BusinessLogo({ size = 24 }: { size?: number }) {
     <span className="flex items-baseline gap-1.5">
       <LogoText size={size} />
       <span className="font-serif text-text-secondary" style={{ fontSize: Math.round(size * 0.68) }}>
-        Business
+        {t("Business")}
       </span>
     </span>
   );
@@ -194,7 +195,7 @@ export function BusinessDialog({
         <>
           <Handle />
           <div className={TITLE_ROW}>
-            <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className={TITLE_ICON}>
+            <button type="button" aria-label={t("Close")} disabled={busy} onClick={onClose} className={TITLE_ICON}>
               <Icon name="close" size={22} />
             </button>
             <h2 className="flex min-w-0 items-center gap-2 font-semibold">{before}<span className="truncate">{title}</span></h2>
@@ -209,7 +210,7 @@ export function BusinessDialog({
             <h2 className="flex min-w-0 items-center gap-2 text-[18px] font-semibold">{before}<span className="truncate">{title}</span></h2>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t("Close")}
               disabled={busy}
               onClick={onClose}
               className="ui-focus rounded text-text-secondary hover:text-text"
@@ -226,7 +227,7 @@ export function BusinessDialog({
 
 export function RoleList({ role, onPick }: { role: StaffRole | null; onPick: (role: StaffRole) => void }) {
   return (
-    <div role="radiogroup" aria-label="Job" className={`${BOX} shrink-0`}>
+    <div role="radiogroup" aria-label={t("Job")} className={`${BOX} shrink-0`}>
       {STAFF.map((item) => (
         <Row
           key={item.role}
@@ -260,12 +261,12 @@ export function CopyButton({ text, className = MAIN_BTN }: { text: string; class
       data-autofocus
       className={className}
       onClick={async () => {
-        setSaid((await copyText(text)) ? "Copied" : "Select the link and copy it");
+        setSaid((await copyText(text)) ? t("Copied") : t("Select the link and copy it"));
         setTimeout(() => setSaid(null), 2500);
       }}
     >
       <Icon name={said === "Copied" ? "check" : "link"} size={16} />
-      <span role="status">{said ?? "Copy link"}</span>
+      <span role="status">{said ?? t("Copy link")}</span>
     </button>
   );
 }

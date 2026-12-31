@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { saveFile } from "./nativeApp";
 import { authHeaders, refreshSessionToken, tsRequest } from "./api";
 import { ApiError, NetworkError } from "./errors";
@@ -12,7 +13,7 @@ import type { NeedsOk } from "./businessWatch";
 export type Cell = string | { from: string; to: string };
 export type Column = { label: string; number: boolean };
 export type Card = {
-  delivery?: { order: number; rate: "retail" | "wholesale" };
+  delivery?: { order: number; rate: "retail" | "wholesale"; fixed?: boolean };
   title: string;
   name: string | null;
   lines: { label: string; value: Cell }[];
@@ -94,7 +95,7 @@ export function withChoices<T>(choices: readonly unknown[], call: () => T): T {
 export function shortPhone(phone: string): string | null {
   const digits = phone.replace(/\D/g, "");
   if (phone.trim() === "" || (digits.length >= 10 && !(digits.startsWith("03") && digits.length < 11))) return null;
-  return `This phone number has only ${digits.length} ${digits.length === 1 ? "digit" : "digits"}. Please check it.`;
+  return t`This phone number has only ${digits.length} ${digits.length === 1 ? "digit" : "digits"}. Please check it.`;
 }
 
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -117,7 +118,7 @@ async function open(path: string, init: RequestInit): Promise<Response> {
     try {
       return await fetch(`${base()}${path}`, { ...init, headers: { ...headers, ...init.headers } });
     } catch {
-      throw new NetworkError("No connection. Try again.");
+      throw new NetworkError(t("No connection. Try again."));
     }
   };
   let response = await go(await authHeaders());
@@ -128,7 +129,7 @@ async function open(path: string, init: RequestInit): Promise<Response> {
   if (response.ok) return response;
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   const code = typeof body?.error === "string" ? body.error : undefined;
-  throw new ApiError(code ?? `Something went wrong ( ${response.status})`, response.status, code, body ?? undefined);
+  throw new ApiError(code ?? t`Something went wrong ( ${response.status})`, response.status, code, body ?? undefined);
 }
 
 /** Cuts the arriving text into events; half an event waits for its other half. */
@@ -191,7 +192,7 @@ const base64 = (file: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).replace(/^[^,]*,/, ""));
-    reader.onerror = () => reject(new Error("The file could not be read."));
+    reader.onerror = () => reject(new Error(t("The file could not be read.")));
     reader.readAsDataURL(file);
   });
 
@@ -289,12 +290,12 @@ export type ProductForm = {
 export type Opening = { qty: number; unit: string; cost: number | null };
 export type Reason = "received" | "found" | "damaged" | "lost" | "own_use" | "expired";
 export const REASONS: readonly { reason: Reason; label: string; text: string; comes: boolean }[] = [
-  { reason: "received", label: "Goods came in", text: "New stock from a supplier", comes: true },
-  { reason: "found", label: "Found", text: "It was there but not saved", comes: true },
-  { reason: "damaged", label: "Damaged", text: "Broken or spoiled", comes: false },
-  { reason: "lost", label: "Lost", text: "Missing or stolen", comes: false },
-  { reason: "own_use", label: "Own use", text: "Taken for the shop or home", comes: false },
-  { reason: "expired", label: "Expired", text: "Expired", comes: false },
+  { reason: "received", get label() { return t("Goods came in"); }, get text() { return t("New stock from a supplier"); }, comes: true },
+  { reason: "found", get label() { return t("Found"); }, get text() { return t("It was there but not saved"); }, comes: true },
+  { reason: "damaged", get label() { return t("Damaged"); }, get text() { return t("Broken or spoiled"); }, comes: false },
+  { reason: "lost", get label() { return t("Lost"); }, get text() { return t("Missing or stolen"); }, comes: false },
+  { reason: "own_use", get label() { return t("Own use"); }, get text() { return t("Taken for the shop or home"); }, comes: false },
+  { reason: "expired", get label() { return t("Expired"); }, get text() { return t("Expired"); }, comes: false },
 ];
 export type Saved = { card: ShownCard };
 

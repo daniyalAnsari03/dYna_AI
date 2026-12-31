@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import type { MyBusiness, Role } from "./business";
 import type { Customer, Method, Page, SaleItem } from "./businessSales";
@@ -42,6 +43,8 @@ export type OrderForm = {
   for_day: string | null;
   date: string;
   note: string | null;
+  /** the offer that the customer accepted: the server takes its prices */
+  from_quotation?: number;
 };
 export type RateListRow = { id: string; name: string; prices: number; customers: number };
 /** price: of one base unit; cost only for a role that may see purchase rates */
@@ -50,7 +53,7 @@ export type RateList = { id: string; name: string; rev: number; items: RateItem[
 export type Area = { name: string; customers: number; owed: number; seller_id: string | null; seller: string | null };
 export type Areas = { rows: Area[]; without: number; members: { user_id: string; name: string; role: Role }[] };
 
-export const PAPER: Record<OrderKind, string> = { order: "Order", quotation: "Price offer" };
+export const PAPER: Record<OrderKind, string> = { get order() { return t("Order"); }, get quotation() { return t("Price offer"); } };
 
 const seller = ({ me }: MyBusiness) => me.role !== "accounts";
 const heads = ({ me }: MyBusiness) => me.role === "owner" || me.role === "manager";
@@ -85,7 +88,7 @@ export const saveArea = (requestId: string, body: { from: string | null; name: s
 /** "20 piece Blue mug, 2 carton Old plate and 3 more" */
 export function goodsText({ items, lines }: Pick<OrderRow, "items" | "lines">, most = 2): string {
   const shown = items.slice(0, most).map((item) => `${item.qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} ${item.unit} ${item.name}`);
-  return `${shown.join(", ")}${lines > shown.length ? ` and ${lines - shown.length} more` : ""}`;
+  return `${shown.join(", ")}${lines > shown.length ? t` and ${lines - shown.length} more` : ""}`;
 }
 
 /** The colours of the goods of an order, also of those that the text does not name. */
@@ -93,9 +96,9 @@ export const goodsColours = ({ items }: Pick<OrderRow, "items">): string[] => jo
 
 /** The pill of an order: an open one also says when it is late. */
 export function orderPill({ kind, state, for_day }: Pick<OrderRow, "kind" | "state" | "for_day">, today: string): { text: string; bad: boolean } | null {
-  if (kind === "quotation") return for_day !== null && for_day < today ? { text: "Over", bad: true } : null;
-  if (state === "delivered") return { text: "Delivered", bad: false };
-  if (state === "cancelled") return { text: "Cancelled", bad: true };
-  if (for_day === null || for_day > today) return { text: "Open", bad: false };
-  return { text: for_day === today ? "Today" : "Late", bad: true };
+  if (kind === "quotation") return for_day !== null && for_day < today ? { text: t("Over"), bad: true } : null;
+  if (state === "delivered") return { text: t("Delivered"), bad: false };
+  if (state === "cancelled") return { text: t("Cancelled"), bad: true };
+  if (for_day === null || for_day > today) return { text: t("Open"), bad: false };
+  return { text: for_day === today ? t("Today") : t("Late"), bad: true };
 }

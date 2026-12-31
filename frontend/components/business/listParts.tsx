@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
@@ -135,7 +136,7 @@ export function PressTable({ columns, rows }: { columns: readonly Col[]; rows: {
             <tr className="h-9 border-b border-card-line bg-card-strip text-[12.5px] text-text-secondary">
               {columns.map((column, index) => (
                 <th key={column.label} scope="col" className={`font-medium ${cell(index)} ![overflow-wrap:normal]`}>
-                  {column.label === "State" ? <span className="sr-only">State</span> : column.label}
+                  {column.label === "State" ? <span className="sr-only">{t("State")}</span> : column.label}
                 </th>
               ))}
             </tr>
@@ -176,15 +177,15 @@ export function PressTable({ columns, rows }: { columns: readonly Col[]; rows: {
 
 export const More = ({ onClick }: { onClick: () => void }) => (
   <button type="button" onClick={onClick} className={`${GHOST_BTN} shrink-0 self-center`}>
-    Show more
+    {t("Show more")}
   </button>
 );
 
 export const PERIODS = [
-  { key: "0", label: "Today" },
-  { key: "6", label: "Last 7 days" },
-  { key: "29", label: "Last 30 days" },
-  { key: "364", label: "Last 12 months" },
+  { key: "0", get label() { return t("Today"); } },
+  { key: "6", get label() { return t("Last 7 days"); } },
+  { key: "29", get label() { return t("Last 30 days"); } },
+  { key: "364", get label() { return t("Last 12 months"); } },
 ] as const;
 
 /** A short list without pages: rows on a phone, a table on a computer. */

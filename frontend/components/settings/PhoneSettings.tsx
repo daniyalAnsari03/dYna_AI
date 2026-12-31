@@ -20,7 +20,7 @@ import { useMarketplaceEnabled } from "@/lib/marketplaceStatus";
 import { visibleNavItems } from "@/lib/navItems";
 import { lastDays, money } from "@/lib/panelFormat";
 import { closePanel, openPanel } from "@/lib/panels";
-import { useTheme } from "@/lib/theme";
+import { DarkLightSwitch } from "@/components/ui/TwoWaySwitch";
 
 type Values = Partial<
   Record<"employees" | "costs" | "approvals" | "connectors" | "memory" | "saved" | "pending", string>
@@ -132,7 +132,6 @@ export default function PhoneSettings() {
   const router = useRouter();
   const { user, name, email, letter, logout } = useAccount();
   const { openDrawer } = useShell();
-  const { theme, toggleTheme } = useTheme();
   const values = useValues(user?.id);
   const marketplaceEnabled = useMarketplaceEnabled();
   const marketplace = visibleNavItems(ACCOUNT_MENU, marketplaceEnabled).find(
@@ -179,7 +178,10 @@ export default function PhoneSettings() {
         <SettingRow icon="clock" label="Pending suggestions" value={values.pending} onClick={() => openPanel("settings", "pending-suggestions", "settings")} />
       </div>
       <div className="m-group !mb-0">
-        <SettingRow icon="sun" label="Appearance" value={theme === "dark" ? "Dark" : "Light"} onClick={toggleTheme} />
+        <div className="m-row">
+          <Icon name="sun" size={20} />
+          <DarkLightSwitch phone />
+        </div>
         <SettingRow icon="logout" label="Log out" onClick={() => void logout()} />
       </div>
     </MobilePage>

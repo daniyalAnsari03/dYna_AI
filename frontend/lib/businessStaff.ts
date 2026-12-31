@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import type { MyBusiness } from "./business";
 import { today, type Method } from "./businessSales";
@@ -7,10 +8,10 @@ import { zone, type ShownCard } from "./businessWork";
 
 export type Attendance = "present" | "absent" | "half" | "leave";
 export const ATTENDANCE: readonly { state: Attendance; label: string }[] = [
-  { state: "present", label: "Present" },
-  { state: "absent", label: "Absent" },
-  { state: "half", label: "Half day" },
-  { state: "leave", label: "Leave" },
+  { state: "present", get label() { return t("Present"); } },
+  { state: "absent", get label() { return t("Absent"); } },
+  { state: "half", get label() { return t("Half day"); } },
+  { state: "leave", get label() { return t("Leave"); } },
 ];
 export type Person = {
   id: string;

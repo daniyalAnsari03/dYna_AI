@@ -110,11 +110,15 @@ export type SaleInput = {
     stock?: StockChoice | null;
     /** made by the server only: the quantity cannot change, and the goods lie with this shop */
     fixed?: boolean; given_ids?: string[] | null;
+    /** made by the server only: the price stands on an order or an offer that was saved before */
+    agreed?: boolean;
     /** made by the server only: this line is part of a set, with its share of the price */
     as_set?: { id: string; no: number; name: string; qty: number; price: number; total: number };
+    /** made by the server only: which rate the set was counted at */
+    set_rate?: "retail" | "wholesale";
   }[];
   /** price: of one set, null for the saved one; colour: null when there is nothing to choose */
-  sets?: { set_id: string; colour: string | null; qty: number; price: number | null }[];
+  sets?: { set_id: string; colour: string | null; qty: number; price: number | null; /** made by the server only, as above */ agreed?: boolean }[];
   bill_discount: number | null;
   /** null: all of it */
   paid: number | null;

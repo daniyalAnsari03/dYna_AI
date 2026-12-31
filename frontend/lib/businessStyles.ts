@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { hueOf } from "./businessColours";
 import { tsRequest } from "./api";
 import type { MyBusiness } from "./business";
@@ -118,7 +119,7 @@ export const partText = (row: Pick<Product, "size" | "colour">) => [row.colour, 
 export const awayOf = (style: Pick<Style, "rows">) =>
   style.rows.flatMap((row) => (row.with_others === undefined ? [] : [`${partText(row)} ${amount(row.with_others)} ${row.base_unit}`.trim()])).join(", ");
 
-export const sizesText = (sizes: readonly string[]) => (sizes.length > 1 ? `${sizes[0]} to ${sizes[sizes.length - 1]}` : (sizes[0] ?? ""));
+export const sizesText = (sizes: readonly string[]) => (sizes.length > 1 ? t`${sizes[0]} to ${sizes[sizes.length - 1]}` : (sizes[0] ?? ""));
 export const baseUnit = (style: Pick<Style, "rows">) => style.rows[0]?.base_unit ?? "piece";
 export const stockOf = (style: Pick<Style, "rows">) => Math.round(style.rows.reduce((sum, row) => sum + row.stock, 0) * 1000) / 1000;
 
@@ -127,16 +128,16 @@ export function styleText(style: Style): string {
   const { sizes, colours } = style;
   const colour = colours.length === 0 ? null : `${colours.length} ${colours.length === 1 ? "colour" : "colours"}`;
   const unit = baseUnit(style);
-  const size = sizes.length > 0 ? sizesText(sizes) : unit === "piece" ? "no size" : `by ${unit}`;
+  const size = sizes.length > 0 ? sizesText(sizes) : unit === "piece" ? t("no size") : t`by ${unit}`;
   return colour === null ? size : `${colour}, ${size}`;
 }
 
 /** "2 sizes out", "Out", "Low" */
 export function styleMark(style: Style): string | null {
   const out = style.rows.filter((row) => row.state === "out").length;
-  if (out > 0 && out === style.rows.length) return "Out";
-  if (out > 0) return `${out} ${style.sizes.length > 0 ? (out === 1 ? "size" : "sizes") : out === 1 ? "colour" : "colours"} out`;
-  return style.rows.some((row) => row.state === "low") ? "Low" : null;
+  if (out > 0 && out === style.rows.length) return t("Out");
+  if (out > 0) return t`${out} ${style.sizes.length > 0 ? (out === 1 ? "size" : "sizes") : out === 1 ? "colour" : "colours"} out`;
+  return style.rows.some((row) => row.state === "low") ? t("Low") : null;
 }
 
 /** "3,500, XL 3,800" */
@@ -147,7 +148,7 @@ export const priceText = (style: Pick<Style, "retail" | "wholesale" | "size_pric
 export function costText(style: Pick<Style, "rows">, holds = 1): string {
   const known = style.rows.flatMap((row) => (row.costs ?? [row.cost]).flatMap((cost) => (cost === undefined || cost === null ? [] : [Math.round(cost * holds * 100) / 100])));
   const [low, high] = [Math.min(...known), Math.max(...known)];
-  return known.length === 0 ? "—" : low === high ? amount(low) : `${amount(low)} to ${amount(high)}`;
+  return known.length === 0 ? "—" : low === high ? amount(low) : t`${amount(low)} to ${amount(high)}`;
 }
 
 // ---------------------------------------------------------------- cloth by the gaz or metre
@@ -220,7 +221,7 @@ function numbersOf<K extends string>(fields: Record<K, [label: string, text: str
   for (const key of Object.keys(fields) as K[]) {
     const [label, text] = fields[key];
     const value = typedNumber(text);
-    if (Number.isNaN(value)) return { mistake: `${label}: write only a number.` };
+    if (Number.isNaN(value)) return { mistake: t`${label}: write only a number.` };
     read[key] = value;
   }
   return { read };
@@ -232,18 +233,18 @@ export function readStyleForm(draft: StyleDraft, base: string | null = null): { 
   const length = draft.kind === "length";
   const unit = base ?? (length ? draft.unit.trim() : "piece");
   const sizes = draft.kind === "size" ? draft.sizes : [];
-  if (name === "") return { mistake: "Write the name of the product." };
-  if (unit === "") return { mistake: "Choose the unit." };
-  if (draft.kind === "size" && sizes.length === 0) return { mistake: "Choose the sizes." };
+  if (name === "") return { mistake: t("Write the name of the product.") };
+  if (unit === "") return { mistake: t("Choose the unit.") };
+  if (draft.kind === "size" && sizes.length === 0) return { mistake: t("Choose the sizes.") };
   // cloth without colours is an ordinary product, so only an old one needs its colours
-  if (sizes.length === 0 && draft.colours.length === 0 && (!length || base !== null)) return { mistake: "Choose the colours." };
-  const main = numbersOf({ retail: ["Retail rate", draft.retail], wholesale: ["Wholesale rate", draft.wholesale], cost: ["Purchase rate", draft.cost], thaan: ["Thaan", length ? draft.thaan : ""] });
+  if (sizes.length === 0 && draft.colours.length === 0 && (!length || base !== null)) return { mistake: t("Choose the colours.") };
+  const main = numbersOf({ retail: [t("Retail rate"), draft.retail], wholesale: [t("Wholesale rate"), draft.wholesale], cost: [t("Purchase rate"), draft.cost], thaan: [t("Thaan"), length ? draft.thaan : ""] });
   if ("mistake" in main) return main;
   const { retail, wholesale, cost, thaan } = main.read;
   const size_prices: SizePrice[] = [];
   for (const row of draft.prices) {
     if (!holds(sizes, row.size)) continue;
-    const own = numbersOf({ retail: [`Price of ${row.size}`, row.retail], wholesale: [`Price of ${row.size}`, row.wholesale] });
+    const own = numbersOf({ retail: [t`Price of ${row.size}`, row.retail], wholesale: [t`Price of ${row.size}`, row.wholesale] });
     if ("mistake" in own) return own;
     if (own.read.retail !== null || own.read.wholesale !== null) size_prices.push({ size: row.size, ...own.read });
   }
@@ -251,11 +252,11 @@ export function readStyleForm(draft: StyleDraft, base: string | null = null): { 
   for (const colour of across(draft.colours)) {
     for (const size of across(sizes)) {
       const qty = typedNumber(draft.cells[cellKey(colour, size)] ?? "");
-      if (Number.isNaN(qty)) return { mistake: `Stock of ${partText({ colour, size })}: write only a number.` };
+      if (Number.isNaN(qty)) return { mistake: t`Stock of ${partText({ colour, size })}: write only a number.` };
       if (qty !== null && qty > 0) cells.push({ size, colour, qty });
     }
   }
-  if (cost !== null && cells.length === 0) return { mistake: "Write how many you have, or leave purchase rate empty." };
+  if (cost !== null && cells.length === 0) return { mistake: t("Write how many you have, or leave purchase rate empty.") };
   const other = length && draft.both ? otherLength(unit) : null;
   return {
     form: {
@@ -280,7 +281,7 @@ export function readCells(style: Style, cells: Readonly<Record<string, string>>,
   const items: Cells = [];
   for (const row of style.rows) {
     const qty = typedNumber(cells[cellKey(row.colour, row.size)] ?? "");
-    if (Number.isNaN(qty)) return { mistake: `${partText(row)}: write only a number.` };
+    if (Number.isNaN(qty)) return { mistake: t`${partText(row)}: write only a number.` };
     if (qty !== null && (zero || qty > 0)) items.push({ product_id: row.id, amount: qty });
   }
   return { items };

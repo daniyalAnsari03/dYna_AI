@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Icon from "@/components/ui/icons";
@@ -24,7 +25,7 @@ export const NoticesPage = () => <WithBusiness>{(business) => <Notices business=
 export const NoticeSettingsPage = () => <WithBusiness>{(business) => <SettingsView business={business} />}</WithBusiness>;
 
 /** "Lawn, Red is low": the news of a product shows its colour. */
-const titleOf = ({ kind, title }: Notice) => (kind === "stock" ? <Named name={title.replace(/ is (low|finished)$/, "")}>{title}</Named> : title);
+const titleOf = ({ kind, title }: Notice) => (kind === "stock" ? <Named name={title.replace(/ is (low|finished)$/, "")}>{said(title)}</Named> : said(title));
 
 function Notices({ business }: { business: MyBusiness }) {
   const router = useRouter();
@@ -58,14 +59,14 @@ function Notices({ business }: { business: MyBusiness }) {
   const anyNew = list?.rows.some((row) => !isRead(row)) ?? false;
   return (
     <>
-      <Head title="Notifications" button={null} onClick={() => undefined} />
+      <Head title={t("Notifications")} button={null} onClick={() => undefined} />
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
         <button type="button" onClick={() => router.push(`${NOTICES}/settings`)} className={`ui-focus ${TOGGLE}`}>
-          <Icon name="gear" size={16} /> Settings
+          <Icon name="gear" size={16} />{" "}{t("Settings")}
         </button>
         {anyNew && (
           <button type="button" onClick={() => void readAll()} className={`ui-focus ${TOGGLE}`}>
-            <Icon name="check" size={16} /> Mark all as read
+            <Icon name="check" size={16} />{" "}{t("Mark all as read")}
           </button>
         )}
       </div>
@@ -74,7 +75,7 @@ function Notices({ business }: { business: MyBusiness }) {
       {list === null ? (
         error === null && <Lines />
       ) : list.total === 0 ? (
-        <Empty icon="bell" text="Nothing yet. When something happens in your shop, you will see it here." button={null} onClick={() => undefined} />
+        <Empty icon="bell" text={t("Nothing yet. When something happens in your shop, you will see it here.")} button={null} onClick={() => undefined} />
       ) : (
         <>
           {byDay(list.rows).map(({ day, rows }) => (
@@ -85,8 +86,8 @@ function Notices({ business }: { business: MyBusiness }) {
                   <Row
                     key={row.id}
                     left={<IconBox name={KIND[row.kind].icon} />}
-                    title={isRead(row) ? titleOf(row) : <><span className="font-semibold">{titleOf(row)}</span><span className="sr-only">, new</span></>}
-                    sub={row.kind === "stock" ? <Named name={row.body.replace(/\.$/, "")}>{row.body}</Named> : row.body}
+                    title={isRead(row) ? titleOf(row) : <><span className="font-semibold">{titleOf(row)}</span><span className="sr-only">{t(", new")}</span></>}
+                    sub={row.kind === "stock" ? <Named name={row.body.replace(/\.$/, "")}>{said(row.body)}</Named> : said(row.body)}
                     right={
                       <span className="flex shrink-0 items-center gap-2 text-[12.5px] tabular-nums text-text-secondary">
                         {day === "Today" || day === "Yesterday" ? clockOf(row.at) : whenText(row.at)}
@@ -111,13 +112,13 @@ const clockOf = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hou
 // ------------------------------------------------------------------ this phone or browser
 
 const SAYS: Record<DeviceState, { title: string; sub: string }> = {
-  on: { title: "Notifications are on", sub: "This phone or computer rings, also when the app is closed." },
-  off: { title: "Turn on notifications", sub: "This phone or computer then rings, also when the app is closed." },
-  blocked: { title: "Notifications are blocked", sub: "Open the settings of your browser, allow notifications for this page, and load it again." },
-  install: { title: "Add dYna Business to your Home Screen", sub: "An iPhone rings only for an app on the Home Screen." },
-  unsupported: { title: "This browser cannot ring", sub: "Open dYna in Chrome, Edge, Firefox or Safari. The bell here works without it." },
+  on: { get title() { return t("Notifications are on"); }, get sub() { return t("This phone or computer rings, also when the app is closed."); } },
+  off: { get title() { return t("Turn on notifications"); }, get sub() { return t("This phone or computer then rings, also when the app is closed."); } },
+  blocked: { get title() { return t("Notifications are blocked"); }, get sub() { return t("Open the settings of your browser, allow notifications for this page, and load it again."); } },
+  install: { get title() { return t("Add dYna Business to your Home Screen"); }, get sub() { return t("An iPhone rings only for an app on the Home Screen."); } },
+  unsupported: { get title() { return t("This browser cannot ring"); }, get sub() { return t("Open dYna in Chrome, Edge, Firefox or Safari. The bell here works without it."); } },
 };
-const STEPS = ["Open this page in Safari.", "Press the Share button.", "Press “Add to Home Screen”, then “Add”.", "Open dYna Business from the Home Screen and log in.", "Press the bell, then “Turn on”."];
+const steps = () => [t("Open this page in Safari."), t("Press the Share button."), t("Press “Add to Home Screen”, then “Add”."), t("Open dYna Business from the Home Screen and log in."), t("Press the bell, then “Turn on”.")];
 
 /** quietWhenOn: on the list it takes no room once it is on */
 function ThisDevice({ business, pushKey, quietWhenOn = false }: { business: MyBusiness; pushKey: string | null; quietWhenOn?: boolean }) {
@@ -145,13 +146,13 @@ function ThisDevice({ business, pushKey, quietWhenOn = false }: { business: MyBu
         setState("off");
       } else setState(await turnOn(userId, pushKey));
     } catch {
-      setError("This did not work. Check your internet and try again.");
+      setError(t("This did not work. Check your internet and try again."));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <section aria-label="This phone or computer" className={`${BOX} flex shrink-0 flex-col gap-3 px-4 py-3.5`}>
+    <section aria-label={t("This phone or computer")} className={`${BOX} flex shrink-0 flex-col gap-3 px-4 py-3.5`}>
       <div className="flex items-center gap-3 max-lg:flex-wrap">
         <IconBox name="bell" />
         <div className="min-w-0 flex-1">
@@ -160,13 +161,13 @@ function ThisDevice({ business, pushKey, quietWhenOn = false }: { business: MyBu
         </div>
         {(state === "on" || state === "off") && (
           <button type="button" disabled={busy} onClick={() => void press()} className={`${state === "on" ? GHOST_BTN : MAIN_BTN} max-lg:w-full`}>
-            {busy ? "Please wait…" : state === "on" ? "Turn off" : "Turn on"}
+            {busy ? t("Please wait…") : state === "on" ? t("Turn off") : t("Turn on")}
           </button>
         )}
       </div>
       {state === "install" && (
         <ol className="ml-5 list-decimal space-y-1 leading-[1.5]">
-          {STEPS.map((step) => <li key={step}>{step}</li>)}
+          {steps().map((step) => <li key={step}>{step}</li>)}
         </ol>
       )}
       <ErrorLine>{error}</ErrorLine>
@@ -196,7 +197,7 @@ function SettingsView({ business }: { business: MyBusiness }) {
   };
   return (
     <>
-      <h1 className={`${TITLE} shrink-0 max-lg:sr-only`}>Notification settings</h1>
+      <h1 className={`${TITLE} shrink-0 max-lg:sr-only`}>{t("Notification settings")}</h1>
       <ErrorLine>{error ?? problem}</ErrorLine>
       {now === null ? (
         error === null && <Lines />
@@ -236,8 +237,8 @@ function Kinds({ settings, kinds, change }: { settings: NoticeSettings; kinds: N
   const { off } = settings;
   if (kinds.length === 0) return null;
   return (
-    <section aria-label="What you want to know" className="shrink-0">
-      <h2 className="mb-2 font-medium">What you want to know</h2>
+    <section aria-label={t("What you want to know")} className="shrink-0">
+      <h2 className="mb-2 font-medium">{t("What you want to know")}</h2>
       <div className={BOX}>
         {kinds.map((kind) => (
           <Toggle
@@ -256,22 +257,22 @@ function Kinds({ settings, kinds, change }: { settings: NoticeSettings; kinds: N
 function Times({ settings, asks, change }: { settings: NoticeSettings; asks: boolean; change: Change }) {
   const summary = settings.kinds.includes("summary") && !settings.off.includes("summary");
   return (
-    <section aria-label="When it rings" className="shrink-0">
-      <h2 className="mb-2 font-medium">When it rings</h2>
+    <section aria-label={t("When it rings")} className="shrink-0">
+      <h2 className="mb-2 font-medium">{t("When it rings")}</h2>
       <div className={BOX}>
-        <Toggle label="Quiet at night" sub="What happens in this time rings once, when it is over" on={settings.quiet} onChange={() => void change({ quiet: !settings.quiet })} />
+        <Toggle label={t("Quiet at night")} sub={t("What happens in this time rings once, when it is over")} on={settings.quiet} onChange={() => void change({ quiet: !settings.quiet })} />
         {settings.quiet && (
           <div className="grid grid-cols-2 gap-3 border-t border-row-line px-4 py-3 max-[359px]:grid-cols-1">
-            <Clock label="Quiet from" value={settings.quiet_from} onChange={(quiet_from) => void change({ quiet_from })} />
-            <Clock label="Quiet until" value={settings.quiet_to} onChange={(quiet_to) => void change({ quiet_to })} />
+            <Clock label={t("Quiet from")} value={settings.quiet_from} onChange={(quiet_from) => void change({ quiet_from })} />
+            <Clock label={t("Quiet until")} value={settings.quiet_to} onChange={(quiet_to) => void change({ quiet_to })} />
           </div>
         )}
         {settings.quiet && asks && (
-          <Toggle label="A question for an OK rings also at night" on={settings.ask_in_quiet} onChange={() => void change({ ask_in_quiet: !settings.ask_in_quiet })} />
+          <Toggle label={t("A question for an OK rings also at night")} on={settings.ask_in_quiet} onChange={() => void change({ ask_in_quiet: !settings.ask_in_quiet })} />
         )}
         {summary && (
           <div className="border-t border-row-line px-4 py-3">
-            <Clock label="Night summary at" value={settings.summary_at} onChange={(summary_at) => void change({ summary_at })} />
+            <Clock label={t("Night summary at")} value={settings.summary_at} onChange={(summary_at) => void change({ summary_at })} />
           </div>
         )}
       </div>

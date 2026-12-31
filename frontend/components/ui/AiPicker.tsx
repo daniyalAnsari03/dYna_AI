@@ -3,10 +3,14 @@
 import Icon from "./icons";
 import PopMenu from "./PopMenu";
 import { AIS, chooseAi, LEVELS, useAiChoice, type AiChat } from "@/lib/aiChoice";
+import { t, useLanguage } from "@/lib/businessWords";
 
 /** Which AI answers and how much it thinks, beside the send button of both chats. */
 export default function AiPicker({ chat, phone = false, className = "" }: { chat: AiChat; phone?: boolean; className?: string }) {
   const { ai, level } = useAiChoice(chat);
+  const language = useLanguage();
+  // only dYna Business has a second language
+  const say = (text: string) => (chat === "business" ? t(text) : text);
   const aiName = AIS.find(({ id }) => id === ai)!.label;
   const levelName = LEVELS.find(({ id }) => id === level)!.label;
   return (
@@ -22,16 +26,16 @@ export default function AiPicker({ chat, phone = false, className = "" }: { chat
       items={[
         ...AIS.map(({ id, label, hint }) => ({
           label,
-          hint,
+          hint: say(hint),
           checked: id === ai,
           keepOpen: true,
           onSelect: () => chooseAi(chat, { ai: id }),
         })),
         ...LEVELS.map(({ id, label, hint }, index) => ({
           label,
-          hint,
+          hint: say(hint),
           checked: id === level,
-          ...(index === 0 ? { separated: true, title: "Thinking" } : {}),
+          ...(index === 0 ? { separated: true, title: chat === "business" && language === "ur" ? "Kitna soche" : "Thinking" } : {}),
           onSelect: () => chooseAi(chat, { level: id }),
         })),
       ]}

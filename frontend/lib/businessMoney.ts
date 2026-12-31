@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import type { MyBusiness } from "./business";
 import { daysAgo, today, type Method, type Page } from "./businessSales";
@@ -35,7 +36,7 @@ export type Expense = {
 export type ExpenseList = Page<Expense> & { sum: number; kinds: { category: string; sum: number; count: number }[]; used: string[] };
 
 /** The name of the place where the money is. */
-export const PLACE: Record<Method, string> = { cash: "Cash", bank: "Bank", easypaisa: "Easypaisa", jazzcash: "JazzCash", cheque: "Cheques" };
+export const PLACE: Record<Method, string> = { get cash() { return t("Cash"); }, get bank() { return t("Bank"); }, easypaisa: "Easypaisa", jazzcash: "JazzCash", get cheque() { return t("Cheques"); } };
 
 export const hasCash = ({ shop, me }: MyBusiness) => me.role !== "salesman" && shop.sections.includes("cash");
 export const hasExpenses = ({ shop, me }: MyBusiness) => me.role !== "salesman" && shop.sections.includes("expenses");
@@ -81,13 +82,13 @@ export function reportsOf({ shop, me }: MyBusiness): { key: ReportName; label: s
   const lead = me.role !== "accounts";
   const on = (...sections: MyBusiness["shop"]["sections"]) => sections.some((section) => shop.sections.includes(section));
   return [
-    ...(lead ? [{ key: "profit" as const, label: "Profit" }] : []),
-    { key: "sales", label: "Sales" },
-    ...(on("customers", "suppliers") ? [{ key: "dues" as const, label: "Unpaid money" }] : []),
-    ...(lead ? [{ key: "stock" as const, label: "Stock" }] : []),
-    ...(on("cash") ? [{ key: "money" as const, label: "Money" }] : []),
-    ...(lead && on("watch") ? [{ key: "people" as const, label: "Each person" }] : []),
-    ...(lead ? [{ key: "changes" as const, label: "Changes" }] : []),
+    ...(lead ? [{ key: "profit" as const, label: t("Profit") }] : []),
+    { key: "sales", label: t("Sales") },
+    ...(on("customers", "suppliers") ? [{ key: "dues" as const, label: t("Unpaid money") }] : []),
+    ...(lead ? [{ key: "stock" as const, label: t("Stock") }] : []),
+    ...(on("cash") ? [{ key: "money" as const, label: t("Money") }] : []),
+    ...(lead && on("watch") ? [{ key: "people" as const, label: t("Each person") }] : []),
+    ...(lead ? [{ key: "changes" as const, label: t("Changes") }] : []),
   ];
 }
 
@@ -106,13 +107,13 @@ export const downloadChatReport = (view: { chat: string; report: string; title: 
   downloadFile(`/business/chats/${view.chat}/reports/${view.report}?${new URLSearchParams({ format: view.format, title: view.title.slice(0, 80) })}`, fileName(view.title, view.format));
 
 export const TIMES = [
-  { key: "month", label: "This month" },
-  { key: "last", label: "Last month" },
-  { key: "0", label: "Today" },
-  { key: "6", label: "Last 7 days" },
-  { key: "29", label: "Last 30 days" },
-  { key: "year", label: "This year" },
-  { key: "own", label: "Choose days" },
+  { key: "month", get label() { return t("This month"); } },
+  { key: "last", get label() { return t("Last month"); } },
+  { key: "0", get label() { return t("Today"); } },
+  { key: "6", get label() { return t("Last 7 days"); } },
+  { key: "29", get label() { return t("Last 30 days"); } },
+  { key: "year", get label() { return t("This year"); } },
+  { key: "own", get label() { return t("Choose days"); } },
 ] as const;
 export type Time = (typeof TIMES)[number]["key"];
 

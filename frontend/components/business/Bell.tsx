@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
@@ -18,7 +19,7 @@ export const NOTICES = "/business/notices";
 export function Bell({ phone = false }: { phone?: boolean }) {
   const unread = useUnread();
   const on = usePathname().startsWith(NOTICES);
-  const label = unread === 0 ? "Notifications" : `Notifications, ${unread} new`;
+  const label = unread === 0 ? t("Notifications") : t`Notifications, ${unread} new`;
   return (
     <Link
       href={NOTICES}

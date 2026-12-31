@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useRef, useState, type ReactNode } from "react";
 import { choosable, groupTitle, questionIn, readStock, stockWord, sum, type Choice, type StockQuestion } from "@/lib/businessStock";
 import { useBusiness } from "@/lib/businessStore";
@@ -55,7 +56,7 @@ function Picker({ question, busy, onPick, onBack }: { question: StockQuestion; b
   const { data, error } = useLoaded(`pick-${product_id}`, () => readStock(product_id));
   const [picked, setPicked] = useState<readonly string[]>([]);
   const part = data?.parts[product_id];
-  if (part === undefined) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  if (part === undefined) return error === null ? <p role="status" className="text-text-secondary">{t("Loading…")}</p> : <ErrorLine>{error}</ErrorLine>;
   const groups = choosable(part, question);
   const all = groups.flatMap(({ thaans }) => thaans);
   const loose = picked.find((key) => key.startsWith("loose-"));
@@ -77,26 +78,26 @@ function Picker({ question, busy, onPick, onBack }: { question: StockQuestion; b
     onPick({ product_id, which: stockWord(part.groups, at), rate: typeof cost === "number" ? cost : null, thaan_gaz: 0, thaans: null });
   };
   return (
-    <section aria-label={`Which thaan of ${name}`} className="flex flex-col gap-3.5">
+    <section aria-label={t`Which thaan of ${name}`} className="flex flex-col gap-3.5">
       <div>
-        <h3 className="font-semibold">From which thaan?</h3>
-        <p className="mt-0.5 leading-[1.5] text-text-secondary"><Named name={name}>{`${name}, ${typeof count === "number" ? `${count} thaan` : `${amount(need)} ${unit}`}`}</Named></p>
+        <h3 className="font-semibold">{t("From which thaan?")}</h3>
+        <p className="mt-0.5 leading-[1.5] text-text-secondary"><Named name={name}>{`${name}, ${typeof count === "number" ? t`${count} thaan` : `${amount(need)} ${unit}`}`}</Named></p>
       </div>
       {groups.map(({ at, thaans, loose: rest }) => (
         <div key={at}>
           <p className="pb-2 text-[14px] text-text-secondary">{groupTitle(part.groups, at, currency)}</p>
           <div className={THAANS}>
-            {thaans.map((thaan) => tile(thaan.id, `Thaan ${startOf(part.groups, at) + part.groups[at]!.thaans.indexOf(thaan) + 1}`, `${amount(thaan.gaz)} ${unit}`))}
-            {rest > 0 && tile(`loose-${at}`, "Not divided", `${amount(rest)} ${unit}`)}
+            {thaans.map((thaan) => tile(thaan.id, t`Thaan ${startOf(part.groups, at) + part.groups[at]!.thaans.indexOf(thaan) + 1}`, `${amount(thaan.gaz)} ${unit}`))}
+            {rest > 0 && tile(`loose-${at}`, t("Not divided"), `${amount(rest)} ${unit}`)}
           </div>
         </div>
       ))}
       <p className={`text-[13px] ${picked.length > 0 && !enough ? "text-bad" : "text-text-secondary"}`}>
-        {picked.length === 0 ? "Press the thaan you cut." : !enough ? `${amount(chosen)} ${unit} chosen, ${amount(Math.round((need - chosen) * 1000) / 1000)} ${unit} more needed` : `${amount(chosen)} ${unit} chosen`}
+        {picked.length === 0 ? t("Press the thaan you cut.") : !enough ? t`${amount(chosen)} ${unit} chosen, ${amount(Math.round((need - chosen) * 1000) / 1000)} ${unit} more needed` : t`${amount(chosen)} ${unit} chosen`}
       </p>
       <div className="flex shrink-0 gap-2.5">
-        <button type="button" disabled={busy} onClick={onBack} className={`${GHOST_BTN} flex-1`}>Back</button>
-        <button type="button" disabled={busy || picked.length === 0 || !enough} onClick={use} className={`${MAIN_BTN} flex-1`}>{busy ? "Checking…" : "Use this"}</button>
+        <button type="button" disabled={busy} onClick={onBack} className={`${GHOST_BTN} flex-1`}>{t("Back")}</button>
+        <button type="button" disabled={busy || picked.length === 0 || !enough} onClick={use} className={`${MAIN_BTN} flex-1`}>{busy ? t("Checking…") : t("Use this")}</button>
       </div>
     </section>
   );

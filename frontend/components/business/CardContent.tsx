@@ -1,3 +1,4 @@
+import { said, saidLabel, t } from "@/lib/businessWords";
 import type { ReactNode } from "react";
 import { PART } from "@/lib/businessSales";
 import { hueOf } from "@/lib/businessColours";
@@ -64,7 +65,7 @@ function ProductBox({ name, colour, what, figure }: { name: string; colour: stri
       </p>
       <p className="max-w-[55%] text-right">
         <span className="biz-price block">{large}</span>
-        <span className="biz-sub block">{small === null ? what : `${what}: ${small}`}</span>
+        <span className="biz-sub block">{small === null ? saidLabel(what) : `${saidLabel(what)}: ${saidLabel(small)}`}</span>
       </p>
     </div>
   );
@@ -85,14 +86,14 @@ const Grid = ({ label, count, children }: { label: string; count: number; childr
 
 function ColourBoxes({ boxes, what, unit }: { boxes: { colour: string; figure: string }[]; what: string; unit: string | null }) {
   return (
-    <Grid label={what} count={boxes.length}>
+    <Grid label={saidLabel(what)} count={boxes.length}>
       {boxes.map(({ colour, figure }) => (
         <li key={colour} className="biz-tile">
           <Swatch colour={colour} />
           <span className="biz-label mt-[calc(12*var(--u))] block">{colour}</span>
           <span className="flex flex-wrap items-baseline gap-x-[calc(6*var(--u))]">
             <span className="biz-figure">{figure}</span>
-            <span className="biz-sub">{unit ?? what}</span>
+            <span className="biz-sub">{unit ?? saidLabel(what)}</span>
           </span>
         </li>
       ))}
@@ -139,7 +140,7 @@ export function shortOf(card: Card): { colours: string[]; goods: string | null; 
   if (table !== null && table.columns[0]?.label === "Product") {
     const names = table.rows.flatMap(([name]) => (typeof name === "string" && !name.startsWith(PART) ? [name] : []));
     const count = names.length + table.more;
-    return { colours: [...new Set(names.flatMap(coloursIn))], goods: goods ?? (count > 1 ? `${count} products` : null), money };
+    return { colours: [...new Set(names.flatMap(coloursIn))], goods: goods ?? (count > 1 ? t`${count} products` : null), money };
   }
   return { colours: [], goods, money };
 }
@@ -155,7 +156,7 @@ export function savedWords(saved: string | null, card: Card): { title: string; s
     wordOf(card, "Category") ??
     (card.name !== null && !title.includes(card.name) ? card.name : null) ??
     (extra !== null ? null : (oneProduct(card.table)?.name ?? (card.table === null && typeof line === "string" && line.length <= 40 ? line : null)));
-  return title === "" ? { title: "Saved", sub: about ?? "" } : { title, sub: ["Saved", extra, about].filter(Boolean).join(" · ") };
+  return title === "" ? { title: t("Saved"), sub: about ?? "" } : { title: said(title), sub: [t("Saved"), extra, about].filter(Boolean).join(" · ") };
 }
 
 export function ShortSide({ card }: { card: Card }) {
@@ -202,8 +203,8 @@ export function CardContent({ card, headed = false, pickRate, busy = false }: { 
   // the amount of the only product is the total: it is not written twice
   const rest = (one?.rest ?? []).filter((line) => !(line.label === "Amount" && total !== null && line.value === total.value));
   // "Rs 800 per gaz (wholesale)" says already which rate it is
-  const said = (line: CardLine) => line.label === "Rate" && rest.some((other) => other.label === "Rate" && String(other.value).toLowerCase().includes(`(${String(line.value).toLowerCase()})`));
-  const all = [...rest, ...own.filter((line) => !said(line)).flatMap(unitLines)];
+  const double = (line: CardLine) => line.label === "Rate" && rest.some((other) => other.label === "Rate" && String(other.value).toLowerCase().includes(`(${String(line.value).toLowerCase()})`));
+  const all = [...rest, ...own.filter((line) => !double(line)).flatMap(unitLines)];
   // without a total, what stays with the other shop is the result of the card
   const end = total ?? all.find((line) => line.label.startsWith("Still with ")) ?? null;
   const lines = all.filter((line) => line !== end);
@@ -215,15 +216,15 @@ export function CardContent({ card, headed = false, pickRate, busy = false }: { 
       {one === null && colours === null && table !== null && (
         <div className="biz-frame">
           {card.delivery ? <DeliveryTable card={card} table={table} /> : <DataTable columns={table.columns} rows={table.rows} colours={card.colours?.map((colour) => (colour === null ? [] : [colour]))} label={card.title} allColours />}
-          {table.more > 0 && <p className="biz-sub border-t border-input-line px-[17px] py-2.5">and {table.more} more</p>}
+          {table.more > 0 && <p className="biz-sub border-t border-input-line px-[17px] py-2.5">{t("and")}{" "}{table.more}{" "}{t("more")}</p>}
         </div>
       )}
       {prices.length > 0 && (
-        <Grid label="Prices" count={prices.length}>
+        <Grid label={t("Prices")} count={prices.length}>
           {prices.map((box) => (
             <li key={box.name} className="biz-tile flex flex-col justify-between">
               <span className="biz-label">
-                {box.name}, <span className="biz-unit">1 {box.unit}</span>
+                {saidLabel(box.name)}, <span className="biz-unit">1 {box.unit}</span>
               </span>
               <span className="biz-price">{box.value}</span>
             </li>
@@ -236,11 +237,11 @@ export function CardContent({ card, headed = false, pickRate, busy = false }: { 
             <DeliveryStock key={index} label={label} value={value} />
           ) : (
             <div key={index}>
-              <dt><Named name={label} /></dt>
+              <dt><Named name={label}>{saidLabel(label)}</Named></dt>
               <dd className={isOwed(label, value) ? "text-bad" : ""}>
-                {card.delivery && label === "Rate" && pickRate
+                {card.delivery && !card.delivery.fixed && label === "Rate" && pickRate
                   ? <DeliveryRates rate={card.delivery.rate} pick={pickRate} busy={busy} />
-                  : <Named name={label} colours={lineColours(label, value)}><CellText value={value} /></Named>}
+                  : <Named name={label} colours={lineColours(label, value)}><CellText value={value} label={label} /></Named>}
               </dd>
             </div>
           ))}
@@ -248,19 +249,19 @@ export function CardContent({ card, headed = false, pickRate, busy = false }: { 
       )}
       {end !== null && (
         <dl className="biz-tile biz-end">
-          <dt className="biz-title min-w-0">{end.label}</dt>
+          <dt className="biz-title min-w-0">{saidLabel(end.label)}</dt>
           <dd className={`biz-total ${isOwed(end.label, end.value) ? "text-bad" : ""}`}>
-            <Named name={end.label} colours={lineColours(end.label, end.value)}><CellText value={end.value} /></Named>
+            <Named name={end.label} colours={lineColours(end.label, end.value)}><CellText value={end.value} label={end.label} /></Named>
           </dd>
         </dl>
       )}
       {warnings.length > 0 && (
         <div className="flex items-start gap-2.5 text-[13px] leading-[1.45] max-lg:text-[14px]">
-          <Pill tone="bad">Check</Pill>
+          <Pill tone="bad">{t("Check")}</Pill>
           <ul className="flex min-w-0 flex-col gap-1">
             {warnings.map((warning, index) => (
               <li key={index} className="[overflow-wrap:anywhere]">
-                {warning}
+                {said(warning)}
               </li>
             ))}
           </ul>

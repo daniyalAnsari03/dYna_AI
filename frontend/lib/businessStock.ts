@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import { amount, cash, send, type Product, type ShownCard } from "./businessWork";
 import { isThaan } from "./businessStyles";
@@ -25,9 +26,9 @@ export const stockWord = (groups: readonly unknown[], at: number): "old" | "new"
 export function groupTitle(groups: readonly StockGroup[], at: number, currency: string): string {
   const word = stockWord(groups, at);
   const { cost } = groups[at]!;
-  const name = word === null ? null : word === "new" ? "New stock" : "Old stock";
-  const rate = cost === undefined ? null : cost === null ? (name === null ? "Purchase rate not written" : "purchase rate not written") : cash(cost, currency);
-  return [name, rate].filter((part) => part !== null).join(", ") || "In stock";
+  const name = word === null ? null : word === "new" ? t("New stock") : t("Old stock");
+  const rate = cost === undefined ? null : cost === null ? (name === null ? t("Purchase rate not written") : t("purchase rate not written")) : cash(cost, currency);
+  return [name, rate].filter((part) => part !== null).join(", ") || t("In stock");
 }
 
 /** "Rs 500", "Rs 500–550", "—"; null for a role that may not see it */
@@ -48,8 +49,8 @@ export const freeOf = (product: Pick<Product, "stock" | "with_others">, part: St
 export function heldLines(part: StockPart, unit: string): [string, string][] {
   const others = round(part.held - sum(part.orders.map((order) => order.qty)));
   return [
-    ...part.orders.map((order): [string, string] => [order.name === null ? `Order ${order.no}` : `Order ${order.no}, ${order.name}`, `${amount(order.qty)} ${unit}`]),
-    ...(others > 0 ? [[part.orders.length === 0 ? "In open orders" : "In other orders", `${amount(others)} ${unit}`] as [string, string]] : []),
+    ...part.orders.map((order): [string, string] => [order.name === null ? t`Order ${order.no}` : t`Order ${order.no}, ${order.name}`, `${amount(order.qty)} ${unit}`]),
+    ...(others > 0 ? [[part.orders.length === 0 ? t("In open orders") : t("In other orders"), `${amount(others)} ${unit}`] as [string, string]] : []),
   ];
 }
 

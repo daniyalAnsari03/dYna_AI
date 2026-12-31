@@ -3,6 +3,7 @@ import type { CustomerInput, CustomerPaymentInput, SaleCancelInput, SaleInput, S
 import { problem, type Problem } from "./problems.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundMoney, roundQty } from "./rules/money.js";
 import { countText, rateText, type RateKind } from "./rules/lineText.js";
+import { noRate, otherKind, rateFixed, rateFor, type Sold } from "./rules/rates.js";
 import { isTotal, rateOf, valueOf } from "./rules/per.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
 import { freeOf, hasThaans, heldText, isThaan, oldestCost, takeFrom, type Shelf, type StockChoice, type Take } from "./thaanWork.js";
@@ -126,13 +127,15 @@ type Line = {
   take?: Take[]; cost?: number | null | undefined;
 };
 export const RATE_WORDS = { retail: "Retail", wholesale: "Wholesale" } as const;
-/** Lines with their prices: what was said, then the special prices of the customer, then the saved price. */
+/** Lines with their prices: the special prices of the customer, then the saved rate. An order that goes out keeps its own. */
 export type Priced = {
   lines: Line[];
   /** base units of each product */
   leaving: { product: Product; base: number }[];
   /** the price list that was used */
   rates: string | null;
+  /** the rate that counts for the bill: the chosen one, or the only one that these goods have */
+  kind: Sold;
   shelf: Shelf;
 };
 
@@ -155,7 +158,10 @@ export async function priced(input: Pick<SaleInput, "of_order" | "items" | "sets
   const lines: Line[] = [];
   const stockLines: Card["lines"] = [];
   const cheap = new Map<string, Product>();
-  const atRetail = new Set<string>(sets.at_retail);
+  /** goods that have only the other rate, and the rates that were really used */
+  const atOther = new Set<string>(sets.at_other);
+  const used = new Set<Sold>();
+  const other = otherKind(input.price_kind);
   const leaving = new Map<string, number>();
   for (const item of items) {
     const product = found.get(item.product_id);
@@ -189,20 +195,25 @@ export async function priced(input: Pick<SaleInput, "of_order" | "items" | "sets
     }
     if (item.as_set !== undefined) {
       const { total, ...set } = item.as_set;
-      lines.push({ product, qty: count, unit: name, base, price: roundMoney(item.price ?? 0), discount: 0, total, set, rate: input.price_kind, ...goods });
+      if (item.set_rate !== undefined) {
+        // the rate of the set does not stand in for a product that was never priced
+        if (rateFor(product, input.price_kind) === null) return noRate(product.name);
+        used.add(item.set_rate);
+      }
+      lines.push({ product, qty: count, unit: name, base, price: roundMoney(item.price ?? 0), discount: 0, total, set, rate: item.set_rate ?? input.price_kind, ...goods });
       leaving.set(product.id, roundQty((leaving.get(product.id) ?? 0) + base));
       continue;
     }
-    const rate = item.price === null ? special.get(product.id) : undefined;
+    const agreed = item.agreed === true && item.price !== null;
+    const rate = agreed ? undefined : special.get(product.id);
     if (rate !== undefined) rates = list!.name;
-    // a product that has only one price is sold at it, and the card says so; the lower one is never taken by itself
-    const onlyRetail = rate === undefined && input.price_kind === "wholesale" && product.wholesale === null && product.retail !== null;
-    if (item.price === null && onlyRetail) atRetail.add(product.name);
-    const saved = rate ?? (onlyRetail ? product.retail : product[input.price_kind]);
-    if (item.price === null && saved === null) {
-      const other = product[input.price_kind === "retail" ? "wholesale" : "retail"];
-      return problem("no_price", `${product.name} has no ${input.price_kind} price.${other === null ? "" : ` The ${input.price_kind === "retail" ? "wholesale" : "retail"} price is ${money(other, desk.currency)}.`}`,
-        other === null ? "Ask for the price of this sale." : "Ask in one question whether the other price is right for this sale, and say it. Then send it in price.");
+    // goods that have only one rate are sold at it, and the card says so
+    const own = rateFor(product, input.price_kind);
+    const saved = rate ?? own?.rate ?? null;
+    if (saved === null && !agreed) return noRate(product.name);
+    if (rate === undefined && own !== null && !agreed) {
+      used.add(own.kind);
+      if (own.kind !== input.price_kind) atOther.add(product.name);
     }
     // "2 thaan at 480 a gaz", or one amount for the whole line
     const said = item.price === null || ((item.price_per === null || item.price_per === undefined) && pieces === undefined) ? null : { amount: item.price, per: item.price_per ?? unit.name };
@@ -214,17 +225,29 @@ export async function priced(input: Pick<SaleInput, "of_order" | "items" | "sets
       card.lines.push({ label: `Price of ${product.name}`, value: `${isTotal(said.per) ? `${money(value!, currency)} for ${qty(count)} ${name} = ${money(price, currency)} per ${name}` : `${money(said.amount, currency)} per ${squash(said.per)}`}${rounding === 0 ? "" : `, less ${money(rounding, currency)} rounding`}` });
     }
     const full = roundMoney(count * price);
+    const usual = saved === null ? null : roundMoney(saved * base);
+    // what was said is only right when it is the saved rate
+    const told = value ?? full;
+    const differs = item.price !== null && (usual === null || (Math.abs(told - usual) >= 0.015 && Math.abs(price - roundMoney(saved! * (base / count))) >= 0.01));
+    if (differs && !agreed) {
+      const second = own === null || rate !== undefined ? null : product[other];
+      return rateFixed({
+        name: product.name, unit: isThaan(unit.name) ? product.base_unit : unit.name, rate: money(isThaan(unit.name) ? saved! : saved! * unit.contains, currency), value: told, usual: usual!,
+        other: typeof second === "number" && Math.abs(told - second * base) < 0.015 ? other : null,
+      }, currency);
+    }
     const discount = roundMoney((item.discount ?? 0) + rounding);
     if (discount > full) return problem("wrong_discount", `The discount on ${product.name} is more than its price.`, "Ask for the discount again.");
-    const usual = saved === null ? null : roundMoney(saved * base);
     lines.push({ product, qty: count, unit: name, base, price, discount, total: roundMoney(full - discount), ...(pieces === undefined ? {} : { pieces }), ...goods,
-      rate: item.price !== null && (usual === null || Math.abs(full - usual) >= 0.01) ? "said" : rate !== undefined ? "special" : onlyRetail ? "retail" : input.price_kind });
+      rate: differs ? "said" : rate !== undefined ? "special" : own?.kind ?? input.price_kind });
     leaving.set(product.id, roundQty((leaving.get(product.id) ?? 0) + base));
     // missing for a role that may not see purchase prices
     const cost = typeof goods.cost === "number" ? goods.cost / base : product.cost;
     if (cost !== null && cost !== undefined && (full - discount) / base < cost) cheap.set(product.id, { ...product, cost });
   }
-  if (atRetail.size > 0) card.lines.push({ label: "Retail rate used", value: `${[...atRetail].join(", ")}: no wholesale rate is saved` });
+  if (atOther.size > 0) card.lines.push({ label: `${RATE_WORDS[other]} rate used`, value: `${[...atOther].join(", ")}: no ${input.price_kind} rate is saved` });
+  // nothing on the bill has the chosen rate: then the bill is one of the other rate
+  const kind = used.size === 1 && used.has(other) ? other : input.price_kind;
   card.warnings.push(...sets.warnings, ...warnTogether([...cheap.values()],
     (item) => `${item.name}: this price is below the purchase rate ${money(item.cost!, currency)} per ${item.base_unit}.`,
     (name, parts) => `${name}: this price is below the purchase rate for ${parts}.`));
@@ -245,9 +268,9 @@ export async function priced(input: Pick<SaleInput, "of_order" | "items" | "sets
   };
   card.colours = billRows<Line & { name: string }, string | null>(lines.map((line) => ({ ...line, name: line.product.name })),
     (line) => [line.product.colour ?? null], () => [null], (line) => [line.product.colour ?? null]).map(([colour]) => colour!);
-  card.lines.push({ label: "Rate", value: `${RATE_WORDS[input.price_kind]}` }, ...stockLines);
+  card.lines.push({ label: "Rate", value: `${RATE_WORDS[kind]}` }, ...stockLines);
   shelf.parts = held;
-  return { lines, shelf, leaving: [...leaving].map(([id, base]) => ({ product: found.get(id)!, base })), rates };
+  return { lines, shelf, leaving: [...leaving].map(([id, base]) => ({ product: found.get(id)!, base })), rates, kind };
 }
 
 export async function sale(input: SaleInput, desk: Desk, standalone = false): Promise<WorkedOut | Problem> {
@@ -258,7 +281,7 @@ export async function sale(input: SaleInput, desk: Desk, standalone = false): Pr
   const card = emptyCard("Save this sale?", buyer?.name ?? null);
   const ready = await priced(input, buyer, desk, card, true);
   if ("problem" in ready) return ready;
-  const { lines, leaving, rates, shelf } = ready;
+  const { lines, leaving, rates, shelf, kind } = ready;
   // null says "compared, no order fits"; the database compares once more when it saves
   let separate: string | null | undefined;
   if (standalone && buyer !== null) {
@@ -342,7 +365,7 @@ export async function sale(input: SaleInput, desk: Desk, standalone = false): Pr
   return {
     payload: {
       person_id: buyer?.id ?? null, balance: buyer?.balance ?? null, person_rev: buyer?.rev ?? null,
-      date: input.date, price_kind: input.price_kind,
+      date: input.date, price_kind: kind,
       ...(separate === undefined ? {} : { separate_from: separate }),
       items: lines.map((line, i) => ({
         id: line.product.id, name: line.product.name, stock: line.product.stock, rev: line.product.rev, qty: line.qty, unit: line.unit,
@@ -351,7 +374,7 @@ export async function sale(input: SaleInput, desk: Desk, standalone = false): Pr
       subtotal, bill_discount: billDiscount, total, paid, method, due_on: total > paid ? input.due_on : null, note,
     },
     card, stock: card.lines.filter((line) => lines.some(({ product, take }) => take !== undefined && line.label.startsWith(`${product.name}, `) && / stock|^stock/.test(line.label.slice(product.name.length)))),
-    facts: { customer: buyer?.name ?? null, price_kind: input.price_kind, total, paid, on_credit: roundMoney(total - paid), balance_after: after },
+    facts: { customer: buyer?.name ?? null, price_kind: kind, total, paid, on_credit: roundMoney(total - paid), balance_after: after },
   };
 }
 

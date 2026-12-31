@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useEffect, useRef, useState } from "react";
 import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
@@ -16,12 +17,12 @@ const MOST_FILES = 3;
 
 type Action = "shoot" | "scan" | "purchase" | "product" | "import" | "attach";
 const ACTIONS: readonly { id: Action; label: string; sub: string; icon: IconName }[] = [
-  { id: "shoot", label: "Take a photo of a bill", sub: "Open the camera", icon: "camera" },
-  { id: "scan", label: "Photo of a bill", sub: "Take a photo or pick one", icon: "camera" },
-  { id: "purchase", label: "New supplier bill", sub: "Goods that came in, with their prices", icon: "truck" },
-  { id: "product", label: "New product", sub: "Name, price and stock", icon: "box" },
-  { id: "import", label: "Add from Excel", sub: "From an Excel file", icon: "file" },
-  { id: "attach", label: "Attach Excel", sub: "Ask about a file in the chat", icon: "link" },
+  { id: "shoot", get label() { return t("Take a photo of a bill"); }, get sub() { return t("Open the camera"); }, icon: "camera" },
+  { id: "scan", get label() { return t("Photo of a bill"); }, get sub() { return t("Take a photo or pick one"); }, icon: "camera" },
+  { id: "purchase", get label() { return t("New supplier bill"); }, get sub() { return t("Goods that came in, with their prices"); }, icon: "truck" },
+  { id: "product", get label() { return t("New product"); }, get sub() { return t("Name, price and stock"); }, icon: "box" },
+  { id: "import", get label() { return t("Add from Excel"); }, get sub() { return t("From an Excel file"); }, icon: "file" },
+  { id: "attach", get label() { return t("Attach Excel"); }, get sub() { return t("Ask about a file in the chat"); }, icon: "link" },
 ];
 
 /** What this person may add here; the first photo or file of the list is what can be dropped. */
@@ -58,7 +59,7 @@ export default function BusinessInput({
   // a phone browser offers the camera by itself; the Android app has to ask for it
   const shoots = inApp() && adds.includes("scan");
   const actions = ACTIONS.filter((action) => (action.id === "shoot" ? shoots : adds.includes(action.id))).map((action) =>
-    shoots && action.id === "scan" ? { ...action, label: "Pick a photo of a bill", sub: "From the photos on this phone", icon: "image" as const } : action,
+    shoots && action.id === "scan" ? { ...action, label: t("Pick a photo of a bill"), sub: t("From the photos on this phone"), icon: "image" as const } : action,
   );
   const next = useRef(0);
 
@@ -76,7 +77,7 @@ export default function BusinessInput({
   const attach = async (chosen: File) => {
     setError(null);
     if (files.length >= MOST_FILES) {
-      setError(`You can send ${MOST_FILES} files at one time.`);
+      setError(t`You can send ${MOST_FILES} files at one time.`);
       return;
     }
     next.current += 1;
@@ -116,7 +117,7 @@ export default function BusinessInput({
         send();
       }}
     >
-      {([["attach", picker, ".xlsx", "Excel file"], ["scan", camera, PHOTO_TYPES, "Photo of a bill"]] as const).map(
+      {([["attach", picker, ".xlsx", t("Excel file")], ["scan", camera, PHOTO_TYPES, t("Photo of a bill")]] as const).map(
         ([id, ref, accept, label]) =>
           adds.includes(id) && (
             <input
@@ -141,7 +142,7 @@ export default function BusinessInput({
           accept="image/*"
           capture="environment"
           hidden
-          aria-label="Take a photo of a bill"
+          aria-label={t("Take a photo of a bill")}
           onChange={(event) => {
             const taken = event.target.files?.[0];
             if (taken !== undefined) void attach(taken);
@@ -162,12 +163,12 @@ export default function BusinessInput({
               <span className="min-w-0 truncate">{item.name}</span>
               {item.file === null ? (
                 <span role="status" className="text-text-secondary">
-                  Reading…
+                  {t("Reading…")}
                 </span>
               ) : (
                 <button
                   type="button"
-                  aria-label={`Remove ${item.name}`}
+                  aria-label={t`Remove ${item.name}`}
                   onClick={() => setFiles((now) => now.filter((other) => other.key !== item.key))}
                   className="ui-focus relative rounded text-text-secondary after:absolute after:-inset-2 hover:text-text"
                 >
@@ -186,7 +187,7 @@ export default function BusinessInput({
           (phone ? (
             <button
               type="button"
-              aria-label="Add"
+              aria-label={t("Add")}
               aria-haspopup="dialog"
               onClick={() => setAdding(true)}
               className="ui-focus relative grid size-9 shrink-0 place-items-center rounded-full bg-[var(--m-plus)] after:absolute after:-inset-1"
@@ -195,7 +196,7 @@ export default function BusinessInput({
             </button>
           ) : (
             <PopMenu
-              label="Add"
+              label={t("Add")}
               align="start"
               width={230}
               gap={12}
@@ -237,14 +238,14 @@ export default function BusinessInput({
         <AiPicker chat="business" phone={phone} className={phone ? "" : "ml-2"} />
         <button
           type="submit"
-          aria-label="Send"
+          aria-label={t("Send")}
           disabled={!ready}
           className="ui-focus relative ml-2 grid size-9 shrink-0 place-items-center rounded-full bg-btn text-btn-text transition-[background-color,transform] duration-150 ease-out after:absolute after:-inset-1 enabled:hover:bg-btn-hover enabled:active:scale-95 max-lg:ml-0 max-lg:bg-m-btn max-lg:text-m-btn-text"
         >
           <Icon name="arrowUp" size={phone ? 19 : 18} />
         </button>
       </div>
-      <BusinessDialog open={adding} title="Add" onClose={() => setAdding(false)}>
+      <BusinessDialog open={adding} title={t("Add")} onClose={() => setAdding(false)}>
         <div className={`${BOX} shrink-0`}>
           {actions.map((action) => (
             <Row

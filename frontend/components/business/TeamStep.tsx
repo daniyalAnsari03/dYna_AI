@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState } from "react";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Icon from "@/components/ui/icons";
@@ -56,16 +57,16 @@ export default function TeamStep({ me }: { me: Me }) {
       <div className={`${BOX} shrink-0`}>
         <Row
           left={<Avatar name={me.name} />}
-          title={`${me.name} (you)`}
+          title={t`${me.name} (you)`}
           sub={me.email ?? undefined}
-          right={<span className="text-text-secondary">Owner</span>}
+          right={<span className="text-text-secondary">{t("Owner")}</span>}
         />
         {joined.map((member) => (
           <Row
             key={member.user_id}
             left={<Avatar name={member.name} />}
             title={member.name}
-            sub="Joined"
+            sub={t("Joined")}
             right={<span className="text-text-secondary">{ROLE_LABEL[member.role]}</span>}
           />
         ))}
@@ -78,7 +79,7 @@ export default function TeamStep({ me }: { me: Me }) {
             right={
               <span className="flex items-center gap-2.5">
                 <PopMenu
-                  label={`Change ${invite.name}`}
+                  label={t`Change ${invite.name}`}
                   width={210}
                   triggerClassName={
                     phone
@@ -94,7 +95,7 @@ export default function TeamStep({ me }: { me: Me }) {
                       },
                     })),
                     {
-                      label: "Cancel link",
+                      label: t("Cancel link"),
                       danger: true,
                       separated: true,
                       onSelect: () => setConfirm(cancelState(invite, refresh)),
@@ -112,12 +113,12 @@ export default function TeamStep({ me }: { me: Me }) {
                 </PopMenu>
                 <button
                   type="button"
-                  aria-label={`Copy the link of ${invite.name}`}
+                  aria-label={t`Copy the link of ${invite.name}`}
                   onClick={() => void copy(invite)}
                   className={SMALL}
                 >
                   <Icon name={copied === invite.id ? "check" : "link"} size={15} />
-                  <span role="status">{copied === invite.id ? "Copied" : phone ? "Link" : "Copy link"}</span>
+                  <span role="status">{copied === invite.id ? t("Copied") : phone ? t("Link") : t("Copy link")}</span>
                 </button>
               </span>
             }
@@ -130,12 +131,12 @@ export default function TeamStep({ me }: { me: Me }) {
         className="ui-focus flex w-fit shrink-0 items-center gap-2.5 rounded py-1 font-medium"
       >
         <Icon name="plus" size={17} strokeWidth={1.5} />
-        {invites.length + joined.length === 0 ? "Add a person" : "Add another person"}
+        {invites.length + joined.length === 0 ? t("Add a person") : t("Add another person")}
       </button>
       <div className="flex shrink-0 items-center gap-2.5 rounded-[14px] border border-card-line bg-card px-4 py-3.5 max-lg:rounded-[18px]">
         <IconBox name="shieldPlain" />
         <p className="text-[12.5px] leading-[1.45] text-text-secondary max-lg:text-[13.5px]">
-          Each person sees only their own chats. You see all changes and who made them.
+          {t("Each person sees only their own chats. You see all changes and who made them.")}
         </p>
       </div>
       <ErrorLine>{problem ?? error}</ErrorLine>

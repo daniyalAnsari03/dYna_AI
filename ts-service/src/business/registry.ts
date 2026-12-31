@@ -1,3 +1,4 @@
+import { offered, offeredSets, openOffer } from "./offer.js";
 import { askedFor } from "./rules/shortWords.js";
 import { alsoNamed, forOneOnly, everyColour, guessedPart, otherPiece, whyLess, strangeId } from "./nameSearch.js";
 import { withTotals } from "./rules/totals.js";
@@ -259,25 +260,17 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
   };
 }
 
-/**
- * Goods that go out, or are ordered, as an accepted price offer has them: what stands in it is settled, so its rate and its
- * prices are taken from the record and never asked for again.
- */
+/** The rate and the prices of an accepted price offer, so that neither is asked for again. */
 async function fromOffer(run: Run, no: number, values: Record<string, unknown>): Promise<{ price_kind: "retail" | "wholesale"; rest: Record<string, unknown> } | Problem> {
-  const old = !run.mine.shop.sections.includes("quotations") ? null : await run.shop.order("quotation", no).catch((error: unknown) => {
-    if (error instanceof BusinessProblem && error.code === "not_found") return null;
-    throw error;
-  });
-  if (old === null) return problem("not_found", `There is no quotation ${no}.`, "Look for it with list_orders, kind quotation. When there is none, send null in from_quotation.");
-  if (old.person !== null && old.person.id !== values.person_id) return problem("other_customer", `Quotation ${no} belongs to ${old.person.name}.`, "Take the quotation of this customer, or send null in from_quotation.");
+  const old = !run.mine.shop.sections.includes("quotations") ? problem("not_found", `There is no quotation ${no}.`, "Send null in from_quotation.") : await openOffer(run.shop, no, (values.person_id ?? null) as string | null);
+  if (isProblem(old)) return old;
   const items = (values.items ?? []) as { product_id: string; unit: string; price: number | null; discount: number | null }[];
-  const strange = items.filter((item) => !old.items.some((line) => line.product_id === item.product_id));
-  if (strange.length > 0) return problem("not_in_the_quotation", `Not every product of this card stands in quotation ${no}.`, "Send null in from_quotation; then ask what the app names as not said.");
+  const sets = (values.sets ?? null) as NonNullable<Inputs["sale"]["sets"]> | null;
+  if (items.some((item) => !old.items.some((line) => line.product_id === item.product_id)) || sets?.some((set) => !old.items.some((line) => line.set?.id === set.set_id))) {
+    return problem("not_in_the_quotation", `Not every product of this card stands in quotation ${no}.`, "Send null in from_quotation; then ask what the app names as not said.");
+  }
   const { price_kind: _asked, ...rest } = values;
-  return { price_kind: old.price_kind, rest: { ...rest, items: items.map((item) => {
-    const line = old.items.find((one) => one.product_id === item.product_id && one.unit === item.unit);
-    return line === undefined || item.price !== null ? item : { ...item, price: line.price, discount: item.discount ?? line.discount };
-  }) } };
+  return { price_kind: old.price_kind, rest: { ...rest, items: offered(old, items), ...(sets === null ? {} : { sets: offeredSets(old, sets) }) } };
 }
 
 /** A paper by its number, and the message names a customer that it does not belong to: the model looks once more. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -63,33 +64,33 @@ export default function Join() {
           <span className="grid size-[76px] shrink-0 place-items-center rounded-[22px] border border-card-line bg-card">
             <BusinessMark size={50} />
           </span>
-          {view.status === "loading" && <p role="status" className="text-text-secondary">Opening the invite…</p>}
+          {view.status === "loading" && <p role="status" className="text-text-secondary">{t("Opening the invite…")}</p>}
           {view.status === "bad" && (
             <>
-              <h1 className="font-serif text-[29px] leading-[1.25]">{view.retry ? "Could not open the invite" : "This link does not work"}</h1>
+              <h1 className="font-serif text-[29px] leading-[1.25]">{view.retry ? t("Could not open the invite") : t("This link does not work")}</h1>
               <p role="alert" className="leading-[1.6] text-text-secondary">
                 {view.retry
                   ? view.message
-                  : "This link is old or already used. Ask the shop owner for a new link."}
+                  : t("This link is old or already used. Ask the shop owner for a new link.")}
               </p>
             </>
           )}
           {open !== null && (
             <>
               <h1 className="font-serif text-[29px] leading-[1.25] [overflow-wrap:anywhere]">
-                {open.state === "already_member" ? `You are already in ${open.shop_name}` : `Join ${open.shop_name}`}
+                {open.state === "already_member" ? t`You are already in ${open.shop_name}` : t`Join ${open.shop_name}`}
               </h1>
               <p className="leading-[1.6] text-text-secondary">
-                {open.state === "ready" && "You are invited to work in dYna Business."}
-                {open.state === "already_member" && "Send this link to the person it is for. It still works."}
+                {open.state === "ready" && t("You are invited to work in dYna Business.")}
+                {open.state === "already_member" && t("Send this link to the person it is for. It still works.")}
                 {open.state === "has_business" &&
-                  "This account already has a shop. Use another account to join."}
+                  t("This account already has a shop. Use another account to join.")}
               </p>
               {open.state !== "already_member" && (
                 <div className={`${BOX} mt-2 w-full shrink-0 text-left`}>
-                  <Row left={<IconBox name="sale" />} title="Your job" sub={ROLE_LABEL[open.role]} />
-                  <Row left={<IconBox name="box" />} title="You can see" sub={ROLE_TEXT[open.role].see} />
-                  <Row left={<IconBox name="shieldPlain" />} title="Your chats" sub="Only you can see" />
+                  <Row left={<IconBox name="sale" />} title={t("Your job")} sub={ROLE_LABEL[open.role]} />
+                  <Row left={<IconBox name="box" />} title={t("You can see")} sub={ROLE_TEXT[open.role].see} />
+                  <Row left={<IconBox name="shieldPlain" />} title={t("Your chats")} sub={t("Only you can see")} />
                 </div>
               )}
               <ErrorLine>{error}</ErrorLine>
@@ -99,25 +100,25 @@ export default function Join() {
         <div className="flex shrink-0 flex-col items-center gap-2.5 px-[18px] pb-[max(24px,env(safe-area-inset-bottom))] text-center lg:px-8 lg:pb-8">
           {email !== "" && (
             <p className="max-w-full text-[12.5px] leading-[1.5] text-text-secondary [overflow-wrap:anywhere]">
-              Logged in as {email}.{" "}
+              {t("Logged in as")}{" "}{email}.{" "}
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void logout(`/join/${token}`)}
                 className="ui-focus rounded text-text underline underline-offset-2"
               >
-                Use another account
+                {t("Use another account")}
               </button>
             </p>
           )}
           {open?.state === "ready" && (
             <button type="button" disabled={busy} onClick={() => void join()} className={`${MAIN_BTN} w-full`}>
-              {busy ? "Joining…" : "Join"}
+              {busy ? t("Joining…") : t("Join")}
             </button>
           )}
           {(open?.state === "already_member" || open?.state === "has_business") && (
             <Link href="/business" className={`${MAIN_BTN} w-full`}>
-              Open my shop
+              {t("Open my shop")}
             </Link>
           )}
           {view.status === "bad" &&
@@ -130,11 +131,11 @@ export default function Join() {
                   setAttempt((now) => now + 1);
                 }}
               >
-                Try again
+                {t("Try again")}
               </button>
             ) : (
               <Link href="/new" className={`${MAIN_BTN} w-full`}>
-                Go to dYna
+                {t("Go to dYna")}
               </Link>
             ))}
         </div>

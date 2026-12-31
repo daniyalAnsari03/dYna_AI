@@ -13,12 +13,13 @@ import { useMenuMotion } from "@/components/ui/PopMenu";
 import { useMarketplaceEnabled } from "@/lib/marketplaceStatus";
 import { dropDevice, forgetNotices } from "@/lib/businessNotices";
 import { forgetBusiness } from "@/lib/businessStore";
+import { forgetLanguage } from "@/lib/businessWords";
 import { closeLockedChats, forgetChatLocks } from "@/lib/chatLocks";
 import { visibleNavItems } from "@/lib/navItems";
 import { closePanel, openPanel } from "@/lib/panels";
 import { closeSidePanel } from "@/lib/sidePanel";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { useTheme } from "@/lib/theme";
+import { DarkLightSwitch } from "@/components/ui/TwoWaySwitch";
 import { forgetConnectors } from "@/lib/useConnectors";
 
 function displayName(user: User): string {
@@ -78,6 +79,7 @@ export function useAccount() {
       forgetChatLocks();
       forgetConnectors();
       forgetBusiness();
+      forgetLanguage();
       forgetNotices();
       closePanel();
       closeSidePanel();
@@ -101,7 +103,6 @@ export function useAccount() {
 /** Login row at the bottom of the sidebar, with its menu. */
 export default function UserRow() {
   const { user, email, letter, logout } = useAccount();
-  const { theme, toggleTheme } = useTheme();
   const marketplaceEnabled = useMarketplaceEnabled();
   const menuMotion = useMenuMotion("bottom");
   const [open, setOpen] = useState(false);
@@ -186,10 +187,10 @@ export default function UserRow() {
               );
             })}
             <div className="mx-1 my-1.5 border-t border-input-line" />
-            <button type="button" role="menuitem" onClick={toggleTheme} className="ui-it">
-              <Icon name="sun" />
-              {theme === "dark" ? "Light mode" : "Dark mode"}
-            </button>
+            <div className="flex h-11 items-center gap-3 pl-2.5 pr-2">
+              <Icon name="sun" className="shrink-0" />
+              <DarkLightSwitch />
+            </div>
             <button type="button" role="menuitem" onClick={() => void logout()} className="ui-it">
               <Icon name="logout" />
               Log out

@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useId, useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
@@ -58,7 +59,7 @@ export function PhoneField({ value, onChange }: { value: string; onChange: (valu
   const short = left ? shortPhone(value) : null;
   return (
     <div className="min-w-0 flex-1" onBlur={() => setLeft(true)} onFocus={() => setLeft(false)}>
-      <TextField label="Phone" value={value} maxLength={30} onChange={onChange} />
+      <TextField label={t("Phone")} value={value} maxLength={30} onChange={onChange} />
       {short !== null && <p role="status" className="mt-1.5 text-[12.5px] leading-[1.45] text-text-secondary">{short}</p>}
     </div>
   );
@@ -136,6 +137,29 @@ export function ChoiceField({
   );
 }
 
+/** Two or three choices side by side, all in sight. */
+export function SegField<T extends string>({ label, value, choices, onPick }: { label: string; value: T; choices: readonly { value: T; label: string }[]; onPick: (value: T) => void }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <span className={LABEL}>{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex h-11 rounded-[11px] border border-input-line bg-input p-[3px] max-lg:h-[50px] max-lg:rounded-[14px] max-lg:text-[16px]">
+        {choices.map((choice) => (
+          <button
+            key={choice.value}
+            type="button"
+            role="radio"
+            aria-checked={choice.value === value}
+            onClick={() => onPick(choice.value)}
+            className={`ui-focus flex min-w-0 flex-1 items-center justify-center rounded-[8px] px-2 max-lg:rounded-[11px] ${choice.value === value ? "bg-sel font-semibold" : "text-text-secondary hover:text-text"}`}
+          >
+            <span className="truncate">{choice.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Saves a form once. The same content keeps its request id, so a second press
  * or a retry after a lost line does not save it twice.
@@ -156,7 +180,7 @@ export function useSaver(setBusy: (busy: boolean) => void) {
     try {
       const { card } = await asking.send(() => call(sent.current!.id));
       stockChanged();
-      say(card.saved ?? "Saved");
+      say(card.saved ?? t("Saved"));
       closeDialog();
     } catch (reason) {
       // refused by a rule: nothing was saved, so the next try is a new one

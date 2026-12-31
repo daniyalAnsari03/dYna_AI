@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/ui/icons";
@@ -120,24 +121,24 @@ function Products({ business }: { business: MyBusiness }) {
   return (
     <>
       <div className="flex shrink-0 flex-wrap items-center gap-2.5 max-lg:sr-only">
-        <h1 className={`${TITLE} mr-auto`}>Products & stock</h1>
+        <h1 className={`${TITLE} mr-auto`}>{t("Products & stock")}</h1>
         {!phone && !nothingYet && (
           <button type="button" disabled={exporting} onClick={() => void save()} className={`${GHOST_BTN} !px-4`}>
-            <Icon name="file" size={16} /> {exporting ? "Making file…" : "Get Excel file"}
+            <Icon name="file" size={16} /> {exporting ? t("Making file…") : t("Get Excel file")}
           </button>
         )}
         {!phone && leader && (
           <>
             <button type="button" onClick={() => openDialog({ kind: "import" })} className={`${GHOST_BTN} !px-4`}>
-              <Icon name="download" size={16} /> Add from Excel
+              <Icon name="download" size={16} />{" "}{t("Add from Excel")}
             </button>
             {variants && !nothingYet && (
               <button type="button" onClick={() => openDialog({ kind: "set-form", set: null })} className={`${sets ? MAIN_BTN : GHOST_BTN} !px-4 ${sets ? "order-last" : ""}`}>
-                <Icon name="plus" size={16} strokeWidth={sets ? 2 : undefined} /> New set
+                <Icon name="plus" size={16} strokeWidth={sets ? 2 : undefined} />{" "}{t("New set")}
               </button>
             )}
             <button type="button" onClick={() => openDialog({ kind: "form", product: null })} className={`${sets ? GHOST_BTN : MAIN_BTN} !px-4`}>
-              <Icon name="plus" size={16} strokeWidth={sets ? undefined : 2} /> Add product
+              <Icon name="plus" size={16} strokeWidth={sets ? undefined : 2} />{" "}{t("Add product")}
             </button>
           </>
         )}
@@ -146,37 +147,37 @@ function Products({ business }: { business: MyBusiness }) {
       {!nothingYet && (
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           <label className="relative min-w-[200px] flex-1 max-lg:basis-full">
-            <span className="sr-only">{sets ? "Search sets" : "Search products"}</span>
+            <span className="sr-only">{sets ? t("Search sets") : t("Search products")}</span>
             <Icon name="search" size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={typed}
               maxLength={100}
               autoComplete="off"
-              placeholder={sets ? "Search sets" : "Search products"}
+              placeholder={sets ? t("Search sets") : t("Search products")}
               onChange={(event) => setTyped(event.target.value)}
               className="ui-field h-[43px] !rounded-[11px] !py-0 !pl-[42px] !text-[14px] max-lg:!rounded-[22px] max-lg:!text-[16px] [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
-          {variants && <Seg label="Products or sets" value={tab} onPick={setTab} items={[{ key: "products", label: "Products" }, { key: "sets", label: "Sets" }]} className="w-[210px] max-lg:w-full" />}
+          {variants && <Seg label={t("Products or sets")} value={tab} onPick={setTab} items={[{ key: "products", label: t("Products") }, { key: "sets", label: t("Sets") }]} className="w-[210px] max-lg:w-full" />}
           {!sets && (list?.categories.length ?? 0) > 0 && (
             <PopMenu
-              label={`Category: ${category ?? "All categories"}`}
+              label={t`Category: ${category ?? t("All categories")}`}
               width={220}
               maxHeight={340}
               triggerClassName={`ui-focus ${toggle}`}
               items={[
-                { label: "All categories", checked: category === null, onSelect: () => setCategory(null) },
+                { label: t("All categories"), checked: category === null, onSelect: () => setCategory(null) },
                 ...list!.categories.map((name) => ({ label: name, checked: name === category, onSelect: () => setCategory(name) })),
               ]}
             >
-              <span className="max-w-[160px] truncate">{category ?? "All categories"}</span>
+              <span className="max-w-[160px] truncate">{category ?? t("All categories")}</span>
               <Icon name="chevronDown" size={14} />
             </PopMenu>
           )}
           {!sets && <button type="button" aria-pressed={low} onClick={() => setLow((now) => !now)} className={`${toggle} ${low ? "!bg-sel" : ""}`}>
             {low && <Icon name="check" size={15} strokeWidth={2} />}
-            Low stock
+            {t("Low stock")}
           </button>}
         </div>
       )}
@@ -193,12 +194,12 @@ function Products({ business }: { business: MyBusiness }) {
           {phone ? <PhoneList rows={list.rows} /> : <DeskTable rows={list.rows} />}
           {list.rows.length < list.total && (
             <button type="button" onClick={() => void more()} className={`${GHOST_BTN} shrink-0 self-center`}>
-              Show more
+              {t("Show more")}
             </button>
           )}
           {phone && (
             <button type="button" disabled={exporting} onClick={() => void save()} className={`${GHOST_BTN} shrink-0`}>
-              <Icon name="file" size={17} /> {exporting ? "Making file…" : "Get Excel file"}
+              <Icon name="file" size={17} /> {exporting ? t("Making file…") : t("Get Excel file")}
             </button>
           )}
         </>
@@ -213,7 +214,7 @@ const open = (row: Goods) => openDialog(isStyle(row) ? { kind: "style", style: r
 const about = (row: Goods) =>
   isStyle(row)
     ? { sub: styleText(row), unit: baseUnit(row), stock: stockOf(row), mark: styleMark(row) }
-    : { sub: null, unit: row.base_unit, stock: row.stock, mark: row.state === "ok" ? null : row.state === "out" ? "Out" : "Low" };
+    : { sub: null, unit: row.base_unit, stock: row.stock, mark: row.state === "ok" ? null : row.state === "out" ? t("Out") : t("Low") };
 
 const coloursIn = (row: Goods): string[] => (isStyle(row) ? row.colours : row.colour ? [row.colour] : []);
 /** The name with the boxes of its colours. */
@@ -237,13 +238,13 @@ function DeskTable({ rows }: { rows: Goods[] }) {
         <table className="w-full border-collapse text-[14px]">
           <thead>
             <tr className="h-9 border-b border-card-line bg-card-strip text-left text-[12.5px] text-text-secondary [&>th]:font-medium">
-              <th scope="col" className="w-[25%] pl-[17px] pr-2.5">Product</th>
-              <th scope="col" className="w-[17%] px-2.5">Category</th>
-              <th scope="col" className="px-2.5 text-right">In stock</th>
-              {costs && <th scope="col" className="px-2.5 text-right">Purchase rate</th>}
-              <th scope="col" className="px-2.5 text-right">Retail rate</th>
-              <th scope="col" className="px-2.5 text-right">Wholesale rate</th>
-              <th scope="col" className="w-[86px]"><span className="sr-only">State</span></th>
+              <th scope="col" className="w-[25%] pl-[17px] pr-2.5">{t("Product")}</th>
+              <th scope="col" className="w-[17%] px-2.5">{t("Category")}</th>
+              <th scope="col" className="px-2.5 text-right">{t("In stock")}</th>
+              {costs && <th scope="col" className="px-2.5 text-right">{t("Purchase rate")}</th>}
+              <th scope="col" className="px-2.5 text-right">{t("Retail rate")}</th>
+              <th scope="col" className="px-2.5 text-right">{t("Wholesale rate")}</th>
+              <th scope="col" className="w-[86px]"><span className="sr-only">{t("State")}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -292,7 +293,7 @@ function PhoneList({ rows }: { rows: Goods[] }) {
     <div className={`${BOX} shrink-0`}>
       {rows.map((row) => {
         const { sub, unit, stock, mark } = about(row);
-        const left = `${amount(stock)}${unit === "piece" && sub === null ? "" : ` ${unit}`} left`;
+        const left = t`${amount(stock)}${unit === "piece" && sub === null ? "" : ` ${unit}`} left`;
         return (
           <Row
             key={row.id}
@@ -320,19 +321,19 @@ function Empty({ first, leader, low }: { first: boolean; leader: boolean; low: b
       <p className="leading-[1.5] text-text-secondary">
         {first
           ? leader
-            ? "No products yet. Add them one by one, or bring your whole list from Excel."
-            : "No products yet. The owner or a manager adds them."
+            ? t("No products yet. Add them one by one, or bring your whole list from Excel.")
+            : t("No products yet. The owner or a manager adds them.")
           : low
-            ? "Nothing is almost finished."
-            : "No product found."}
+            ? t("Nothing is almost finished.")
+            : t("No product found.")}
       </p>
       {first && leader && (
         <div className="flex gap-2.5">
           <button type="button" onClick={() => openDialog({ kind: "import" })} className={GHOST_BTN}>
-            Add from Excel
+            {t("Add from Excel")}
           </button>
           <button type="button" onClick={() => openDialog({ kind: "form", product: null })} className={MAIN_BTN}>
-            Add product
+            {t("Add product")}
           </button>
         </div>
       )}

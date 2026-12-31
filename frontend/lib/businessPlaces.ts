@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import { leads, type MyBusiness } from "./business";
 import type { Page } from "./businessSales";
@@ -51,8 +52,8 @@ export const checkTransfer = (requestId: string, body: { product_id: string; qty
 
 /** "3 days left", "Last day today", "Expired 2 days ago" */
 export function leftText(days: number): string {
-  if (days === 0) return "Last day today";
+  if (days === 0) return t("Last day today");
   const count = Math.abs(days);
   const text = `${count.toLocaleString("en-US")} ${count === 1 ? "day" : "days"}`;
-  return days > 0 ? `${text} left` : `Expired ${text} ago`;
+  return days > 0 ? t`${text} left` : t`Expired ${text} ago`;
 }

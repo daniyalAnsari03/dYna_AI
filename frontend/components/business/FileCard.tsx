@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useState } from "react";
 import Icon from "@/components/ui/icons";
 import { businessErrorMessage } from "@/lib/businessApi";
@@ -15,9 +16,9 @@ function wordsOf(view: BillView | ReportView): { mark: "PDF" | "XLS"; sub: strin
     const excel = view.format === "excel";
     return {
       mark: excel ? "XLS" : "PDF",
-      sub: [excel ? "Excel" : "PDF", view.note].filter(Boolean).join(" · "),
+      sub: [excel ? "Excel" : "PDF", view.note === null ? null : said(view.note)].filter(Boolean).join(" · "),
       run: () => downloadChatReport(view),
-      side: view.rows === undefined ? null : `${view.rows} ${view.rows === 1 ? "row" : "rows"}`,
+      side: view.rows === undefined ? null : said(`${view.rows} ${view.rows === 1 ? "row" : "rows"}`),
       under: null,
       red: false,
     };
@@ -25,11 +26,11 @@ function wordsOf(view: BillView | ReportView): { mark: "PDF" | "XLS"; sub: strin
   const { no, paper, total, due, state } = view;
   return {
     mark: "PDF",
-    sub: view.note ?? "",
+    sub: said(view.note ?? ""),
     // the bill of a sale or a return has its own two buttons, Share and Download
     run: paper !== undefined ? () => downloadOrder(paper, no) : null,
     side: total ?? null,
-    under: due !== undefined ? `${due} due` : state === "paid" ? "Paid" : state === "cancelled" ? "Cancelled" : null,
+    under: due !== undefined ? t`${due} due` : state === "paid" ? t("Paid") : state === "cancelled" ? t("Cancelled") : null,
     red: due !== undefined || state === "cancelled",
   };
 }
@@ -53,14 +54,14 @@ export function FileCard({ view }: { view: BillView | ReportView }) {
     }
   };
   return (
-    <section aria-label={view.title} className="ui-step-in min-w-0">
+    <section aria-label={said(view.title)} className="ui-step-in min-w-0">
       <CardShell>
         <div className={`biz-head ${run === null ? "biz-bill" : ""}`}>
           <span aria-hidden="true" className="biz-mark biz-file bg-btn text-btn-text">
             {mark}
           </span>
           <div className="min-w-0 flex-1">
-            <h3 className="biz-title">{view.title}</h3>
+            <h3 className="biz-title">{said(view.title)}</h3>
             {sub !== "" && <p className="biz-sub">{sub}</p>}
           </div>
           {side !== null && (
@@ -72,9 +73,9 @@ export function FileCard({ view }: { view: BillView | ReportView }) {
           {run === null ? (
             bill.buttons
           ) : (
-            <button type="button" disabled={busy} aria-label={`Download ${view.title}`} onClick={() => void save()} className="biz-download ui-focus hover:bg-card-strip disabled:opacity-60">
+            <button type="button" disabled={busy} aria-label={t`Download ${said(view.title)}`} onClick={() => void save()} className="biz-download ui-focus hover:bg-card-strip disabled:opacity-60">
               <Icon name="download" strokeWidth={2} />
-              <span>{busy ? "Making it…" : "Download"}</span>
+              <span>{busy ? t("Making it…") : t("Download")}</span>
             </button>
           )}
         </div>

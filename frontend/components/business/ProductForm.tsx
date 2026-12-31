@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import { addProduct, amount, editProduct, listProducts, typedNumber, type Opening, type Product, type ProductForm as Form } from "@/lib/businessWork";
@@ -43,25 +44,25 @@ const draftOf = (product: Product | null): Draft => ({
 export function readProductForm(draft: Draft): { form: Form; opening: Opening | null } | { mistake: string } {
   const name = draft.name.trim();
   const unit = draft.unit.trim();
-  if (name === "") return { mistake: "Write the name of the product." };
-  if (unit === "") return { mistake: "Write the unit, for example piece or kg." };
+  if (name === "") return { mistake: t("Write the name of the product.") };
+  if (unit === "") return { mistake: t("Write the unit, for example piece or kg.") };
   const numbers = { retail: draft.retail, wholesale: draft.wholesale, low: draft.low, qty: draft.qty, cost: draft.cost };
-  const label = { retail: "Retail rate", wholesale: "Wholesale rate", low: "Low stock at", qty: "Stock now", cost: "Purchase rate" };
+  const label = { retail: t("Retail rate"), wholesale: t("Wholesale rate"), low: t("Low stock at"), qty: t("Stock now"), cost: t("Purchase rate") };
   const read = {} as Record<keyof typeof numbers, number | null>;
   for (const key of Object.keys(numbers) as (keyof typeof numbers)[]) {
     read[key] = typedNumber(numbers[key]);
-    if (Number.isNaN(read[key])) return { mistake: `${label[key]}: write only a number.` };
+    if (Number.isNaN(read[key])) return { mistake: t`${label[key]}: write only a number.` };
   }
   const units: Form["units"] = [];
   for (const row of draft.units) {
     const contains = typedNumber(row.contains);
     if (row.name.trim() === "" && contains === null) continue;
     if (row.name.trim() === "" || contains === null || Number.isNaN(contains) || contains <= 0) {
-      return { mistake: "A box or pack needs a name and how many are in it." };
+      return { mistake: t("A box or pack needs a name and how many are in it.") };
     }
     units.push({ name: row.name.trim(), contains });
   }
-  if (read.cost !== null && (read.qty ?? 0) === 0) return { mistake: "Write how many you have, or leave purchase rate empty." };
+  if (read.cost !== null && (read.qty ?? 0) === 0) return { mistake: t("Write how many you have, or leave purchase rate empty.") };
   return {
     form: {
       name,
@@ -149,29 +150,29 @@ export default function ProductForm({
       }}
     >
       {head}
-      <TextField label="Name" value={draft.name} maxLength={120} autoFocus={!phone} onChange={(name) => set({ name })} />
+      <TextField label={t("Name")} value={draft.name} maxLength={120} autoFocus={!phone} onChange={(name) => set({ name })} />
       <div className="flex gap-3">
         {words === undefined ? (
-          <TextField label="Category" value={draft.category} maxLength={60} suggestions={data?.categories ?? []} onChange={(category) => set({ category })} />
+          <TextField label={t("Category")} value={draft.category} maxLength={60} suggestions={data?.categories ?? []} onChange={(category) => set({ category })} />
         ) : (
-          <PickField label="Category" value={draft.category} maxLength={60} words={joined(words.categories, data?.categories ?? [])} onChange={(category) => set({ category })} />
+          <PickField label={t("Category")} value={draft.category} maxLength={60} words={joined(words.categories, data?.categories ?? [])} onChange={(category) => set({ category })} />
         )}
-        <TextField label="Unit" value={draft.unit} maxLength={30} suggestions={UNITS} onChange={(next) => set({ unit: next })} />
+        <TextField label={t("Unit")} value={draft.unit} maxLength={30} suggestions={UNITS} onChange={(next) => set({ unit: next })} />
       </div>
       <div className="flex gap-3">
-        <NumberField label="Retail rate" value={draft.retail} after={currency} onChange={(retail) => set({ retail })} />
-        <NumberField label="Wholesale rate" value={draft.wholesale} after={currency} onChange={(wholesale) => set({ wholesale })} />
+        <NumberField label={t("Retail rate")} value={draft.retail} after={currency} onChange={(retail) => set({ retail })} />
+        <NumberField label={t("Wholesale rate")} value={draft.wholesale} after={currency} onChange={(wholesale) => set({ wholesale })} />
       </div>
       {words !== undefined && (
         <WordChips
-          title="Colours, if it has any"
-          own="Write a colour"
+          title={t("Colours, if it has any")}
+          own={t("Write a colour")}
           maxLength={24}
           dots
           words={joined(words.colours, COLOURS)}
           chosen={colours}
           onChange={(next) => {
-            setError(next.length > MAX_COLOURS ? `One product can have ${MAX_COLOURS} colours.` : null);
+            setError(next.length > MAX_COLOURS ? t`One product can have ${MAX_COLOURS} colours.` : null);
             setColours(next.slice(0, MAX_COLOURS));
           }}
         />
@@ -179,7 +180,7 @@ export default function ProductForm({
       {colours.length > 0 && (
         <>
           <div>
-            <p className={LABEL}>Stock now</p>
+            <p className={LABEL}>{t("Stock now")}</p>
             <VariantGrid
               mode="edit"
               sizes={[]}
@@ -192,29 +193,29 @@ export default function ProductForm({
               }}
             />
           </div>
-          <NumberField label={`Purchase rate per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
+          <NumberField label={t`Purchase rate per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
         </>
       )}
       {product === null && colours.length === 0 && (
         <div className="flex gap-3">
-          <NumberField label="Stock now" value={draft.qty} after={unit} onChange={(qty) => set({ qty })} />
-          <NumberField label={`Purchase rate per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
+          <NumberField label={t("Stock now")} value={draft.qty} after={unit} onChange={(qty) => set({ qty })} />
+          <NumberField label={t`Purchase rate per ${unit}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />
         </div>
       )}
-      <TextField label="About it, if you want" value={draft.about} maxLength={500} onChange={(about) => set({ about })} />
-      <NumberField label="Tell me when stock is this or less" value={draft.low} after={unit} onChange={(low) => set({ low })} />
+      <TextField label={t("About it, if you want")} value={draft.about} maxLength={500} onChange={(about) => set({ about })} />
+      <NumberField label={t("Tell me when stock is this or less")} value={draft.low} after={unit} onChange={(low) => set({ low })} />
 
       {more ? (
         <>
           <fieldset className="flex flex-col gap-2.5">
-            <legend className={LABEL}>Boxes and packs</legend>
+            <legend className={LABEL}>{t("Boxes and packs")}</legend>
             {draft.units.map((row, index) => (
               <div key={index} className="flex items-end gap-2">
-                <TextField label="Name" value={row.name} maxLength={30} onChange={(name) => setUnit(index, { name })} />
-                <NumberField label="Has" value={row.contains} after={unit} onChange={(contains) => setUnit(index, { contains })} />
+                <TextField label={t("Name")} value={row.name} maxLength={30} onChange={(name) => setUnit(index, { name })} />
+                <NumberField label={t("Has")} value={row.contains} after={unit} onChange={(contains) => setUnit(index, { contains })} />
                 <button
                   type="button"
-                  aria-label={`Remove unit ${row.name}`}
+                  aria-label={t`Remove unit ${row.name}`}
                   onClick={() => set({ units: draft.units.filter((_, at) => at !== index) })}
                   className="ui-focus grid h-11 w-9 shrink-0 place-items-center rounded-lg text-text-secondary hover:text-text max-lg:h-[50px]"
                 >
@@ -228,11 +229,11 @@ export default function ProductForm({
                 onClick={() => set({ units: [...draft.units, { name: "", contains: "" }] })}
                 className="ui-focus inline-flex items-center gap-1.5 self-start rounded text-text-secondary hover:text-text max-lg:py-1.5"
               >
-                <Icon name="plus" size={15} /> Add a box or pack
+                <Icon name="plus" size={15} />{" "}{t("Add a box or pack")}
               </button>
             )}
           </fieldset>
-          {colours.length === 0 && <TextField label="Other names, with commas" value={draft.nicknames} maxLength={400} onChange={(nicknames) => set({ nicknames })} />}
+          {colours.length === 0 && <TextField label={t("Other names, with commas")} value={draft.nicknames} maxLength={400} onChange={(nicknames) => set({ nicknames })} />}
         </>
       ) : (
         <button
@@ -240,12 +241,12 @@ export default function ProductForm({
           onClick={() => setMore(true)}
           className="ui-focus inline-flex items-center gap-1.5 self-start rounded text-text-secondary hover:text-text max-lg:py-1.5"
         >
-          <Icon name="chevronDown" size={15} /> {colours.length === 0 ? "Boxes, packs and other names" : "Boxes and packs"}
+          <Icon name="chevronDown" size={15} /> {colours.length === 0 ? t("Boxes, packs and other names") : t("Boxes and packs")}
         </button>
       )}
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-        {busy ? "Saving…" : product === null ? "Save product" : "Save changes"}
+        {busy ? t("Saving…") : product === null ? t("Save product") : t("Save changes")}
       </button>
     </form>
   );

@@ -1,10 +1,12 @@
 "use client";
 
+import { t, tAt } from "@/lib/businessWords";
 import { useState } from "react";
 import Icon from "@/components/ui/icons";
 import type { Kind } from "@/lib/business";
 import { closeDialog, openDialog } from "@/lib/businessDialogs";
 import { checkBack, checkGive, checkSold, givenText, givenUnits, moveText, type Given } from "@/lib/businessGiven";
+import { canChoose, rateFor } from "@/lib/businessRates";
 import { dayLabel, listCustomers, today, type Customer, type Method } from "@/lib/businessSales";
 import { coloursOf, isStyle, listGoods, type Goods } from "@/lib/businessStyles";
 import { amount, listProducts, typedNumber, unitsOf } from "@/lib/businessWork";
@@ -14,8 +16,9 @@ import { Named } from "./DataView";
 import { ChoiceField, NumberField, TextField } from "./forms";
 import { BOX, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { balanceLabel, DayField, Finder, flatLines, lineOf, MethodField, personLine, saleNumber, type Line } from "./SaleForms";
-import { AddMore, ColourLine, goodsRow, LineBox, SizedLine, UnitSeg } from "./StyleLines";
+import { AddMore, ColourLine, goodsRow, LineBox, RateText, SizedLine, UnitSeg } from "./StyleLines";
 import { SmallBox } from "./StyleForms";
+import { useLoaded } from "./useLoaded";
 
 /** Give goods to another shop to show, and what becomes of them: sold there, or back again. */
 
@@ -24,18 +27,18 @@ const NO_PRICES: ReadonlyMap<string, number | null> = new Map();
 
 /** The typed goods, as the server wants them, or what is wrong with them. */
 export function readGiven(lines: readonly Line[]): { items: { product_id: string; qty: number; unit: string }[] } | { mistake: string } {
-  if (lines.length === 0) return { mistake: "Add at least one product." };
+  if (lines.length === 0) return { mistake: t("Add at least one product.") };
   for (const line of lines) {
-    if (line.style !== undefined && line.colour === null) return { mistake: `${line.style.name}: choose the colour.` };
-    if (line.style !== undefined && flatLines([line]).length === 0) return { mistake: `${line.style.name}: write how many of each size.` };
+    if (line.style !== undefined && line.colour === null) return { mistake: t`${line.style.name}: choose the colour.` };
+    if (line.style !== undefined && flatLines([line]).length === 0) return { mistake: t`${line.style.name}: write how many of each size.` };
   }
   const items = [];
   for (const { product, qty, unit } of flatLines(lines)) {
     const count = typedNumber(qty);
-    if (count === null || !(count > 0)) return { mistake: `${product.name}: write how many, as a number.` };
+    if (count === null || !(count > 0)) return { mistake: t`${product.name}: write how many, as a number.` };
     items.push({ product_id: product.id, qty: count, unit });
   }
-  return items.length > 50 ? { mistake: "This is too much for one time. Make two." } : { items };
+  return items.length > 50 ? { mistake: t("This is too much for one time. Make two.") } : { items };
 }
 
 export function GiveForm({ variants, busy, setBusy }: Busy & { variants: boolean }) {
@@ -49,17 +52,17 @@ export function GiveForm({ variants, busy, setBusy }: Busy & { variants: boolean
   const remove = (at: number) => setLines((now) => now.filter((_, index) => index !== at));
   const shop = customer?.name ?? newName;
   const submit = () => {
-    if (shop === null) return checked.setError("Write which shop takes the goods.");
+    if (shop === null) return checked.setError(t("Write which shop takes the goods."));
     const read = readGiven(lines);
     if ("mistake" in read) return checked.setError(read.mistake);
-    if (date === "") return checked.setError("Choose the day.");
+    if (date === "") return checked.setError(t("Choose the day."));
     void checked.check((id) => checkGive(id, { person_id: customer?.id ?? null, new_name: customer === null ? newName : null, date, note: note.trim() || null, items: read.items }));
   };
   const drawn = (line: Line, at: number) => {
     const common = { onRemove: () => remove(at) };
     const { style } = line;
     if (style !== undefined && style.sizes.length > 0) {
-      return <SizedLine key={at} {...common} style={style} cells={line.cells ?? {}} price="" prices={NO_PRICES} currency="" noPrice onChange={(next) => change(at, next)} />;
+      return <SizedLine key={at} {...common} style={style} cells={line.cells ?? {}} prices={NO_PRICES} currency="" noPrice onChange={(next) => change(at, next)} />;
     }
     if (style !== undefined) {
       return (
@@ -71,7 +74,6 @@ export function GiveForm({ variants, busy, setBusy }: Busy & { variants: boolean
           qty={line.qty}
           unit={line.unit}
           units={unitsOf(line.product)}
-          price=""
           saved={null}
           currency=""
           noPrice
@@ -81,9 +83,9 @@ export function GiveForm({ variants, busy, setBusy }: Busy & { variants: boolean
     }
     const units = unitsOf(line.product);
     return (
-      <LineBox key={at} {...common} name={line.product.name} colours={coloursOf(line.product)} sub={`${amount(line.product.stock)} ${line.product.base_unit} in stock${line.product.with_others ? `, ${amount(line.product.with_others)} with other shops` : ""}`}>
+      <LineBox key={at} {...common} name={line.product.name} colours={coloursOf(line.product)} sub={t`${amount(line.product.stock)} ${line.product.base_unit} in stock${line.product.with_others ? t`, ${amount(line.product.with_others)} with other shops` : ""}`}>
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5">
-          <SmallBox label="How many" value={line.qty} after={units.length > 1 ? undefined : line.unit} className="min-w-[92px] flex-1" onChange={(qty) => change(at, { qty })} />
+          <SmallBox label={t("How many")} value={line.qty} after={units.length > 1 ? undefined : line.unit} className="min-w-[92px] flex-1" onChange={(qty) => change(at, { qty })} />
           <UnitSeg units={units} value={line.unit} onPick={(unit) => change(at, { unit })} />
         </div>
       </LineBox>
@@ -93,24 +95,24 @@ export function GiveForm({ variants, busy, setBusy }: Busy & { variants: boolean
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
       {shop === null ? (
         <Finder<Customer>
-          label="Which shop takes the goods"
+          label={t("Which shop takes the goods")}
           autoFocus
           find={async (query) => (await listCustomers({ query, owing: false, offset: 0, limit: 6 })).rows}
           row={(item) => ({ key: item.id, title: item.name, sub: personLine(item), right: balanceLabel(item.balance) })}
           onPick={setCustomer}
           onNew={(name) => setNewName(name.slice(0, 80))}
-          none="This shop is not in your customers yet."
+          none={t("This shop is not in your customers yet.")}
         />
       ) : (
         <div className={`${BOX} shrink-0`}>
           <Row
             left={<IconBox name="shop" />}
             title={shop}
-            sub={customer === null ? "New customer" : balanceLabel(customer.balance)}
+            sub={customer === null ? t("New customer") : balanceLabel(customer.balance)}
             right={
               <button
                 type="button"
-                aria-label={`Remove ${shop}`}
+                aria-label={t`Remove ${shop}`}
                 onClick={() => {
                   setCustomer(null);
                   setNewName(null);
@@ -127,7 +129,7 @@ export function GiveForm({ variants, busy, setBusy }: Busy & { variants: boolean
       <AddMore first={lines.length === 0}>
         {(close) => (
           <Finder<Goods>
-            label={lines.length === 0 ? "Product" : "Another product"}
+            label={lines.length === 0 ? t("Product") : t("Another product")}
             autoFocus={lines.length > 0}
             find={async (query) => (variants ? (await listGoods({ filter: "all", query, category: null, offset: 0 })).rows : (await listProducts({ filter: "all", query, category: null, offset: 0 })).rows).slice(0, 6)}
             row={(item) => goodsRow(item, null)}
@@ -138,15 +140,15 @@ export function GiveForm({ variants, busy, setBusy }: Busy & { variants: boolean
               const once = (line: Line) => (isStyle(item) ? item.sizes.length > 0 && line.style?.id === item.id : line.product.id === item.id);
               setLines((now) => (now.some(once) ? now : [...now, lineOf(item)]));
             }}
-            none="No product was found."
+            none={t("No product was found.")}
           />
         )}
       </AddMore>
       <div className="flex gap-3">
-        <DayField label="Day" value={date} max={today()} onChange={setDate} />
-        <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+        <DayField label={t("Day")} value={date} max={today()} onChange={setDate} />
+        <TextField label={t("Note")} value={note} maxLength={300} onChange={setNote} />
       </div>
-      <p className="text-[12.5px] leading-[1.45] text-text-secondary">No money now. The goods stay yours until the shop sells them.</p>
+      <p className="text-[12.5px] leading-[1.45] text-text-secondary">{t("No money now. The goods stay yours until the shop sells them.")}</p>
     </CheckedForm>
   );
 }
@@ -157,13 +159,13 @@ export function GivenDetails({ row }: { row: Given }) {
     <>
       <Facts
         rows={[
-          ["Shop", row.person],
-          ...(row.phone === null ? [] : [["Phone", row.phone] as [string, string]]),
-          ["Given", givenText(row, row.base_qty)],
-          ["Given on", dayLabel(row.day)],
-          ["Still with them", row.left > 0 ? givenText(row, row.left) : "Nothing"],
-          ...(row.note === null ? [] : [["Note", row.note] as [string, string]]),
-          ["Written by", row.by],
+          [t("Shop"), row.person],
+          ...(row.phone === null ? [] : [[t("Phone"), row.phone] as [string, string]]),
+          [t("Given"), givenText(row, row.base_qty)],
+          [t("Given on"), dayLabel(row.day)],
+          [t("Still with them"), row.left > 0 ? givenText(row, row.left) : t("Nothing")],
+          ...(row.note === null ? [] : [[t("Note"), row.note] as [string, string]]),
+          [t("Written by"), row.by],
         ]}
       />
       {row.moves.length > 0 && (
@@ -176,10 +178,10 @@ export function GivenDetails({ row }: { row: Given }) {
       {row.left > 0 && (
         <div className="flex shrink-0 gap-2.5">
           <button type="button" onClick={() => openDialog({ kind: "given-back", row })} className={`${GHOST_BTN} flex-1`}>
-            Came back
+            {t("Came back")}
           </button>
           <button type="button" onClick={() => openDialog({ kind: "given-sold", row })} className={`${MAIN_BTN} flex-1`}>
-            Sold
+            {t("Sold")}
           </button>
         </div>
       )}
@@ -207,11 +209,11 @@ function usePart(row: Given) {
   const field = (
     <>
       <div className={`${BOX} shrink-0`}>
-        <Row left={<IconBox name="shop" />} title={row.person} sub={<Named name={row.name}>{`${row.name}, ${givenText(row, row.left)}, given on ${dayLabel(row.day)}`}</Named>} />
+        <Row left={<IconBox name="shop" />} title={row.person} sub={<Named name={row.name}>{t`${row.name}, ${givenText(row, row.left)}, given on ${dayLabel(row.day)}`}</Named>} />
       </div>
       <div className="flex gap-3">
-        <NumberField label="How many" value={qty} placeholder="All" after={units.length === 1 ? unit : undefined} onChange={setQty} />
-        {units.length > 1 && <ChoiceField label="Unit" value={unit} width={200} choices={units.map((item) => ({ label: item, on: item === unit, pick: () => setUnit(item) }))} />}
+        <NumberField label={t("How many")} value={qty} placeholder={t("All")} after={units.length === 1 ? unit : undefined} onChange={setQty} />
+        {units.length > 1 && <ChoiceField label={t("Unit")} value={unit} width={200} choices={units.map((item) => ({ label: item, on: item === unit, pick: () => setUnit(item) }))} />}
       </div>
     </>
   );
@@ -231,14 +233,14 @@ export function GivenBackForm({ row, busy, setBusy }: Busy & { row: Given }) {
       onCheck={() => {
         const item = part.read();
         if (item === null) checked.setError(WRONG);
-        else if (date === "") checked.setError("Choose the day.");
+        else if (date === "") checked.setError(t("Choose the day."));
         else void checked.check((id) => checkBack(id, { date, note: note.trim() || null, items: [item] }));
       }}
     >
       {part.field}
       <div className="flex gap-3">
-        <DayField label="Day" value={date} max={today()} onChange={setDate} />
-        <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+        <DayField label={t("Day")} value={date} max={today()} onChange={setDate} />
+        <TextField label={t("Note")} value={note} maxLength={300} onChange={setNote} />
       </div>
     </CheckedForm>
   );
@@ -247,7 +249,12 @@ export function GivenBackForm({ row, busy, setBusy }: Busy & { row: Given }) {
 export function GivenSoldForm({ row, shopKind, currency, busy, setBusy }: Busy & { row: Given; shopKind: Kind; currency: string }) {
   const part = usePart(row);
   const [kind, setKind] = useState<"retail" | "wholesale">(shopKind === "retail" ? "retail" : "wholesale");
-  const [price, setPrice] = useState("");
+  const [discount, setDiscount] = useState("");
+  // its rates as they are now; an old product name that is not found leaves the line without a rate, the server says the rest
+  const { data: goods } = useLoaded(`given-rates-${row.product_id}`, async () => ({ product: (await listProducts({ filter: "all", query: row.name, category: null, offset: 0 })).rows.find((item) => item.id === row.product_id) ?? null }));
+  const product = goods?.product ?? null;
+  const saved = product === null ? null : rateFor(product, kind);
+  const holds = product === null ? 1 : (unitsOf(product).find((item) => item.name === part.unit)?.contains ?? 1);
   const [later, setLater] = useState(false);
   const [paid, setPaid] = useState("");
   const [method, setMethod] = useState<Method>("cash");
@@ -262,17 +269,16 @@ export function GivenSoldForm({ row, shopKind, currency, busy, setBusy }: Busy &
   });
   const submit = () => {
     const item = part.read();
-    const own = typedNumber(price);
+    const off = typedNumber(discount);
     const now = later ? (typedNumber(paid) ?? 0) : null;
     if (item === null) checked.setError(WRONG);
-    else if (Number.isNaN(own)) checked.setError("Write the price as a number.");
-    else if (own !== null && item.unit === null) checked.setError(`Write how many ${part.unit}, or choose ${row.base_unit}.`);
-    else if (Number.isNaN(now)) checked.setError("Paid now: write only a number.");
-    else if (date === "") checked.setError("Choose the day of the sale.");
+    else if (Number.isNaN(off)) checked.setError(t("Discount: write only a number."));
+    else if (Number.isNaN(now)) checked.setError(t("Paid now: write only a number."));
+    else if (date === "") checked.setError(t("Choose the day of the sale."));
     else {
       void checked.check((id) =>
         checkSold(id, {
-          date, note: note.trim() || null, items: [{ ...item, price: own }], price_kind: kind, bill_discount: null,
+          date, note: note.trim() || null, items: [{ ...item, price: null }], price_kind: kind, bill_discount: off,
           paid: now, method: now === 0 ? null : method, due_on: later && due !== "" ? due : null,
         }),
       );
@@ -281,36 +287,37 @@ export function GivenSoldForm({ row, shopKind, currency, busy, setBusy }: Busy &
   return (
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
       {part.field}
+      {product !== null && <RateText rate={saved === null ? null : Math.round(saved.rate * holds * 100) / 100} unit={part.unit} currency={currency} className="!min-h-0 px-0.5" />}
       <div className="flex gap-3">
-        <NumberField label={`Price per ${part.unit}`} value={price} placeholder="Saved" after={currency} onChange={setPrice} />
-        {shopKind === "both" && (
+        <NumberField label={t("Discount on the bill")} value={discount} after={currency} onChange={setDiscount} />
+        {canChoose(shopKind, product === null ? [] : [product]) && (
           <ChoiceField
-            label="Prices"
-            value={kind === "retail" ? "Retail" : "Wholesale"}
-            choices={(["retail", "wholesale"] as const).map((item) => ({ label: item === "retail" ? "Retail" : "Wholesale", on: item === kind, pick: () => setKind(item) }))}
+            label={tAt("Prices", "choice")}
+            value={kind === "retail" ? t("Retail") : t("Wholesale")}
+            choices={(["retail", "wholesale"] as const).map((item) => ({ label: item === "retail" ? t("Retail") : t("Wholesale"), on: item === kind, pick: () => setKind(item) }))}
           />
         )}
       </div>
       <div className="flex gap-3">
         <ChoiceField
-          label="Payment"
-          value={later ? "Pay later" : "All paid"}
+          label={t("Payment")}
+          value={later ? t("Pay later") : t("All paid")}
           choices={[
-            { label: "All paid", on: !later, pick: () => setLater(false) },
-            { label: "Pay later", hint: "Pays later or pays some now", on: later, pick: () => setLater(true) },
+            { label: t("All paid"), on: !later, pick: () => setLater(false) },
+            { label: t("Pay later"), hint: t("Pays later or pays some now"), on: later, pick: () => setLater(true) },
           ]}
         />
         <MethodField value={method} onPick={setMethod} />
       </div>
       {later && (
         <div className="flex gap-3">
-          <NumberField label="Paid now" value={paid} after={currency} onChange={setPaid} />
-          <DayField label="Pays the rest on" value={due} onChange={setDue} />
+          <NumberField label={t("Paid now")} value={paid} after={currency} onChange={setPaid} />
+          <DayField label={t("Pays the rest on")} value={due} onChange={setDue} />
         </div>
       )}
       <div className="flex gap-3">
-        <DayField label="Day" value={date} max={today()} onChange={setDate} />
-        <TextField label="Note on the bill" value={note} maxLength={300} onChange={setNote} />
+        <DayField label={t("Day")} value={date} max={today()} onChange={setDate} />
+        <TextField label={t("Note on the bill")} value={note} maxLength={300} onChange={setNote} />
       </div>
     </CheckedForm>
   );

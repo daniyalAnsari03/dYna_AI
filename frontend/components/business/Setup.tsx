@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -15,21 +16,21 @@ import { AboutFields, cleanForm, SectionSwitches } from "./SetupFields";
 import TeamStep from "./TeamStep";
 
 const STEPS = [
-  { name: "Your business", hint: "Name and type" },
-  { name: "What you need", hint: "What you use" },
-  { name: "Your team", hint: "Invite people" },
+  { get name() { return t("Your business"); }, get hint() { return t("Name and type"); } },
+  { get name() { return t("What you need"); }, get hint() { return t("What you use"); } },
+  { get name() { return t("Your team"); }, get hint() { return t("Invite people"); } },
 ] as const;
 
 const PICKED: Record<Kind, string> = {
-  retail: "Picked for retail.",
-  wholesale: "Picked for wholesale.",
-  both: "Picked for retail and wholesale.",
+  get retail() { return t("Picked for retail."); },
+  get wholesale() { return t("Picked for wholesale."); },
+  get both() { return t("Picked for retail and wholesale."); },
 };
 
 /** Two questions that say more than the name of a section. */
 const ASKED: readonly { key: Section; title: string; sub: string }[] = [
-  { key: "variants", title: "Do your products have sizes or colours?", sub: "Like clothes, shoes, or cloth by gaz and metre" },
-  { key: "watch", title: "Do other people sell in your shop?", sub: "You see when they sell below the normal price, and you can set how much discount each person may give" },
+  { key: "variants", get title() { return t("Do your products have sizes or colours?"); }, get sub() { return t("Like clothes, shoes, or cloth by gaz and metre"); } },
+  { key: "watch", get title() { return t("Do other people sell in your shop?"); }, get sub() { return t("You see when they sell below the normal price, and you can set how much discount each person may give"); } },
 ];
 
 /** The three setup steps. The business is made at the end of the second one. */
@@ -83,7 +84,7 @@ export default function Setup() {
   const next = () => {
     if (step === 1) {
       if (form.name.trim() === "") {
-        setError("Write the name of your business.");
+        setError(t("Write the name of your business."));
         return;
       }
       go(2);
@@ -95,13 +96,13 @@ export default function Setup() {
   };
   const back = () => (step === 1 ? router.push("/business") : go(step === 2 ? 1 : 2));
 
-  const title = ["Tell us about your business", "Choose what you need", "Invite your team"][step - 1];
+  const title = [t("Tell us about your business"), t("Choose what you need"), t("Invite your team")][step - 1];
   const sub = [
-    phone ? "You can change this later." : "You can change all of this later.",
-    phone ? PICKED[form.kind] : `${PICKED[form.kind]} You can turn any of them on or off.`,
-    phone ? "You can skip this." : "Each person sees only what their job needs. You can skip this.",
+    phone ? t("You can change this later.") : t("You can change all of this later."),
+    phone ? PICKED[form.kind] : t`${PICKED[form.kind]} You can turn any of them on or off.`,
+    phone ? t("You can skip this.") : t("Each person sees only what their job needs. You can skip this."),
   ][step - 1];
-  const nextLabel = busy ? "Saving…" : step === 3 ? "Open my shop" : "Continue";
+  const nextLabel = busy ? t("Saving…") : step === 3 ? t("Open my shop") : t("Continue");
 
   const choose = (sections: Section[]) => {
     setTouched(true);
@@ -154,8 +155,8 @@ export default function Setup() {
     return (
       <div className="m-panel m-page absolute inset-0 overflow-hidden text-[16px]">
         <MobileBar>
-          <RoundButton icon="back" label="Back" disabled={busy} onClick={back} />
-          <span className="flex-1 text-center font-semibold">Set up</span>
+          <RoundButton icon="back" label={t("Back")} disabled={busy} onClick={back} />
+          <span className="flex-1 text-center font-semibold">{t("Set up")}</span>
           <span className="w-11" />
         </MobileBar>
         <div className="m-sheet flex flex-col">
@@ -163,7 +164,7 @@ export default function Setup() {
             ref={bodyRef}
             className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-[18px] pb-6 pt-[22px]"
           >
-            <div role="img" className="flex shrink-0 gap-1.5" aria-label={`Step ${step} of 3`}>
+            <div role="img" className="flex shrink-0 gap-1.5" aria-label={t`Step ${step} of 3`}>
               {STEPS.map(({ name }, index) => (
                 <span key={name} className={`h-1 flex-1 rounded ${index < step ? "bg-btn" : "bg-card-line"}`} />
               ))}
@@ -192,7 +193,7 @@ export default function Setup() {
           href="/business"
           className="ui-focus flex items-center gap-2.5 rounded text-text-secondary transition-colors hover:text-text"
         >
-          <Icon name="close" size={18} strokeWidth={1.5} /> Exit setup
+          <Icon name="close" size={18} strokeWidth={1.5} />{" "}{t("Exit setup")}
         </Link>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)_300px] border-t border-side-line max-xl:grid-cols-[220px_minmax(0,1fr)]">
@@ -230,7 +231,7 @@ export default function Setup() {
           </div>
           <div className="flex shrink-0 justify-between border-t border-side-line pb-6 pt-4">
             <button type="button" disabled={busy} onClick={back} className={GHOST_BTN}>
-              {step === 1 ? "Cancel" : "Back"}
+              {step === 1 ? t("Cancel") : t("Back")}
             </button>
             <button type="button" disabled={busy} onClick={next} className={MAIN_BTN}>
               {nextLabel}
@@ -238,18 +239,18 @@ export default function Setup() {
           </div>
         </div>
         <aside
-          aria-label="Your shop"
+          aria-label={t("Your shop")}
           className="chat-scrollbar flex flex-col gap-[3px] overflow-y-auto border-l border-side-line px-5 py-7 max-xl:hidden"
           style={{ background: "var(--side)" }}
         >
-          <p className="mb-2.5 text-[12.5px] text-text-secondary">Your shop</p>
+          <p className="mb-2.5 text-[12.5px] text-text-secondary">{t("Your shop")}</p>
           <div className="px-2 pb-2.5">
             <BusinessLogo size={20} />
           </div>
           <div className="mb-2 flex items-center gap-2.5 rounded-[14px] border border-card-line bg-card px-2.5 py-2">
             <Avatar name={form.name.trim() || "Your business"} />
             <span className="min-w-0">
-              <span className="block truncate font-medium">{form.name.trim() || "Your business"}</span>
+              <span className="block truncate font-medium">{form.name.trim() || t("Your business")}</span>
               <span className="mt-0.5 block text-[12.5px] text-text-secondary">{kindName(form.kind)}</span>
             </span>
           </div>

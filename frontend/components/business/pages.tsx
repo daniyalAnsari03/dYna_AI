@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
@@ -67,16 +68,16 @@ function Overview({ business }: { business: MyBusiness }) {
   const leader = leads(business);
   const stock = data !== null && data.products !== null;
   const chips: { label: string; icon: IconName; run: () => void }[] = [
-    ...(me.role === "accounts" ? [] : [{ label: "New sale", icon: "sale" as const, run: () => openDialog({ kind: "new-sale", person: null }) }]),
-    ...(buys(business) ? [{ label: "Photo of a bill", icon: "camera" as const, run: scan.pick }] : []),
-    ...(hasExpenses(business) ? [{ label: "New expense", icon: "cash" as const, run: () => openDialog({ kind: "expense-form" }) }] : []),
+    ...(me.role === "accounts" ? [] : [{ label: t("New sale"), icon: "sale" as const, run: () => openDialog({ kind: "new-sale", person: null }) }]),
+    ...(buys(business) ? [{ label: t("Photo of a bill"), icon: "camera" as const, run: scan.pick }] : []),
+    ...(hasExpenses(business) ? [{ label: t("New expense"), icon: "cash" as const, run: () => openDialog({ kind: "expense-form" }) }] : []),
     ...(shop.sections.includes("customers") && me.role !== "salesman"
-      ? [{ label: "Who has to pay", icon: "users" as const, run: () => router.push("/business/reports?report=dues") }]
+      ? [{ label: t("Who has to pay"), icon: "users" as const, run: () => router.push("/business/reports?report=dues") }]
       : []),
     ...(leader
-      ? [{ label: "Add product", icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) }]
+      ? [{ label: t("Add product"), icon: "box" as const, run: () => openDialog({ kind: "form", product: null }) }]
       : []),
-    ...(me.role === "accounts" ? [] : [{ label: "Low stock", icon: "chart" as const, run: () => router.push(LOW_STOCK) }]),
+    ...(me.role === "accounts" ? [] : [{ label: t("Low stock"), icon: "chart" as const, run: () => router.push(LOW_STOCK) }]),
   ];
   return (
     <InputPage
@@ -95,36 +96,36 @@ function Overview({ business }: { business: MyBusiness }) {
           )}
           <ErrorLine>{scan.error}</ErrorLine>
           {scan.input}
-          <BusinessInput placeholder="Ask about your shop" adds={addsOf(business)} onSend={start} />
+          <BusinessInput placeholder={t("Ask about your shop")} adds={addsOf(business)} onSend={start} />
         </>
       }
     >
       <div>
-        <h1 className={TITLE}>Welcome, {firstName(me.name)}</h1>
+        <h1 className={TITLE}>{t("Welcome,")}{" "}{firstName(me.name)}</h1>
         <p className="mt-1 text-text-secondary">{dayText(new Date())}</p>
       </div>
       <ErrorLine>{error}</ErrorLine>
       {data === null && error === null && <TileLines />}
       {data !== null && data.tiles.length > 0 && <Tiles tiles={data.tiles} />}
       {data !== null && (
-      <section aria-label="Check these" className="flex flex-col gap-2.5">
-        <h2 className="font-medium max-lg:sr-only">{me.role === "accounts" ? "Your work" : "Check these"}</h2>
+      <section aria-label={t("Check these")} className="flex flex-col gap-2.5">
+        <h2 className="font-medium max-lg:sr-only">{me.role === "accounts" ? t("Your work") : t("Check these")}</h2>
         <div className={`${BOX} empty:hidden`}>
           {(data.asks ?? 0) > 0 && (
             <Row
               href="/business/checks"
               left={<IconBox name="hand" />}
-              title={data.asks === 1 ? "1 person waits for your OK" : `${data.asks} people wait for your OK`}
-              sub="They need your OK for a sale"
-              right={<Pill tone="bad">10 minutes</Pill>}
+              title={data.asks === 1 ? t("1 person waits for your OK") : t`${data.asks} people wait for your OK`}
+              sub={t("They need your OK for a sale")}
+              right={<Pill tone="bad">{t("10 minutes")}</Pill>}
             />
           )}
           {(data.checks ?? 0) > 0 && (
             <Row
               href="/business/checks"
               left={<IconBox name="sale" />}
-              title={data.checks === 1 ? "1 sale below the normal price" : `${data.checks} sales below the normal price`}
-              sub="Look at them once"
+              title={data.checks === 1 ? t("1 sale below the normal price") : t`${data.checks} sales below the normal price`}
+              sub={t("Look at them once")}
               right={<Chevron />}
             />
           )}
@@ -132,28 +133,28 @@ function Overview({ business }: { business: MyBusiness }) {
             <Row
               href={LOW_STOCK}
               left={<IconBox name="box" />}
-              title={data.low === 1 ? "1 product is almost finished" : `${data.low} products are almost finished`}
-              sub={<Named name="" colours={joined(data.attention.slice(0, 2).flatMap((row) => coloursIn(row.text)))}>{namesText(data.attention.slice(0, 2).map((row) => row.say ?? row.text), data.low)}</Named>}
-              right={<span className="max-lg:hidden"><Pill tone="bad">Low stock</Pill></span>}
+              title={data.low === 1 ? t("1 product is almost finished") : t`${data.low} products are almost finished`}
+              sub={<Named name="" colours={joined(data.attention.slice(0, 2).flatMap((row) => coloursIn(row.text)))}>{namesText(data.attention.slice(0, 2).map((row) => (row.say === undefined ? row.text : said(row.say))), data.low)}</Named>}
+              right={<span className="max-lg:hidden"><Pill tone="bad">{t("Low stock")}</Pill></span>}
             />
           )}
           {stock && data.products === 0 && leader && (
             <Row
               left={<IconBox name="box" />}
-              title="Add your products"
-              sub="Write them, or add your list from Excel"
+              title={t("Add your products")}
+              sub={t("Write them, or add your list from Excel")}
               right={<Chevron />}
               onClick={() => openDialog({ kind: "add" })}
             />
           )}
           {stock && data.products !== 0 && data.low === 0 && (
-            <Row left={<IconBox name="check" />} title="Stock is fine" sub="Nothing is almost finished" />
+            <Row left={<IconBox name="check" />} title={t("Stock is fine")} sub={t("Nothing is almost finished")} />
           )}
           {me.role === "owner" && <InviteRow />}
           {me.role !== "owner" && !leader && (
             <Row
               left={<IconBox name="shieldPlain" />}
-              title={`Your job in ${shop.name}: ${ROLE_LABEL[me.role]}`}
+              title={t`Your job in ${shop.name}: ${ROLE_LABEL[me.role]}`}
               sub={ROLE_TEXT[me.role].short}
             />
           )}
@@ -186,8 +187,8 @@ function InviteRow() {
     <Row
       href="/business/team"
       left={<IconBox name="users" />}
-      title="Invite your team"
-      sub="Each person sees only what their job needs"
+      title={t("Invite your team")}
+      sub={t("Each person sees only what their job needs")}
       right={<Chevron />}
     />
   );
@@ -234,7 +235,7 @@ function Settings({ business }: { business: MyBusiness }) {
     try {
       setBusiness(await updateBusiness(clean));
       setEdit({});
-      setNote({ error: false, text: "Saved" });
+      setNote({ error: false, text: t("Saved") });
     } catch (reason) {
       setNote({ error: true, text: businessErrorMessage(reason) });
     } finally {
@@ -244,10 +245,10 @@ function Settings({ business }: { business: MyBusiness }) {
 
   return (
     <>
-      <h1 className={`${TITLE} shrink-0`}>Business settings</h1>
+      <h1 className={`${TITLE} shrink-0`}>{t("Business settings")}</h1>
       <AboutFields form={form} onChange={change} onKind={(kind) => change({ kind })} />
       <div>
-        <p className="mb-3 font-medium">What you use</p>
+        <p className="mb-3 font-medium">{t("What you use")}</p>
         <SectionSwitches sections={form.sections} onChange={(sections) => change({ sections })} />
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-3.5">
@@ -265,7 +266,7 @@ function Settings({ business }: { business: MyBusiness }) {
           onClick={() => void save()}
           className={`${MAIN_BTN} max-lg:w-full`}
         >
-          {busy ? "Saving…" : "Save changes"}
+          {busy ? t("Saving…") : t("Save changes")}
         </button>
       </div>
     </>
@@ -321,9 +322,9 @@ function TeamView({ business }: { business: MyBusiness }) {
       actions:
         owner && member.role !== "owner"
           ? [
-              { label: "Change job", icon: "users", run: () => setTarget({ kind: "member", member }) },
-              ...(watched ? [{ label: "Discount limit", icon: "sale" as const, run: () => setLimited(member) }] : []),
-              { label: "Remove", icon: "trash", danger: true, run: () => setConfirm(removeState(member, refresh)) },
+              { label: t("Change job"), icon: "users", run: () => setTarget({ kind: "member", member }) },
+              ...(watched ? [{ label: t("Discount limit"), icon: "sale" as const, run: () => setLimited(member) }] : []),
+              { label: t("Remove"), icon: "trash", danger: true, run: () => setConfirm(removeState(member, refresh)) },
             ]
           : [],
     })),
@@ -331,27 +332,27 @@ function TeamView({ business }: { business: MyBusiness }) {
       key: invite.id,
       name: invite.name,
       you: false,
-      pill: invite.expired ? <Pill tone="bad">Link expired</Pill> : <Pill>Not joined yet</Pill>,
+      pill: invite.expired ? <Pill tone="bad">{t("Link expired")}</Pill> : <Pill>{t("Not joined yet")}</Pill>,
       invite,
       actions: owner
         ? [
-            { label: "Copy link", icon: "link", run: () => void showLink(invite) },
-            { label: "Change job", icon: "users", run: () => setTarget({ kind: "invite", invite }) },
-            { label: "Cancel link", icon: "trash", danger: true, run: () => setConfirm(cancelState(invite, refresh)) },
+            { label: t("Copy link"), icon: "link", run: () => void showLink(invite) },
+            { label: t("Change job"), icon: "users", run: () => setTarget({ kind: "invite", invite }) },
+            { label: t("Cancel link"), icon: "trash", danger: true, run: () => setConfirm(cancelState(invite, refresh)) },
           ]
         : [],
     })),
   ];
   const roleOf = (person: Person) => (person.member ?? person.invite)!.role;
-  const named = (person: Person) => (person.you ? `${person.name} (you)` : person.name);
+  const named = (person: Person) => (person.you ? t`${person.name} (you)` : person.name);
 
   return (
     <>
       <div className="flex shrink-0 items-center justify-between gap-3">
-        <h1 className={TITLE}>Team</h1>
+        <h1 className={TITLE}>{t("Team")}</h1>
         {owner && (
           <button type="button" onClick={() => setInviting(true)} className={`${MAIN_BTN} max-lg:!h-10`}>
-            <Icon name="plus" size={16} strokeWidth={2} /> Add person
+            <Icon name="plus" size={16} strokeWidth={2} />{" "}{t("Add person")}
           </button>
         )}
       </div>
@@ -377,13 +378,13 @@ function TeamView({ business }: { business: MyBusiness }) {
           <table className="w-full border-collapse text-[13.5px]">
             <thead>
               <tr className="bg-card-strip text-left text-[12px] text-text-secondary">
-                {["Person", "Job", "Can see", "Can change"].map((name) => (
+                {[t("Person"), t("Job"), t("Can see"), t("Can change")].map((name) => (
                   <th key={name} scope="col" className="px-4 py-[9px] font-medium">
                     {name}
                   </th>
                 ))}
                 <th scope="col" className="w-12">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t("Actions")}</span>
                 </th>
               </tr>
             </thead>
@@ -416,7 +417,7 @@ function TeamView({ business }: { business: MyBusiness }) {
                     <td className="pr-3 text-right">
                       {person.actions.length > 0 && (
                         <PopMenu
-                          label={`Actions for ${person.name}`}
+                          label={t`Actions for ${person.name}`}
                           width={180}
                           triggerClassName="ui-focus grid size-8 place-items-center rounded-lg text-text-secondary hover:text-text"
                           items={person.actions.map((action) => ({
@@ -442,7 +443,7 @@ function TeamView({ business }: { business: MyBusiness }) {
       {changes !== null && (
         <section aria-labelledby="recent-changes" className="flex shrink-0 flex-col gap-2.5">
           <h2 id="recent-changes" className="mt-1.5 font-medium">
-            New changes
+            {t("New changes")}
           </h2>
           <div className={BOX}>
             {changes.rows.map((change) => {
@@ -464,13 +465,13 @@ function TeamView({ business }: { business: MyBusiness }) {
           </div>
           {changes.rows.length < changes.total && (
             <button type="button" onClick={() => void more()} className={`${GHOST_BTN} self-center`}>
-              Show more
+              {t("Show more")}
             </button>
           )}
         </section>
       )}
 
-      <BusinessDialog open={picked !== null} title={picked?.name ?? "Person"} onClose={() => setPicked(null)}>
+      <BusinessDialog open={picked !== null} title={picked?.name ?? t("Person")} onClose={() => setPicked(null)}>
         <div className={`${BOX} shrink-0`}>
           {picked?.actions.map((action) => (
             <Row

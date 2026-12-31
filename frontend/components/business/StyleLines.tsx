@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
@@ -24,7 +25,7 @@ export function LineBox({ name, colours, sub, onRemove, children }: { name: stri
           <Named name={name} colours={colours} />
           <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">{sub}</span>
         </p>
-        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
+        <button type="button" aria-label={t`Remove ${name}`} onClick={onRemove} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
           <Icon name="close" size={17} />
         </button>
       </div>
@@ -47,14 +48,14 @@ export function SmallMenu({ label, value, words, dots = false, own, className = 
   return (
     <span className={`block min-w-0 ${className}`}>
       <PopMenu
-        label={`${label}: ${value ?? "choose"}`}
+        label={`${label}: ${value ?? t("choose")}`}
         align="start"
         width={210}
         maxHeight={300}
         triggerClassName={SMALL}
         items={[
           ...words.map(({ word, hint }) => ({ label: word, hint, icon: dots ? <Dot colour={word} /> : undefined, checked: word === value, onSelect: () => onPick(word) })),
-          ...(own === undefined ? [] : [{ label: "Write your own", icon: <Icon name="pencil" size={15} />, onSelect: own }]),
+          ...(own === undefined ? [] : [{ label: t("Write your own"), icon: <Icon name="pencil" size={15} />, onSelect: own }]),
         ]}
       >
         <span className={`flex min-w-0 items-center gap-2 ${value === null ? "text-text-secondary" : ""}`}>
@@ -70,9 +71,9 @@ export function SmallMenu({ label, value, words, dots = false, own, className = 
 /** gaz, metre, thaan side by side; more than three units are a list. */
 export function UnitSeg({ units, value, onPick }: { units: readonly Unit[]; value: string; onPick: (unit: string) => void }) {
   if (units.length < 2) return null;
-  if (units.length > 3) return <SmallMenu label="Unit" value={value} words={units.map((unit) => ({ word: unit.name }))} className="w-[120px] shrink-0" onPick={onPick} />;
+  if (units.length > 3) return <SmallMenu label={t("Unit")} value={value} words={units.map((unit) => ({ word: unit.name }))} className="w-[120px] shrink-0" onPick={onPick} />;
   return (
-    <span role="radiogroup" aria-label="Unit" className={`flex h-10 shrink-0 rounded-[9px] border border-input-line bg-input p-[3px] max-lg:h-11 max-lg:w-full ${units.length === 3 ? "w-[210px]" : "w-[150px]"}`}>
+    <span role="radiogroup" aria-label={t("Unit")} className={`flex h-10 shrink-0 rounded-[9px] border border-input-line bg-input p-[3px] max-lg:h-11 max-lg:w-full ${units.length === 3 ? "w-[210px]" : "w-[150px]"}`}>
       {units.map(({ name }) => (
         <button
           key={name}
@@ -95,54 +96,47 @@ const number = (text: string) => {
 };
 export const stockMap = (style: Pick<Style, "rows">): ReadonlyMap<string, number> => new Map(style.rows.map((row) => [cellKey(row.colour, row.size), row.stock]));
 
+/** The rate of a line as plain text: it is changed on the product, not here. */
+export function RateText({ rate, unit, currency, className = "" }: { rate: number | null; unit: string; currency: string; className?: string }) {
+  return (
+    <span className={`flex min-h-10 min-w-0 items-center tabular-nums [overflow-wrap:anywhere] ${rate === null ? "text-bad" : ""} ${className}`}>
+      {rate === null ? t("No rate. Add it on the product first.") : t`${cash(rate, currency)} per ${unit}`}
+    </span>
+  );
+}
+
 /** Sizes across, colours down: how many of each go out. prices: of one piece, for every row. */
-export function SizedLine({ style, cells, price, prices, currency, noPrice = false, onChange, onRemove }: {
+export function SizedLine({ style, cells, prices, currency, noPrice = false, onChange, onRemove }: {
   /** the goods are not sold, only given */
   noPrice?: boolean;
   style: Style;
   cells: Readonly<Record<string, string>>;
-  /** typed by the person, for every size */
-  price: string;
   prices: ReadonlyMap<string, number | null>;
   currency: string;
-  onChange: (next: { cells?: Record<string, string>; price?: string }) => void;
+  onChange: (next: { cells?: Record<string, string> }) => void;
   onRemove: () => void;
 }) {
-  const [other, setOther] = useState(price !== "");
   const unit = baseUnit(style);
-  const own = typedNumber(price);
-  const taken = style.rows.map((row) => ({ qty: number(cells[cellKey(row.colour, row.size)] ?? ""), price: own ?? prices.get(row.id) ?? null })).filter((row) => row.qty > 0);
+  const taken = style.rows.map((row) => ({ qty: number(cells[cellKey(row.colour, row.size)] ?? ""), price: prices.get(row.id) ?? null })).filter((row) => row.qty > 0);
   const count = Math.round(taken.reduce((sum, row) => sum + row.qty, 0) * 1000) / 1000;
-  const each = [...new Set((taken.length > 0 ? taken : style.rows.map((row) => ({ price: own ?? prices.get(row.id) ?? null }))).map((row) => row.price))];
+  const each = [...new Set((taken.length > 0 ? taken : style.rows.map((row) => ({ price: prices.get(row.id) ?? null }))).map((row) => row.price))];
   const priced =
     each.length === 1 && each[0] !== null && !Number.isNaN(each[0])
-      ? `${cash(each[0]!, currency)} each`
+      ? t`${cash(each[0]!, currency)} each`
       : taken.length > 0 && each.every((value) => value !== null && !Number.isNaN(value))
         ? cash(taken.reduce((sum, row) => sum + row.qty * row.price!, 0), currency)
         : null;
   return (
-    <LineBox name={style.name} colours={style.colours} sub={[count > 0 ? `${amount(count)} ${unit}` : `${amount(stockOf(style))} ${unit} in stock`, noPrice ? null : priced ?? (each.includes(null) ? "write a price" : null)].filter((part) => part !== null).join(", ")} onRemove={onRemove}>
+    <LineBox name={style.name} colours={style.colours} sub={[count > 0 ? `${amount(count)} ${unit}` : t`${amount(stockOf(style))} ${unit} in stock`, noPrice ? null : priced ?? (each.includes(null) ? t("no rate, add it on the product first") : null)].filter((part) => part !== null).join(", ")} onRemove={onRemove}>
       <div className="[&>div]:rounded-none [&>div]:border-x-0 [&>div]:border-b-0">
         <VariantGrid mode="sell" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} cells={cells} numbers={number} onChange={(key, text) => onChange({ cells: { ...cells, [key]: text } })} />
       </div>
-      {!noPrice && <div className="flex items-center gap-3 border-t border-row-line px-4 py-2.5">
-        {other ? (
-          <>
-            <span className="min-w-0 flex-1 text-text-secondary">Price for 1 {unit}</span>
-            <SmallBox label={`Price for 1 ${unit}`} value={price} after={currency} onChange={(text) => onChange({ price: text })} />
-          </>
-        ) : (
-          <button type="button" onClick={() => setOther(true)} className="ui-focus rounded text-text-secondary hover:text-text">
-            Give another price
-          </button>
-        )}
-      </div>}
     </LineBox>
   );
 }
 
 /** Cloth, and what has only colours: colour, how much, price and unit in one row. */
-export function ColourLine({ style, colour, qty, unit, units, price, saved, currency, noPrice = false, onChange, onRemove }: {
+export function ColourLine({ style, colour, qty, unit, units, saved, currency, noPrice = false, onChange, onRemove }: {
   /** the goods are not sold, only given */
   noPrice?: boolean;
   style: Style;
@@ -151,38 +145,38 @@ export function ColourLine({ style, colour, qty, unit, units, price, saved, curr
   qty: string;
   unit: string;
   units: readonly Unit[];
-  price: string;
+  /** its rate for one of this unit */
   saved: number | null;
   currency: string;
-  onChange: (next: { colour?: string; qty?: string; unit?: string; price?: string }) => void;
+  onChange: (next: { colour?: string; qty?: string; unit?: string }) => void;
   onRemove: () => void;
 }) {
   const base = baseUnit(style);
   const row = style.rows.find((item) => item.colour === colour);
   return (
-    <LineBox name={style.name} colours={style.colours} sub={colour === null || row === undefined ? styleText(style) : `${amount(row.stock)} ${base} of ${colour} in stock${row.with_others === undefined ? "" : `, ${amount(row.with_others)} with other shops`}`} onRemove={onRemove}>
+    <LineBox name={style.name} colours={style.colours} sub={colour === null || row === undefined ? styleText(style) : t`${amount(row.stock)} ${base} of ${colour} in stock${row.with_others === undefined ? "" : t`, ${amount(row.with_others)} with other shops`}`} onRemove={onRemove}>
       <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5">
         <SmallMenu
-          label="Colour"
+          label={t("Colour")}
           dots
           value={colour}
           className="min-w-[130px] flex-1"
           words={style.colours.flatMap((word) => {
             const there = style.rows.find((item) => item.colour === word);
-            return there === undefined ? [] : [{ word, hint: there.stock <= 0 ? "Out" : `${amount(there.stock)} ${base}` }];
+            return there === undefined ? [] : [{ word, hint: there.stock <= 0 ? t("Out") : `${amount(there.stock)} ${base}` }];
           })}
           onPick={(word) => onChange({ colour: word })}
         />
-        <SmallBox label="How many" value={qty} after={units.length > 1 ? undefined : unit} className="w-[92px] max-lg:w-auto max-lg:min-w-[84px] max-lg:flex-1" onChange={(text) => onChange({ qty: text })} />
-        {!noPrice && <SmallBox label={`Price per ${unit}`} value={price} placeholder={saved === null ? undefined : amount(saved)} after={currency} className="w-[130px] max-lg:w-auto max-lg:min-w-[120px] max-lg:flex-1" onChange={(text) => onChange({ price: text })} />}
+        <SmallBox label={t("How many")} value={qty} after={units.length > 1 ? undefined : unit} className="w-[92px] max-lg:w-auto max-lg:min-w-[84px] max-lg:flex-1" onChange={(text) => onChange({ qty: text })} />
         <UnitSeg units={units} value={unit} onPick={(next) => onChange({ unit: next })} />
+        {!noPrice && colour !== null && <RateText rate={saved} unit={unit} currency={currency} className="px-0.5" />}
       </div>
     </LineBox>
   );
 }
 
 /** "Add product" opens the search, so the form stays short. */
-export function AddMore({ first, children, label = "Add product", beside }: { first: boolean; children: (close: () => void) => ReactNode; label?: string; beside?: ReactNode }) {
+export function AddMore({ first, children, label = t("Add product"), beside }: { first: boolean; children: (close: () => void) => ReactNode; label?: string; beside?: ReactNode }) {
   const [open, setOpen] = useState(false);
   if (first || open) return <>{children(() => setOpen(false))}</>;
   return (
@@ -199,7 +193,7 @@ export const goodsRow = (item: Goods, right: number | null) => ({
   key: item.id,
   title: item.name,
   colours: coloursOf(item),
-  sub: "rows" in item ? `${styleText(item)}, ${amount(stockOf(item))} ${baseUnit(item)} in stock` : `${amount(item.stock)} ${item.base_unit} in stock`,
+  sub: "rows" in item ? t`${styleText(item)}, ${amount(stockOf(item))} ${baseUnit(item)} in stock` : t`${amount(item.stock)} ${item.base_unit} in stock`,
   right: right === null ? "" : amount(right),
 });
 
@@ -214,10 +208,10 @@ export function CameGrid({ sizes, colours, cells, own, onChange }: {
 }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <VariantGrid mode="edit" only="Came" sizes={sizes} colours={colours} cells={cells} numbers={number} onChange={(key, text) => onChange({ cells: { ...cells, [key]: text } })} />
+      <VariantGrid mode="edit" only={t("Came")} sizes={sizes} colours={colours} cells={cells} numbers={number} onChange={(key, text) => onChange({ cells: { ...cells, [key]: text } })} />
       {own && <div className="flex flex-wrap gap-2">
-        {across(colours)[0] !== null && <OwnField label="Write a colour" maxLength={24} onAdd={(word) => onChange({ colours: joined(colours, [ownWord(word, colours)]) })} />}
-        {across(sizes)[0] !== null && <OwnField label="Write a size" maxLength={12} onAdd={(word) => onChange({ sizes: joined(sizes, [ownWord(word, sizes)]) })} />}
+        {across(colours)[0] !== null && <OwnField label={t("Write a colour")} maxLength={24} onAdd={(word) => onChange({ colours: joined(colours, [ownWord(word, colours)]) })} />}
+        {across(sizes)[0] !== null && <OwnField label={t("Write a size")} maxLength={12} onAdd={(word) => onChange({ sizes: joined(sizes, [ownWord(word, sizes)]) })} />}
       </div>}
     </div>
   );
@@ -240,10 +234,10 @@ export function BackRows({ items, sold = "sold", typed, onType, currency }: {
               <Named name={name} />
             </span>
             <span className="block text-[12.5px] font-normal text-text-secondary">
-              {amount(left)} {unit === "piece" ? "" : `${unit} `}{price === null ? sold === "sold" ? "can come back" : "can go back" : `${sold} for ${cash(price, currency)} each`}
+              {amount(left)} {unit === "piece" ? "" : `${unit} `}{price === null ? sold === "sold" ? t("can come back") : t("can go back") : sold === "sold" ? t`sold for ${cash(price, currency)} each` : t`bought for ${cash(price, currency)} each`}
             </span>
           </p>
-          <SmallBox label={`${name}, how many`} value={typed[product_id] ?? ""} placeholder="0" after={unit === "piece" ? undefined : unit} className="w-[104px]" onChange={(text) => onType(product_id, text)} />
+          <SmallBox label={t`${name}, how many`} value={typed[product_id] ?? ""} placeholder="0" after={unit === "piece" ? undefined : unit} className="w-[104px]" onChange={(text) => onType(product_id, text)} />
         </div>
       ))}
     </div>

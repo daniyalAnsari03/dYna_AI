@@ -1,6 +1,7 @@
 import { sameBones } from "./rules/shortWords.js";
 import { problem, type Problem } from "./problems.js";
 import { COMMON } from "./mentions.js";
+import { oneRateOf } from "./oneRate.js";
 import type { Run } from "./registry.js";
 import { ENGLISH, URDU } from "./rules/speech.js";
 import { daysIn } from "./rules/sayDays.js";
@@ -67,9 +68,9 @@ export async function noneNamed(run: Run, ids: readonly string[], texts: readonl
   const goods = await run.shop.products([...new Set(ids)]);
   return goods.length > 0 && goods.every((product) => !about.has(product.style_id ?? product.id) && !isNamed(product, texts));
 }
-const missingOf = (texts: readonly string[], product: boolean, day: boolean) => {
+const missingOf = (texts: readonly string[], product: boolean, day: boolean, oneRate: boolean) => {
   const { retail, wholesale } = kindsIn(texts.join("\n"));
-  return [...(product ? ["which product, and which colour when it has colours"] : []), ...(retail || wholesale ? [] : ["wholesale or retail"]), ...(day ? ["for which day; no day is a fine answer"] : [])];
+  return [...(product ? ["which product, and which colour when it has colours"] : []), ...(retail || wholesale || oneRate ? [] : ["wholesale or retail"]), ...(day ? ["for which day; no day is a fine answer"] : [])];
 };
 
 /** The day was asked for already in this request: an answer without one means that there is none. */
@@ -81,9 +82,10 @@ export async function orderNeeds(run: Run, buyers: readonly { id: string }[]): P
   const talk = tradeTalk({ work: request.texts });
   if (talk === null || !talk.order || LOOKS.test(run.said) || !run.mine.shop.sections.includes("orders")) return {};
   if (talk.texts.some((text) => /[\u0600-\u06FF\u0900-\u097F]{2}/.test(text))) return {};
-  const noGoods = !talk.texts.some((text) => SAME.test(text)) && (await goodsIn(run, [...talk.texts, run.asked])).length === 0;
+  const goods = await goodsIn(run, [...talk.texts, run.asked]);
+  const noGoods = !talk.texts.some((text) => SAME.test(text)) && goods.length === 0;
   const open = missingOf(talk.texts, noGoods,
-    !talk.texts.some((text) => daysIn(text, run.today).length > 0 || NO_DAY.test(text)) && !dayAsked(run, request));
+    !talk.texts.some((text) => daysIn(text, run.today).length > 0 || NO_DAY.test(text)) && !dayAsked(run, request), oneRateOf(goods) !== null);
   // "X ka order chala gaya": no goods and no quantity, so it can be an order of before. The records decide.
   if (noGoods && buyers.length === 1 && run.mine.me.role !== "accounts" && !/\d/.test(talk.texts.join(" "))) {
     const { rows } = await run.shop.orders({ kind: "order", state: "open", person: buyers[0]!.id, today: run.today, limit: 5, offset: 0 });

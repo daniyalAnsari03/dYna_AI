@@ -13,6 +13,7 @@ import type { Customer, Order, Product, RateItem, RateList } from "./store.js";
 import { freeOf, isThaan, which, heldText } from "./thaanWork.js";
 import type { Desk, WorkedOut } from "./workOut.js";
 import { shares } from "./setWork.js";
+import { noRate, otherKind, rateFor } from "./rules/rates.js";
 
 /** The cards of orders, price offers, special prices and areas. */
 
@@ -25,7 +26,7 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
   if (forDay !== null && forDay < input.date) return problem("wrong_dates", `${shortDay(forDay)} is already over.`, "Ask which day is meant.");
   const ready = await priced(input, buyer, desk, card, false);
   if ("problem" in ready) return ready;
-  const { lines, leaving, rates } = ready;
+  const { lines, leaving, rates, kind } = ready;
   const total = roundMoney(lines.reduce((sum, line) => sum + line.total, 0));
   if (total > MAX_MONEY) return problem("wrong_quantity", "This total is too large.", "Ask for the quantities and prices again.");
   const { parts } = ready.shelf;
@@ -46,7 +47,7 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
   card.total = { label: "Total", value: money(total, currency) };
   return {
     payload: {
-      person_id: buyer?.id ?? null, date: input.date, for_day: forDay, price_kind: input.price_kind, note, total,
+      person_id: buyer?.id ?? null, date: input.date, for_day: forDay, price_kind: kind, note, total,
       items: lines.map((line) => ({
         id: line.product.id, name: line.product.name, qty: line.qty, unit: line.unit, base_qty: line.base, price: line.price, discount: line.discount, net: line.total,
         ...(line.set === undefined ? {} : { set: line.set }),
@@ -62,7 +63,7 @@ export async function order(input: OrderInput, desk: Desk): Promise<WorkedOut | 
   const card = emptyCard("Save this order?", buyer.name);
   const made = await offer(input, buyer, input.deliver_on, "Wanted on", card, desk);
   if ("problem" in made) return made;
-  return { payload: made.payload, card, short: made.short, facts: { customer: buyer.name, price_kind: input.price_kind, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short.map(({ name, qty: lack, unit }) => `${name}: ${qty(lack)} ${unit} short`), stock_and_balance: "do not change until you give the goods" } };
+  return { payload: made.payload, card, short: made.short, facts: { customer: buyer.name, price_kind: made.payload.price_kind, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short.map(({ name, qty: lack, unit }) => `${name}: ${qty(lack)} ${unit} short`), stock_and_balance: "do not change until you give the goods" } };
 }
 
 export async function quotation(input: QuotationInput, desk: Desk): Promise<WorkedOut | Problem> {
@@ -93,6 +94,20 @@ function shortProblem(no: number, short: readonly ShortLine[]): Problem {
   if (short.length > rows.length) rows.push(`And ${short.length - rows.length} more products.`);
   return problem("too_little", `Order ${no} cannot be delivered yet. ${rows.join(" ")} Add or correct the stock first, or cancel this order and write a new one.`,
     "No card was made. Say what is ordered, in stock and missing for each product, and the two ways. Do not ask about the payment, and never sell the goods with another tool. If the goods went out with a bill already, that bill can be linked.");
+}
+
+/** The delivery cannot change to a rate that these goods do not have. */
+const onlyOne = (name: string, kind: "retail" | "wholesale", goods: { retail: number | null; wholesale: number | null } | null, what: "product" | "set" = "product"): Problem =>
+  goods === null || rateFor(goods, kind) === null ? noRate(name, what)
+    : problem("one_rate", `${name} has only a ${otherKind(kind)} rate. Deliver this order at its own rate.`, "Say so, and send as_ordered. For the other rate it has to be saved on the product first.");
+/** Can this delivery also go out at the other rate? Only when everything on it has that rate. */
+async function otherRate(old: Order, products: ReadonlyMap<string, Product>, desk: Desk): Promise<boolean> {
+  const [now, other] = [old.price_kind, otherKind(old.price_kind)];
+  const sets = old.items.some((line) => line.set !== undefined) ? await desk.shop.sets() : [];
+  return old.items.every((line) => {
+    const goods = line.set === undefined ? products.get(line.product_id) : sets.find((set) => set.id === line.set!.id);
+    return goods !== undefined && rateFor(goods, other)?.kind === other && now !== other;
+  });
 }
 
 /** Delivered is a sale with the prices of the order; cancelled only closes it. */
@@ -181,7 +196,7 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
       const set = line.set;
       if (!set || portions.has(line)) continue;
       const rate = sets.find(s => s.id === set.id)?.[kind];
-      if (rate == null) return problem("no_price", `No ${kind} rate for ${set.name}.`, "Ask for the missing set price.");
+      if (!rate) return onlyOne(set.name, kind, sets.find(s => s.id === set.id) ?? null, "set");
       const rows = old.items.filter(i => i.set?.no === set.no);
       const prices = shares(rate, rows.map(i => {
         const p = products.get(i.product_id)!;
@@ -198,7 +213,7 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     let price = share ? roundMoney(share.total / count) : line.price;
     if (changing && !set) {
       const rate = product[kind];
-      if (rate === null) return problem("no_price", `No ${kind} rate for ${product.name}.`, "Ask for the missing rate. Never switch silently.");
+      if (!rate) return onlyOne(product.name, kind, product);
       price = roundMoney(rate * line.base_qty / count);
     }
     const picked = choices.filter(c => c.product_id === product_id);
@@ -224,7 +239,7 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     if (stock?.thaans?.length && new Set(stock.thaans).size !== stock.thaans.length) {
       return problem("wrong_stock", "A thaan was selected twice.", "Choose each thaan once.");
     }
-    items.push({ product_id, qty: count, unit, price, discount, fixed: true, stock,
+    items.push({ product_id, qty: count, unit, price, discount, fixed: true, agreed: true, stock,
       ...(set === undefined ? {} : { as_set: { ...set, total: net, ...share } }) });
   }
   const made = await sale({
@@ -232,7 +247,10 @@ export async function orderStatus(input: OrderStatusInput, desk: Desk): Promise<
     method: input.method, due_on: null, date: input.date, note: old.note, of_order: true, items,
   }, desk);
   if ("problem" in made) return made;
-  const card: Card = { ...made.card, delivery: { order: old.no, rate: kind }, title: "Deliver this order?", lines: [{ label: "Order", value: String(old.no) }, ...made.card.lines] };
+  // written before the rate was taken away: the order keeps what was agreed, and the card says so
+  const bare = [...new Set(old.items.filter((line) => line.set === undefined && rateFor(products.get(line.product_id)!, kind) === null).map((line) => line.name))];
+  if (bare.length > 0) made.card.warnings.push(`${few(bare)}: no rate is saved on the product now. The rate of the order is used.`);
+  const card: Card = { ...made.card, delivery: { order: old.no, rate: kind, ...(await otherRate(old, products, desk) ? {} : { fixed: true }) }, title: "Deliver this order?", lines: [{ label: "Order", value: String(old.no) }, ...made.card.lines] };
   return { payload: { order_no: old.no, status: "delivered", delivery_rate: kind, sale: made.payload }, card,
     facts: { order_no: old.no, becomes: "a sale, when you press Allow", ...made.facts } };
 }

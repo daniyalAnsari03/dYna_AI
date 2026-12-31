@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useState, type ReactNode } from "react";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Icon from "@/components/ui/icons";
@@ -43,12 +44,12 @@ export function NewProduct({ currency, busy, setBusy }: Saving) {
   const words = data ?? NO_WORDS;
   const head = (
     <div>
-      <Sub>How do you sell it?</Sub>
+      <Sub>{t("How do you sell it?")}</Sub>
       <Seg<Kind>
-        label="How do you sell it?"
+        label={t("How do you sell it?")}
         value={kind}
         onPick={setKind}
-        items={[{ key: "size", label: "By size" }, { key: "length", label: phone ? "Gaz, metre" : "By gaz or metre" }, { key: "none", label: "No size" }]}
+        items={[{ key: "size", label: t("By size") }, { key: "length", label: phone ? t("Gaz, metre") : t("By gaz or metre") }, { key: "none", label: t("No size") }]}
       />
     </div>
   );
@@ -77,7 +78,7 @@ function StyleForm({ style, kind, words, head, start, onShared, currency, busy, 
   const fresh = style === null;
   const byLength = draft.kind === "length";
   const unit = draft.unit.trim() || "unit";
-  const per = byLength ? ` for 1 ${unit}` : " price";
+  const per = byLength ? t` for 1 ${unit}` : t(" price");
 
   const set = (part: Partial<StyleDraft>) => {
     setError(null);
@@ -113,49 +114,49 @@ function StyleForm({ style, kind, words, head, start, onShared, currency, busy, 
       >
         {head}
         <div className="flex gap-3">
-          <TextField label="Name" value={draft.name} maxLength={80} autoFocus={!phone && fresh} onChange={(name) => set({ name })} />
-          <PickField label="Category" value={draft.category} words={words.categories} maxLength={60} onChange={(category) => set({ category })} />
+          <TextField label={t("Name")} value={draft.name} maxLength={80} autoFocus={!phone && fresh} onChange={(name) => set({ name })} />
+          <PickField label={t("Category")} value={draft.category} words={words.categories} maxLength={60} onChange={(category) => set({ category })} />
         </div>
         {byLength && fresh && <UnitChips unit={draft.unit} words={words.units} onPick={(next) => set({ unit: next })} />}
         {byLength && <LengthBox draft={draft} unit={unit} onChange={set} />}
         <div className="flex gap-3 max-lg:flex-wrap [&>div]:max-lg:min-w-[calc(50%-6px)]">
-          <NumberField label={`Retail${per}`} value={draft.retail} after={currency} onChange={(retail) => set({ retail })} />
-          <NumberField label={`Wholesale${per}`} value={draft.wholesale} after={currency} onChange={(wholesale) => set({ wholesale })} />
-          {fresh && <NumberField label={`Purchase rate${byLength ? ` for 1 ${unit}` : ""}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />}
+          <NumberField label={t`Retail${per}`} value={draft.retail} after={currency} onChange={(retail) => set({ retail })} />
+          <NumberField label={t`Wholesale${per}`} value={draft.wholesale} after={currency} onChange={(wholesale) => set({ wholesale })} />
+          {fresh && <NumberField label={t`Purchase rate${byLength ? t` for 1 ${unit}` : ""}`} value={draft.cost} after={currency} onChange={(cost) => set({ cost })} />}
         </div>
         <WordChips
-          title="Colours"
-          own="Write a colour"
+          title={t("Colours")}
+          own={t("Write a colour")}
           maxLength={24}
           dots
           words={joined(words.colours, COLOURS)}
           chosen={draft.colours}
-          onChange={(colours) => (colours.length > MAX_COLOURS ? setError(`One product can have ${MAX_COLOURS} colours.`) : set({ colours }))}
+          onChange={(colours) => (colours.length > MAX_COLOURS ? setError(t`One product can have ${MAX_COLOURS} colours.`) : set({ colours }))}
         />
         {draft.kind === "size" && (
-          <SizeChips sizes={draft.sizes} words={words.sizes} onChange={(sizes) => (sizes.length > MAX_SIZES ? setError(`One product can have ${MAX_SIZES} sizes.`) : set({ sizes }))} />
+          <SizeChips sizes={draft.sizes} words={words.sizes} onChange={(sizes) => (sizes.length > MAX_SIZES ? setError(t`One product can have ${MAX_SIZES} sizes.`) : set({ sizes }))} />
         )}
         {fresh && draft.kind === "size" && draft.sizes.length > 0 && (
           <div>
-            <Sub>Stock now</Sub>
+            <Sub>{t("Stock now")}</Sub>
             <VariantGrid mode="edit" sizes={draft.sizes} colours={draft.colours} cells={draft.cells} onChange={cell} numbers={count} />
           </div>
         )}
         {fresh && byLength && (
           <div>
-            <Sub>Stock now</Sub>
+            <Sub>{t("Stock now")}</Sub>
             <LengthStock colours={draft.colours} unit={unit} cells={draft.cells} onChange={cell} />
           </div>
         )}
-        <TextField label="About it, if you want" value={draft.about ?? ""} maxLength={500} onChange={(about) => set({ about })} />
+        <TextField label={t("About it, if you want")} value={draft.about ?? ""} maxLength={500} onChange={(about) => set({ about })} />
         {draft.sizes.length > 1 && <SizePrices draft={draft} currency={currency} onChange={(prices) => set({ prices })} />}
         <ErrorLine>{error}</ErrorLine>
         <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-          {busy ? "Saving…" : fresh ? "Save product" : "Save changes"}
+          {busy ? t("Saving…") : fresh ? t("Save product") : t("Save changes")}
         </button>
         {!fresh && (
           <button type="button" disabled={busy} onClick={() => setConfirm(archiveState(style))} className={`${GHOST_BTN} w-full shrink-0 !text-bad`}>
-            <Icon name="trash" size={16} /> Remove from list
+            <Icon name="trash" size={16} />{" "}{t("Remove from list")}
           </button>
         )}
       </form>
@@ -165,18 +166,18 @@ function StyleForm({ style, kind, words, head, start, onShared, currency, busy, 
 }
 
 function UnitChips({ unit, words, onPick }: { unit: string; words: readonly string[]; onPick: (unit: string) => void }) {
-  const ready = ["Gaz", "Metre"];
+  const ready = [t("Gaz"), t("Metre")];
   const chips = holds(ready, unit) || unit === "" ? ready : [...ready, unit];
   return (
-    <div role="group" aria-label="Unit">
-      <Sub>Unit</Sub>
+    <div role="group" aria-label={t("Unit")}>
+      <Sub>{t("Unit")}</Sub>
       <div className="flex flex-wrap gap-2">
         {chips.map((word) => (
           <Chip key={word} on={same(word, unit)} onClick={() => onPick(holds(ready, word) ? word.toLowerCase() : word)}>
             {word}
           </Chip>
         ))}
-        <OwnField label="Write a unit" maxLength={30} onAdd={(typed) => onPick(ownWord(typed, [...words, "gaz", "metre"]))} />
+        <OwnField label={t("Write a unit")} maxLength={30} onAdd={(typed) => onPick(ownWord(typed, [...words, "gaz", "metre"]))} />
       </div>
     </div>
   );
@@ -194,22 +195,22 @@ function LengthBox({ draft, unit, onChange }: { draft: StyleDraft; unit: string;
       {other !== null && (
         <button type="button" role="switch" aria-checked={draft.both} onClick={() => onChange({ both: !draft.both })} className={press}>
           <span className="min-w-0 flex-1">
-            <span className="block font-medium">Also sell in {other.name}</span>
-            <span className={small}>{isMetre(unit) ? `1 metre = ${amount(1 / GAZ)} gaz` : `1 gaz = ${GAZ} metre`}. dYna changes it for you.</span>
+            <span className="block font-medium">{t("Also sell in")}{" "}{other.name}</span>
+            <span className={small}>{isMetre(unit) ? t`1 metre = ${amount(1 / GAZ)} gaz` : t`1 gaz = ${GAZ} metre`}{t(". dYna changes it for you.")}</span>
           </span>
           <Switch on={draft.both} size="md" />
         </button>
       )}
       {thaan ? (
         <div className={line}>
-          <span className="flex-1 font-medium">1 thaan has</span>
-          <SmallBox label="1 thaan has" value={draft.thaan} after={unit} autoFocus onChange={(value) => onChange({ thaan: value })} />
+          <span className="flex-1 font-medium">{t("1 thaan has")}</span>
+          <SmallBox label={t("1 thaan has")} value={draft.thaan} after={unit} autoFocus onChange={(value) => onChange({ thaan: value })} />
         </div>
       ) : (
         <button type="button" onClick={() => setThaan(true)} className={press}>
           <span className="min-w-0 flex-1">
-            <span className="block font-medium">{draft.thaan.trim() === "" ? "Add a full thaan" : `1 thaan = ${draft.thaan} ${unit}`}</span>
-            <span className={small}>For buying and selling a full thaan</span>
+            <span className="block font-medium">{draft.thaan.trim() === "" ? t("Add a full thaan") : t`1 thaan = ${draft.thaan} ${unit}`}</span>
+            <span className={small}>{t("For buying and selling a full thaan")}</span>
           </span>
           <Icon name="pencil" size={16} className="text-text-secondary" />
         </button>
@@ -248,10 +249,10 @@ function LengthStock({ colours, unit, cells, stock, onChange }: { colours: reado
           <div key={key} className="flex items-center gap-2.5 border-t border-row-line px-4 py-2 first:border-t-0">
             <Dot colour={colour} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{colour ?? "All"}</span>
+              <span className="block truncate font-medium">{colour ?? t("All")}</span>
               {stock !== undefined && <span className="block text-[12.5px] text-text-secondary">{stock.get(key)}</span>}
             </span>
-            <SmallBox label={`Stock of ${colour ?? "this cloth"}`} value={cells[key] ?? ""} after={unit} onChange={(text) => onChange(key, text)} />
+            <SmallBox label={t`Stock of ${colour ?? t("this cloth")}`} value={cells[key] ?? ""} after={unit} onChange={(text) => onChange(key, text)} />
           </div>
         );
       })}
@@ -263,8 +264,8 @@ function LengthStock({ colours, unit, cells, stock, onChange }: { colours: reado
 function SizeChips({ sizes, words, onChange }: { sizes: string[]; words: readonly string[]; onChange: (sizes: string[]) => void }) {
   const ready = SIZE_SETS.flatMap((set) => set.sizes);
   return (
-    <div role="group" aria-label="Sizes">
-      <Sub>Sizes</Sub>
+    <div role="group" aria-label={t("Sizes")}>
+      <Sub>{t("Sizes")}</Sub>
       <div className="mb-2 flex flex-wrap gap-2">
         {SIZE_SETS.map((set) => (
           <Chip
@@ -279,12 +280,12 @@ function SizeChips({ sizes, words, onChange }: { sizes: string[]; words: readonl
       </div>
       <div className="flex flex-wrap gap-2">
         {sizes.map((size) => (
-          <Chip key={size} on x label={`Remove ${size}`} onClick={() => onChange(sizes.filter((item) => item !== size))}>
+          <Chip key={size} on x label={t`Remove ${size}`} onClick={() => onChange(sizes.filter((item) => item !== size))}>
             {size}
           </Chip>
         ))}
         <OwnField
-          label="Write a size"
+          label={t("Write a size")}
           maxLength={12}
           onAdd={(typed) => {
             const size = ownWord(typed, [...words, ...ready]);
@@ -302,14 +303,14 @@ function SizePrices({ draft, currency, onChange }: { draft: StyleDraft; currency
   const prices = draft.prices.filter((row) => holds(draft.sizes, row.size));
   const free = draft.sizes.filter((size) => !prices.some((row) => same(row.size, size)));
   const now = prices.find((row) => row.size === open);
-  const text = (row: StyleDraft["prices"][number]) => [row.retail, row.wholesale && `${row.wholesale} wholesale`].filter(Boolean).join(", ");
+  const text = (row: StyleDraft["prices"][number]) => [row.retail, row.wholesale && t`${row.wholesale} wholesale`].filter(Boolean).join(", ");
   const put = (part: { retail?: string; wholesale?: string }) => onChange(draft.prices.map((row) => (row.size === open ? { ...row, ...part } : row)));
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         {free.length > 0 && (
           <PopMenu
-            label="Other price for a size"
+            label={t("Other price for a size")}
             align="start"
             width={180}
             maxHeight={300}
@@ -322,7 +323,7 @@ function SizePrices({ draft, currency, onChange }: { draft: StyleDraft; currency
               },
             }))}
           >
-            <Icon name="plus" size={15} /> Other price for a size
+            <Icon name="plus" size={15} />{" "}{t("Other price for a size")}
           </PopMenu>
         )}
         {prices.map((row) => (
@@ -330,7 +331,7 @@ function SizePrices({ draft, currency, onChange }: { draft: StyleDraft; currency
             <button type="button" onClick={() => setOpen(row.size)} className="ui-focus rounded tabular-nums">
               <span className="font-medium">{row.size}</span> {text(row)} {text(row) !== "" && currency}
             </button>
-            <button type="button" aria-label={`Remove the price of ${row.size}`} onClick={() => onChange(prices.filter((item) => item !== row))} className="ui-focus rounded text-text-secondary hover:text-text">
+            <button type="button" aria-label={t`Remove the price of ${row.size}`} onClick={() => onChange(prices.filter((item) => item !== row))} className="ui-focus rounded text-text-secondary hover:text-text">
               <Icon name="close" size={13} />
             </button>
           </span>
@@ -338,8 +339,8 @@ function SizePrices({ draft, currency, onChange }: { draft: StyleDraft; currency
       </div>
       {now !== undefined && (
         <div className="flex gap-3">
-          <NumberField key={`r-${now.size}`} label={`Retail rate of ${now.size}`} value={now.retail} after={currency} autoFocus onChange={(retail) => put({ retail })} />
-          <NumberField key={`w-${now.size}`} label={`Wholesale of ${now.size}`} value={now.wholesale} after={currency} onChange={(wholesale) => put({ wholesale })} />
+          <NumberField key={`r-${now.size}`} label={t`Retail rate of ${now.size}`} value={now.retail} after={currency} autoFocus onChange={(retail) => put({ retail })} />
+          <NumberField key={`w-${now.size}`} label={t`Wholesale of ${now.size}`} value={now.wholesale} after={currency} onChange={(wholesale) => put({ wholesale })} />
         </div>
       )}
     </div>
@@ -351,14 +352,14 @@ function archiveState(style: Style): ConfirmState {
   const id = crypto.randomUUID();
   const left = stockOf(style);
   return {
-    title: `Remove ${style.name} from the list?`,
-    body: `${left > 0 ? `${amount(left)} ${baseUnit(style)} are still in stock. They will not be counted now.` : "It will not show in your products."} All its sizes and colours go too. The old history stays.`,
-    confirmLabel: "Remove",
+    title: t`Remove ${style.name} from the list?`,
+    body: t`${left > 0 ? t`${amount(left)} ${baseUnit(style)} are still in stock. They will not be counted now.` : t("It will not show in your products.")} All its sizes and colours go too. The old history stays.`,
+    confirmLabel: t("Remove"),
     run: async () => {
       try {
         const { card } = await archiveStyle(id, style.id);
         stockChanged();
-        say(card.saved ?? "Saved");
+        say(card.saved === null ? t("Saved") : said(card.saved));
         closeDialog();
       } catch (reason) {
         throw new ApiError(businessErrorMessage(reason), 409);
@@ -390,11 +391,11 @@ export function StyleDetails({ style: first, leader, places, currency }: { style
   const both = grid && style.colours.length > 1;
   const differ = new Set(known).size > 1;
   const actions = [
-    { icon: "box", title: "Goods came or went", sub: "Write it in the table", go: () => openDialog({ kind: "style-stock", style }) },
-    { icon: "check", title: "Count the stock", sub: "Write how much is really there", go: () => openDialog({ kind: "style-count", style }) },
-    ...(places ? [{ icon: "arrowRight" as const, title: "Move goods", sub: "To another place", go: () => openDialog({ kind: "move-goods", product: null, from: null }) }] : []),
-    { icon: "pencil", title: "Change", sub: "Name, colours, sizes, prices", go: () => openDialog({ kind: "style-form", style }) },
-    { icon: "clock", title: "Stock history", sub: "The last 90 days", go: () => openDialog({ kind: "style-history", style }) },
+    { icon: "box", title: t("Goods came or went"), sub: t("Write it in the table"), go: () => openDialog({ kind: "style-stock", style }) },
+    { icon: "check", title: t("Count the stock"), sub: t("Write how much is really there"), go: () => openDialog({ kind: "style-count", style }) },
+    ...(places ? [{ icon: "arrowRight" as const, title: t("Move goods"), sub: t("To another place"), go: () => openDialog({ kind: "move-goods", product: null, from: null }) }] : []),
+    { icon: "pencil", title: t("Change"), sub: t("Name, colours, sizes, prices"), go: () => openDialog({ kind: "style-form", style }) },
+    { icon: "clock", title: t("Stock history"), sub: t("The last 90 days"), go: () => openDialog({ kind: "style-history", style }) },
   ] as const;
   return (
     <>
@@ -405,21 +406,21 @@ export function StyleDetails({ style: first, leader, places, currency }: { style
           <HeldBox style={style} parts={parts} />
         </>
       ) : (
-        <StockTable rows={inOrder(style)} parts={parts} head={style.colours.length > 0 ? "Colour" : "Size"} nameOf={(row) => row.colour ?? row.size ?? row.name} total currency={currency} />
+        <StockTable rows={inOrder(style)} parts={parts} head={style.colours.length > 0 ? t("Colour") : t("Size")} nameOf={(row) => row.colour ?? row.size ?? row.name} total currency={currency} />
       )}
       <RateBox product={{ base_unit: unit, units, retail: style.retail, wholesale: style.wholesale }} others={style.size_prices} currency={currency} />
       {leader && <DivideNote rows={style.rows} parts={parts} id={style.id} name={style.name} />}
       <Facts
         rows={[
-          ...(away === "" ? [] : [["With other shops", away] as const]),
+          ...(away === "" ? [] : [[t("With other shops"), away] as const]),
           // the table has the colours only; this is the size they all have
-          ...(style.sizes.length === 1 && style.colours.length > 0 ? [["Size", style.sizes[0]!] as const] : []),
-          ...(unit === "piece" ? [] : [["Unit", unit] as const]),
-          ...units.map((item) => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`] as const),
-          ...(style.category === null ? [] : [["Category", style.category] as const]),
-          ...(style.description ? [["About it", style.description] as const] : []),
-          ...(both && known.length > 0 && !differ ? [["Purchase rate", known[0]!] as const] : []),
-          ...(out.length === 0 ? [] : [["Out of stock", <span key="out" className="text-bad">{out.slice(0, 8).join(", ")}{out.length > 8 && ` and ${out.length - 8} more`}</span>] as const]),
+          ...(style.sizes.length === 1 && style.colours.length > 0 ? [[t("Size"), style.sizes[0]!] as const] : []),
+          ...(unit === "piece" ? [] : [[t("Unit"), unit] as const]),
+          ...units.map((item) => [t`1 ${item.name}`, `${amount(item.contains)} ${unit}`] as const),
+          ...(style.category === null ? [] : [[t("Category"), style.category] as const]),
+          ...(style.description ? [[t("About it"), style.description] as const] : []),
+          ...(both && known.length > 0 && !differ ? [[t("Purchase rate"), known[0]!] as const] : []),
+          ...(out.length === 0 ? [] : [[t("Out of stock"), <span key="out" className="text-bad">{out.slice(0, 8).join(", ")}{out.length > 8 && t` and ${out.length - 8} more`}</span>] as const]),
         ]}
       />
       <ErrorLine>{error ?? noStock}</ErrorLine>
@@ -450,19 +451,19 @@ const Facts = ({ rows }: Parameters<typeof Lines>[0]) => (rows.length === 0 ? nu
 function HeldBox({ style, parts }: { style: Style; parts: StockParts | null }) {
   const held = inOrder(style).flatMap((row) => {
     const part = parts?.[row.id];
-    return part === undefined || part.held <= 0 ? [] : [[partText(row), `${amount(part.held)} in orders, ${amount(freeOf(row, part))} free to sell`] as const];
+    return part === undefined || part.held <= 0 ? [] : [[partText(row), t`${amount(part.held)} in orders, ${amount(freeOf(row, part))} free to sell`] as const];
   });
   return held.length === 0 ? null : <Lines rows={held} />;
 }
 
 export function StyleHistory({ style }: { style: Style }) {
   const { data, error } = useLoaded(style.id, () => styleHistory(style.id));
-  if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  if (data === null) return error === null ? <p role="status" className="text-text-secondary">{t("Loading…")}</p> : <ErrorLine>{error}</ErrorLine>;
   return (
     <>
-      <p className="text-text-secondary">Stock history of the last 90 days</p>
+      <p className="text-text-secondary">{t("Stock history of the last 90 days")}</p>
       {data.rows.length === 0 ? (
-        <p className="leading-[1.5]">Nothing changed in these days.</p>
+        <p className="leading-[1.5]">{t("Nothing changed in these days.")}</p>
       ) : (
         <div className={`${BOX} shrink-0`}>
           <DataTable columns={data.columns} rows={data.rows} label={data.title} />
@@ -470,7 +471,7 @@ export function StyleHistory({ style }: { style: Style }) {
       )}
       {data.total > data.rows.length && (
         <p className="text-[12.5px] text-text-secondary">
-          The newest {data.rows.length} of {data.total} changes
+          {t("The newest")}{" "}{data.rows.length}{" "}{t("of")}{" "}{data.total}{" "}{t("changes")}
         </p>
       )}
     </>
@@ -481,14 +482,14 @@ export function StyleHistory({ style }: { style: Style }) {
 function Amounts({ style, unit, cells, onChange }: { style: Style; unit: string; cells: Record<string, string>; onChange: (key: string, text: string) => void }) {
   const base = baseUnit(style);
   if (style.sizes.length > 0) return <VariantGrid mode="edit" sizes={style.sizes} colours={style.colours} stock={stockMap(style)} cells={cells} onChange={onChange} numbers={count} />;
-  const left = new Map(style.rows.map((row) => [cellKey(row.colour, row.size), `${amount(row.stock)} ${base} in dYna`]));
+  const left = new Map(style.rows.map((row) => [cellKey(row.colour, row.size), t`${amount(row.stock)} ${base} in dYna`]));
   return <LengthStock colours={style.colours} unit={unit} cells={cells} stock={left} onChange={onChange} />;
 }
 
 function UnitPick({ style, unit, onPick }: { style: Style; unit: string; onPick: (unit: string) => void }) {
   const units = unitsOf(style.rows[0] ?? { base_unit: "piece", units: [] });
   if (units.length < 2) return null;
-  return <Seg label="Unit" value={unit} onPick={onPick} items={units.map((item) => ({ key: item.name, label: item.name }))} />;
+  return <Seg label={t("Unit")} value={unit} onPick={onPick} items={units.map((item) => ({ key: item.name, label: item.name }))} />;
 }
 
 /** Goods of one style that came in or went out without a sale. */
@@ -504,8 +505,8 @@ export function StyleStockForm({ style, currency, busy, setBusy }: Saving & { st
     const read = readCells(style, cells);
     const price = typedNumber(cost);
     if ("mistake" in read) return setError(read.mistake);
-    if (read.items.length === 0) return setError(about.comes ? "Write how many came." : "Write how many went.");
-    if (Number.isNaN(price)) return setError("Purchase rate: write only a number.");
+    if (read.items.length === 0) return setError(about.comes ? t("Write how many came.") : t("Write how many went."));
+    if (Number.isNaN(price)) return setError(t("Purchase rate: write only a number."));
     const body = { items: read.items, unit, reason, cost: reason === "received" ? price : null, note: note.trim() || null };
     void save(body, (id) => changeStyleStock(id, style.id, body));
   };
@@ -519,14 +520,14 @@ export function StyleStockForm({ style, currency, busy, setBusy }: Saving & { st
       }}
     >
       <ChoiceField
-        label="What happened"
+        label={t("What happened")}
         value={about.label}
         width={300}
         choices={REASONS.map((item) => ({ label: item.label, hint: item.text, on: item.reason === reason, pick: () => setReason(item.reason) }))}
       />
       <UnitPick style={style} unit={unit} onPick={setUnit} />
       <div>
-        <Sub>{about.comes ? "How many came" : "How many went"}</Sub>
+        <Sub>{about.comes ? t("How many came") : t("How many went")}</Sub>
         <Amounts
           style={style}
           unit={unit}
@@ -537,11 +538,11 @@ export function StyleStockForm({ style, currency, busy, setBusy }: Saving & { st
           }}
         />
       </div>
-      {reason === "received" && <NumberField label={`Purchase rate per ${unit}`} value={cost} after={currency} onChange={setCost} />}
-      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+      {reason === "received" && <NumberField label={t`Purchase rate per ${unit}`} value={cost} after={currency} onChange={setCost} />}
+      <TextField label={t("Note")} value={note} maxLength={300} onChange={setNote} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-        {busy ? "Saving…" : "Save"}
+        {busy ? t("Saving…") : t("Save")}
       </button>
     </form>
   );
@@ -555,7 +556,7 @@ export function StyleCountForm({ style, busy, setBusy }: Saving & { style: Style
   const submit = () => {
     const read = readCells(style, cells, true);
     if ("mistake" in read) return setError(read.mistake);
-    if (read.items.length === 0) return setError("Write how many you counted.");
+    if (read.items.length === 0) return setError(t("Write how many you counted."));
     void save({ ...read, unit }, (id) => countStyle(id, style.id, { items: read.items, unit }));
   };
   if (asking.question !== null) return <ThaanPicker asking={asking} busy={busy} />;
@@ -567,8 +568,8 @@ export function StyleCountForm({ style, busy, setBusy }: Saving & { style: Style
         if (!busy) submit();
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">Write how many are really there. An empty box stays as it is, 0 means nothing is left.</p>
-      {awayOf(style) !== "" && <p className="leading-[1.5] text-text-secondary">With other shops: {awayOf(style)}. Count them too.</p>}
+      <p className="leading-[1.5] text-text-secondary">{t("Write how many are really there. An empty box stays as it is, 0 means nothing is left.")}</p>
+      {awayOf(style) !== "" && <p className="leading-[1.5] text-text-secondary">{t("With other shops:")}{" "}{awayOf(style)}{t(". Count them too.")}</p>}
       <UnitPick style={style} unit={unit} onPick={setUnit} />
       <Amounts
         style={style}
@@ -581,7 +582,7 @@ export function StyleCountForm({ style, busy, setBusy }: Saving & { style: Style
       />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-        {busy ? "Saving…" : "Save count"}
+        {busy ? t("Saving…") : t("Save count")}
       </button>
     </form>
   );

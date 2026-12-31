@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Icon from "@/components/ui/icons";
@@ -9,9 +10,10 @@ import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged, useStockVersion } from "@/lib/businessChats";
 import { closeDialog, openDialog, say } from "@/lib/businessDialogs";
 import {
-  addSet, addWords, archiveSet, blockOf, blocksOf, blockSizes, blockUnits, canOf, canText, editSet, listSets, newWords, readSetForm, setColours, setFacts,
+  addSet, addWords, archiveSet, blockOf, blocksOf, blockSizes, blockUnits, canOf, canText, editSet, listSets, newWords, readSetForm, setColours, setFacts, setRate,
   type GoodsSet, type SetBlock, type SetPick,
 } from "@/lib/businessSets";
+import { rateFor } from "@/lib/businessRates";
 import { coloursOf, isStyle, joined, listGoods, ownWord, type Goods } from "@/lib/businessStyles";
 import { amount, cash } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -20,7 +22,7 @@ import { NumberField, TextField, useSaver } from "./forms";
 import { BOX, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 import { Finder } from "./SaleForms";
 import { SmallBox } from "./StyleForms";
-import { AddMore, goodsRow, LineBox, SmallMenu, UnitSeg } from "./StyleLines";
+import { AddMore, goodsRow, LineBox, RateText, SmallMenu, UnitSeg } from "./StyleLines";
 import { useLoaded } from "./useLoaded";
 import { Dot, halfWritten, Lines, OwnField } from "./variantParts";
 
@@ -34,20 +36,24 @@ export function useSets(on: boolean) {
   return useLoaded(`sets-${on}-${version}`, () => (on ? listSets() : Promise.resolve([])));
 }
 
+const setHint = (set: GoodsSet, kind: "retail" | "wholesale", currency: string) => {
+  const rate = rateFor(set, kind);
+  return rate === null ? undefined : cash(rate.rate, currency);
+};
 /** "Add set": the list opens at once. A shop without sets has no button. */
 export function AddSet({ sets, kind, currency, onPick }: { sets: readonly GoodsSet[]; kind: "retail" | "wholesale"; currency: string; onPick: (set: GoodsSet) => void }) {
   if (sets.length === 0) return null;
   return (
     <span className="block min-w-0 flex-1 [&>*]:w-full">
       <PopMenu
-        label="Add set"
+        label={t("Add set")}
         align="start"
         width={260}
         maxHeight={320}
         triggerClassName={`${GHOST_BTN} w-full`}
-        items={sets.map((set) => ({ label: set.name, hint: set[kind] === null ? undefined : cash(set[kind], currency), onSelect: () => onPick(set) }))}
+        items={sets.map((set) => ({ label: set.name, hint: setHint(set, kind, currency), onSelect: () => onPick(set) }))}
       >
-        <Icon name="plus" size={16} /> Add set
+        <Icon name="plus" size={16} />{" "}{t("Add set")}
       </PopMenu>
     </span>
   );
@@ -61,22 +67,22 @@ export function SetLines({ picks, setPicks, kind, currency }: { picks: readonly 
         const { set, colour } = pick;
         const change = (next: Partial<SetPick>) => setPicks((now) => now.map((row, index) => (index === at ? { ...row, ...next } : row)));
         const left = canOf(pick)?.count;
-        const sub = [set.pieces === null ? set.text : `${amount(set.pieces)} piece in 1 set`, left === undefined ? null : `${amount(left)} ${colour === null ? "" : `${colour} `}${left === 1 ? "set" : "sets"} left`];
+        const sub = [set.pieces === null ? set.text : t`${amount(set.pieces)} piece in 1 set`, left === undefined ? null : t`${amount(left)} ${colour === null ? "" : `${colour} `}${left === 1 ? "set" : "sets"} left`];
         return (
           <LineBox key={`${set.id}-${at}`} name={set.name} colours={setColours(set)} sub={sub.filter((part) => part !== null).join(", ")} onRemove={() => setPicks((now) => now.filter((_, index) => index !== at))}>
             <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5">
               {set.can.some((row) => row.colour !== null) && (
                 <SmallMenu
-                  label="Colour"
+                  label={t("Colour")}
                   dots
                   value={colour}
                   className="min-w-[130px] flex-1"
-                  words={set.can.map((row) => ({ word: row.colour!, hint: row.count === 0 ? "Out" : `${amount(row.count)} left` }))}
+                  words={set.can.map((row) => ({ word: row.colour!, hint: row.count === 0 ? t("Out") : t`${amount(row.count)} left` }))}
                   onPick={(word) => change({ colour: word })}
                 />
               )}
-              <SmallBox label={`${set.name}, how many sets`} value={pick.qty} after="set" className="w-[104px] max-lg:w-auto max-lg:min-w-[96px] max-lg:flex-1" onChange={(qty) => change({ qty })} />
-              <SmallBox label={`${set.name}, price for 1 set`} value={pick.price} placeholder={set[kind] === null ? undefined : amount(set[kind])} after={currency} className="w-[140px] max-lg:w-auto max-lg:min-w-[120px] max-lg:flex-1" onChange={(price) => change({ price })} />
+              <SmallBox label={t`${set.name}, how many sets`} value={pick.qty} after="set" className="w-[104px] max-lg:w-auto max-lg:min-w-[96px] max-lg:flex-1" onChange={(qty) => change({ qty })} />
+              <RateText rate={setRate(pick, kind)} unit="set" currency={currency} />
             </div>
           </LineBox>
         );
@@ -90,7 +96,7 @@ export function SetLines({ picks, setPicks, kind, currency }: { picks: readonly 
 /** A new set, or one that is there. */
 export function SetForm({ set, ...rest }: Saving & { set: GoodsSet | null }) {
   const { data, error } = useLoaded(`set-${set?.id ?? "new"}`, () => (set === null ? Promise.resolve([]) : blocksOf(set)));
-  if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  if (data === null) return error === null ? <p role="status" className="text-text-secondary">{t("Loading…")}</p> : <ErrorLine>{error}</ErrorLine>;
   return <SetFields set={set} first={data} {...rest} />;
 }
 
@@ -131,10 +137,10 @@ function SetFields({ set, first, currency, busy, setBusy }: Saving & { set: Good
           else setError(half);
         }}
       >
-        <TextField label="Name of the set" value={name} maxLength={80} onChange={setName} />
+        <TextField label={t("Name of the set")} value={name} maxLength={80} onChange={setName} />
         <div>
-          <p className="mb-1.5 font-medium">What is in 1 set</p>
-          {gone.length > 0 && <p className="mb-2 leading-[1.5] text-text-secondary">No longer in your shop, so not in the set: {[...new Set(gone)].join(", ")}</p>}
+          <p className="mb-1.5 font-medium">{t("What is in 1 set")}</p>
+          {gone.length > 0 && <p className="mb-2 leading-[1.5] text-text-secondary">{t("No longer in your shop, so not in the set:")}{" "}{[...new Set(gone)].join(", ")}</p>}
           {blocks.length > 0 && (
             <div className={`${BOX} mb-3`}>
               {blocks.map((block, at) => (
@@ -142,10 +148,10 @@ function SetFields({ set, first, currency, busy, setBusy }: Saving & { set: Good
               ))}
             </div>
           )}
-          <AddMore first={blocks.length === 0} label="Add another product to this set">
+          <AddMore first={blocks.length === 0} label={t("Add another product to this set")}>
             {(close) => (
               <Finder<Goods>
-                label={blocks.length === 0 ? "Product" : "Another product"}
+                label={blocks.length === 0 ? t("Product") : t("Another product")}
                 autoFocus={blocks.length > 0}
                 find={async (query) => (await listGoods({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
                 row={(item) => goodsRow(item, item.retail)}
@@ -154,30 +160,30 @@ function SetFields({ set, first, currency, busy, setBusy }: Saving & { set: Good
                   setError(null);
                   setBlocks((now) => [...now, blockOf(item)]);
                 }}
-                none="No product was found."
+                none={t("No product was found.")}
               />
             )}
           </AddMore>
         </div>
         <div className="flex gap-3">
-          <NumberField label="Retail for 1 set" value={retail} after={currency} onChange={setRetail} />
-          <NumberField label="Wholesale for 1 set" value={wholesale} after={currency} onChange={setWholesale} />
+          <NumberField label={t("Retail for 1 set")} value={retail} after={currency} onChange={setRetail} />
+          <NumberField label={t("Wholesale for 1 set")} value={wholesale} after={currency} onChange={setWholesale} />
         </div>
         {facts.can.length > 0 && (
           <Lines
             rows={[
-              ...(facts.singly === null ? [] : [[facts.pieces === null ? (phone ? "One by one" : "The same goods one by one") : phone ? "One by one" : `The same ${amount(facts.pieces)} pieces one by one`, cash(facts.singly, currency)] as const]),
-              [phone ? "Sets in stock" : "Sets you can sell now", canText(facts.can)],
+              ...(facts.singly === null ? [] : [[facts.pieces === null ? (phone ? t("One by one") : t("The same goods one by one")) : phone ? t("One by one") : t`The same ${amount(facts.pieces)} pieces one by one`, cash(facts.singly, currency)] as const]),
+              [phone ? t("Sets in stock") : t("Sets you can sell now"), canText(facts.can)],
             ]}
           />
         )}
         <ErrorLine>{error}</ErrorLine>
         <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-          {busy ? "Saving…" : set === null ? "Save set" : "Save changes"}
+          {busy ? t("Saving…") : set === null ? t("Save set") : t("Save changes")}
         </button>
         {set !== null && (
           <button type="button" disabled={busy} onClick={() => setConfirm(archiveState(set))} className={`${GHOST_BTN} w-full shrink-0 !text-bad`}>
-            <Icon name="trash" size={16} /> Remove this set
+            <Icon name="trash" size={16} />{" "}{t("Remove this set")}
           </button>
         )}
       </form>
@@ -201,7 +207,7 @@ function Block({ block, onChange, onRemove }: { block: SetBlock; onChange: (next
       <legend className="sr-only">{goods.name}</legend>
       <div className="flex items-center justify-between gap-3 pb-2">
         <p className="min-w-0 font-medium [overflow-wrap:anywhere]"><Named name={goods.name} colours={coloursOf(goods)} /></p>
-        <button type="button" aria-label={`Remove ${goods.name}`} onClick={onRemove} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
+        <button type="button" aria-label={t`Remove ${goods.name}`} onClick={onRemove} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
           <Icon name="close" size={17} />
         </button>
       </div>
@@ -209,20 +215,20 @@ function Block({ block, onChange, onRemove }: { block: SetBlock; onChange: (next
         {styled && goods.colours.length > 0 && (
           <span className="block w-[150px] shrink-0 max-lg:w-full">
             <PopMenu
-              label={`Colour of ${goods.name}: ${colour || "Any colour"}`}
+              label={t`Colour of ${goods.name}: ${colour || t("Any colour")}`}
               align="start"
               width={210}
               maxHeight={300}
               triggerClassName="ui-focus flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-[9px] border border-input-line bg-input px-3 text-left max-lg:h-11"
               items={[
-                { label: "Any colour", checked: colour === "", onSelect: () => onChange({ colour: "" }) },
+                { label: t("Any colour"), checked: colour === "", onSelect: () => onChange({ colour: "" }) },
                 ...joined(goods.colours, colour === "" ? [] : [colour]).map((word) => ({ label: word, icon: <Dot colour={word} />, checked: word === colour, onSelect: () => onChange({ colour: word }) })),
-                { label: "Write your own", icon: <Icon name="pencil" size={15} />, onSelect: () => setWriting(true) },
+                { label: t("Write your own"), icon: <Icon name="pencil" size={15} />, onSelect: () => setWriting(true) },
               ]}
             >
               <span className={`flex min-w-0 items-center gap-2 ${colour === "" ? "text-text-secondary" : ""}`}>
                 <Dot colour={colour} />
-                <span className="truncate">{colour || "Any colour"}</span>
+                <span className="truncate">{colour || t("Any colour")}</span>
               </span>
               <Icon name="chevronDown" size={15} className="shrink-0 text-text-secondary" />
             </PopMenu>
@@ -230,11 +236,11 @@ function Block({ block, onChange, onRemove }: { block: SetBlock; onChange: (next
         )}
         {sizes.map((size) =>
           size === null ? (
-            <SmallBox key="" label={`${goods.name}, how many`} value={qty[""] ?? ""} after={units.length > 1 ? undefined : block.unit} className="w-[116px] max-lg:w-auto max-lg:min-w-[96px] max-lg:flex-1" onChange={(text) => type(null, text)} />
+            <SmallBox key="" label={t`${goods.name}, how many`} value={qty[""] ?? ""} after={units.length > 1 ? undefined : block.unit} className="w-[116px] max-lg:w-auto max-lg:min-w-[96px] max-lg:flex-1" onChange={(text) => type(null, text)} />
           ) : (
             <span key={size} className="flex w-[58px] flex-col gap-1 text-center text-[12.5px] text-text-secondary">
               <span className="truncate">{size}</span>
-              <SmallBox label={`${goods.name} ${size}, how many`} value={qty[size] ?? ""} placeholder="0" className="w-full text-text [&>input]:text-center !px-1" onChange={(text) => type(size, text)} />
+              <SmallBox label={t`${goods.name} ${size}, how many`} value={qty[size] ?? ""} placeholder="0" className="w-full text-text [&>input]:text-center !px-1" onChange={(text) => type(size, text)} />
             </span>
           ),
         )}
@@ -244,7 +250,7 @@ function Block({ block, onChange, onRemove }: { block: SetBlock; onChange: (next
         <div className="flex flex-wrap gap-2 pt-2.5">
           {writing && (
             <OwnField
-              label="Write a colour"
+              label={t("Write a colour")}
               maxLength={24}
               onAdd={(word) => {
                 onChange({ colour: ownWord(word, goods.colours) });
@@ -252,10 +258,10 @@ function Block({ block, onChange, onRemove }: { block: SetBlock; onChange: (next
               }}
             />
           )}
-          {goods.sizes.length > 0 && <OwnField label="Write a size" maxLength={12} onAdd={(word) => onChange({ sizes: joined(block.sizes, [ownWord(word, goods.sizes)]) })} />}
+          {goods.sizes.length > 0 && <OwnField label={t("Write a size")} maxLength={12} onAdd={(word) => onChange({ sizes: joined(block.sizes, [ownWord(word, goods.sizes)]) })} />}
         </div>
       )}
-      {added.length > 0 && <p className="pt-2 text-[12.5px] leading-[1.45] text-text-secondary">{added.join(", ")} {added.length === 1 ? "is" : "are"} new. dYna adds {added.length === 1 ? "it" : "them"} to {goods.name} too.</p>}
+      {added.length > 0 && <p className="pt-2 text-[12.5px] leading-[1.45] text-text-secondary">{added.join(", ")} {added.length === 1 ? "is" : "are"}{" "}{t("new. dYna adds")}{" "}{added.length === 1 ? "it" : "them"}{" "}{t("to")}{" "}{goods.name}{" "}{t("too.")}</p>}
     </fieldset>
   );
 }
@@ -264,14 +270,14 @@ function archiveState(set: GoodsSet): ConfirmState {
   // one id for this question: a second press does not run twice
   const id = crypto.randomUUID();
   return {
-    title: `Remove ${set.name}?`,
-    body: "Only the set goes away. Its products and the old bills stay.",
-    confirmLabel: "Remove",
+    title: t`Remove ${set.name}?`,
+    body: t("Only the set goes away. Its products and the old bills stay."),
+    confirmLabel: t("Remove"),
     run: async () => {
       try {
         const { card } = await archiveSet(id, set.id);
         stockChanged();
-        say(card.saved ?? "Saved");
+        say(card.saved === null ? t("Saved") : said(card.saved));
         closeDialog();
       } catch (reason) {
         throw new ApiError(businessErrorMessage(reason), 400);
@@ -284,7 +290,7 @@ function archiveState(set: GoodsSet): ConfirmState {
 
 export function SetsTab({ leader, phone, query }: { leader: boolean; phone: boolean; query: string }) {
   const { data, error } = useSets(true);
-  if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  if (data === null) return error === null ? <p role="status" className="text-text-secondary">{t("Loading…")}</p> : <ErrorLine>{error}</ErrorLine>;
   const key = query.trim().toLowerCase();
   const rows = data.filter((set) => set.name.toLowerCase().includes(key));
   if (rows.length === 0) {
@@ -292,11 +298,11 @@ export function SetsTab({ leader, phone, query }: { leader: boolean; phone: bool
       <div className="m-auto flex max-w-[380px] flex-col items-center gap-3.5 pb-16 text-center">
         <IconBox name="box" />
         <p className="leading-[1.5] text-text-secondary">
-          {data.length > 0 ? "No set found." : leader ? "No sets yet. A set is some products with one price, like all sizes of a suit." : "No sets yet. The owner or a manager makes them."}
+          {data.length > 0 ? t("No set found.") : leader ? t("No sets yet. A set is some products with one price, like all sizes of a suit.") : t("No sets yet. The owner or a manager makes them.")}
         </p>
         {data.length === 0 && leader && (
           <button type="button" onClick={() => openDialog({ kind: "set-form", set: null })} className={MAIN_BTN}>
-            <Icon name="plus" size={16} strokeWidth={2} /> New set
+            <Icon name="plus" size={16} strokeWidth={2} />{" "}{t("New set")}
           </button>
         )}
       </div>
@@ -314,7 +320,7 @@ export function SetsTab({ leader, phone, query }: { leader: boolean; phone: bool
                 key={set.id}
                 left={<IconBox name="box" />}
                 title={<Named name={set.name} colours={setColours(set)} />}
-                sub={<>{set.text}<br />{set.can.length === 1 ? `${amount(count)} ${count === 1 ? "set" : "sets"} can be sold now` : `Can sell now: ${canText(set.can)}`}</>}
+                sub={<>{set.text}<br />{set.can.length === 1 ? t`${amount(count)} ${count === 1 ? "set" : "sets"} can be sold now` : t`Can sell now: ${canText(set.can)}`}</>}
                 right={<span className="shrink-0 tabular-nums">{amount(set.retail ?? set.wholesale)}</span>}
                 onClick={open(set)}
               />
@@ -323,7 +329,7 @@ export function SetsTab({ leader, phone, query }: { leader: boolean; phone: bool
         </div>
         {leader && (
           <button type="button" onClick={() => openDialog({ kind: "set-form", set: null })} className={`${GHOST_BTN} shrink-0`}>
-            <Icon name="plus" size={16} /> New set
+            <Icon name="plus" size={16} />{" "}{t("New set")}
           </button>
         )}
       </>
@@ -335,10 +341,10 @@ export function SetsTab({ leader, phone, query }: { leader: boolean; phone: bool
       <table className="w-full border-collapse text-[14px]">
         <thead>
           <tr className="h-9 border-b border-card-line bg-card-strip text-left text-[12.5px] text-text-secondary [&>th]:font-medium">
-            <th scope="col" className="w-[42%] pl-[17px] pr-2.5">Set</th>
-            <th scope="col" className="px-2.5">Can sell now</th>
-            <th scope="col" className="px-2.5 text-right">Retail</th>
-            <th scope="col" className="px-2.5 pr-[17px] text-right">Wholesale</th>
+            <th scope="col" className="w-[42%] pl-[17px] pr-2.5">{t("Set")}</th>
+            <th scope="col" className="px-2.5">{t("Can sell now")}</th>
+            <th scope="col" className="px-2.5 text-right">{t("Retail")}</th>
+            <th scope="col" className="px-2.5 pr-[17px] text-right">{t("Wholesale")}</th>
           </tr>
         </thead>
         <tbody>

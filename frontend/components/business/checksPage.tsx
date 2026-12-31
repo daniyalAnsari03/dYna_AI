@@ -1,5 +1,6 @@
 "use client";
 
+import { t, tAt } from "@/lib/businessWords";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { leads, type MyBusiness } from "@/lib/business";
@@ -32,9 +33,9 @@ export function AskPage() {
 }
 
 const STATES: readonly { key: CheckState; label: string }[] = [
-  { key: "open", label: "To check" },
-  { key: "seen", label: "Seen" },
-  { key: "all", label: "All" },
+  { key: "open", get label() { return t("To check"); } },
+  { key: "seen", get label() { return t("Seen"); } },
+  { key: "all", get label() { return t("All"); } },
 ];
 const EVERYBODY = "all";
 
@@ -64,20 +65,20 @@ function Checks({ business }: { business: MyBusiness }) {
     (row) => row.no,
   );
   const open = (check: Check) => openDialog({ kind: "check", check });
-  const people = [{ key: EVERYBODY, label: "Everybody" }, ...(list?.members ?? []).map((item) => ({ key: item.user_id, label: item.name }))];
+  const people = [{ key: EVERYBODY, label: t("Everybody") }, ...(list?.members ?? []).map((item) => ({ key: item.user_id, label: item.name }))];
   return (
     <>
-      <Head title="Please check" button={null} onClick={() => undefined} />
+      <Head title={t("Please check")} button={null} onClick={() => undefined} />
       {asks.length > 0 && (
-        <section aria-label="Waiting for your OK" className="flex shrink-0 flex-col gap-2.5">
-          <h2 className="font-medium">Waiting for your OK</h2>
+        <section aria-label={t("Waiting for your OK")} className="flex shrink-0 flex-col gap-2.5">
+          <h2 className="font-medium">{t("Waiting for your OK")}</h2>
           <div className={BOX}>
             {asks.map((ask) => (
               <Row
                 key={ask.id}
                 left={<IconBox name="hand" />}
-                title={`${ask.name}: ${[ask.limit === null ? "" : `${cash(ask.cut, currency)} (${percentText(ask.percent)}) less`, ask.owed === null ? "" : `to pay ${cash(ask.owed, currency)}`].filter(Boolean).join(", ")}`}
-                sub={[ask.person ?? "Without a name", ask.total === null ? "" : `total ${ask.total}`].filter(Boolean).join(", ")}
+                title={`${ask.name}: ${[ask.limit === null ? "" : t`${cash(ask.cut, currency)} (${percentText(ask.percent)}) less`, ask.owed === null ? "" : t`to pay ${cash(ask.owed, currency)}`].filter(Boolean).join(", ")}`}
+                sub={[ask.person ?? t("Without a name"), ask.total === null ? "" : t`total ${ask.total}`].filter(Boolean).join(", ")}
                 right={<span className="flex items-center gap-2 text-[13.5px]"><TimeLeft key={ask.until} seconds={ask.left} /><Chevron /></span>}
                 onClick={() => openDialog({ kind: "ask", id: ask.id })}
               />
@@ -86,12 +87,12 @@ function Checks({ business }: { business: MyBusiness }) {
         </section>
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-        <Filter label="State" value={state} options={STATES} onPick={setState} />
-        <Filter label="Time" value={period} options={PERIODS} onPick={setPeriod} />
-        {people.length > 1 && <Filter label="Sold by" value={people.some((item) => item.key === member) ? member : EVERYBODY} options={people} onPick={setMember} />}
+        <Filter label={t("State")} value={state} options={STATES} onPick={setState} />
+        <Filter label={t("Time")} value={period} options={PERIODS} onPick={setPeriod} />
+        {people.length > 1 && <Filter label={t("Sold by")} value={people.some((item) => item.key === member) ? member : EVERYBODY} options={people} onPick={setMember} />}
         {list !== null && list.total > 0 && (
           <p className="ml-auto text-[13px] tabular-nums text-text-secondary max-lg:ml-0 max-lg:basis-full">
-            Together {cash(list.cut, currency)} below the normal price
+            {t("Together")}{" "}{cash(list.cut, currency)}{" "}{t("below the normal price")}
           </p>
         )}
       </div>
@@ -99,7 +100,7 @@ function Checks({ business }: { business: MyBusiness }) {
       {list === null ? (
         error === null && <Lines />
       ) : list.total === 0 ? (
-        <Empty icon="check" text={state === "open" ? "Nothing to check. Sales below the normal price will show here." : "No sale found."} button={null} onClick={() => undefined} />
+        <Empty icon="check" text={state === "open" ? t("Nothing to check. Sales below the normal price will show here.") : t("No sale found.")} button={null} onClick={() => undefined} />
       ) : (
         <>
           {phone ? (
@@ -108,8 +109,8 @@ function Checks({ business }: { business: MyBusiness }) {
                 <Row
                   key={row.no}
                   left={<IconBox name="sale" />}
-                  title={`${row.by}: ${row.cut === null ? "—" : `${cash(row.cut, currency)} less`}`}
-                  sub={`Sale ${row.no}, ${dayLabel(row.day)}`}
+                  title={`${row.by}: ${row.cut === null ? "—" : t`${cash(row.cut, currency)} less`}`}
+                  sub={t`Sale ${row.no}, ${dayLabel(row.day)}`}
                   right={
                     <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
                       {row.percent === null ? "" : percentText(row.percent)}
@@ -122,7 +123,7 @@ function Checks({ business }: { business: MyBusiness }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Sale" }, { label: "Day" }, { label: "Sold by" }, { label: "Customer" }, { label: "Total", number: true }, { label: "Less", number: true }, { label: "Percent", number: true }, { label: "State", number: true }]}
+              columns={[{ label: t("Sale") }, { label: tAt("Day", "list") }, { label: t("Sold by") }, { label: t("Customer") }, { label: t("Total"), number: true }, { label: t("Less"), number: true }, { label: t("Percent"), number: true }, { label: t("State"), number: true }]}
               rows={list.rows.map((row) => ({
                 key: row.no,
                 open: () => open(row),
@@ -130,7 +131,7 @@ function Checks({ business }: { business: MyBusiness }) {
                   row.no,
                   <span key="day" className="whitespace-nowrap">{dayLabel(row.day)}</span>,
                   row.by,
-                  row.person ?? "Without a name",
+                  row.person ?? t("Without a name"),
                   amount(row.total),
                   amount(row.cut),
                   row.percent === null ? "—" : percentText(row.percent),
@@ -147,10 +148,10 @@ function Checks({ business }: { business: MyBusiness }) {
 }
 
 function Mark({ check }: { check: Check }) {
-  if (check.cancelled) return <Pill tone="bad">Cancelled</Pill>;
-  if (check.loss !== null) return <Pill tone="bad">Below purchase rate</Pill>;
-  if (check.approver !== null) return <Pill>Allowed</Pill>;
-  return check.seen_at === null ? null : <Pill>Seen</Pill>;
+  if (check.cancelled) return <Pill tone="bad">{t("Cancelled")}</Pill>;
+  if (check.loss !== null) return <Pill tone="bad">{t("Below purchase rate")}</Pill>;
+  if (check.approver !== null) return <Pill>{t("Allowed")}</Pill>;
+  return check.seen_at === null ? null : <Pill>{t("Seen")}</Pill>;
 }
 
 /** One sale to look at: what was given away, by whom, and "Seen". */
@@ -163,7 +164,7 @@ export function CheckDetails({ check, currency, busy, setBusy }: { check: Check;
     setError(null);
     try {
       const done = await closeCheck(check.no, note.trim() || null);
-      say(done.first ? "Saved as seen" : `${done.seen_by} has seen it before`);
+      say(done.first ? t("Saved as seen") : t`${done.seen_by} has seen it before`);
       stockChanged();
       closeDialog();
     } catch (reason) {
@@ -180,34 +181,34 @@ export function CheckDetails({ check, currency, busy, setBusy }: { check: Check;
         if (!busy && !seen) void save();
       }}
     >
-      {check.loss !== null && <p className="font-medium leading-[1.5] text-bad">This sale is {cash(check.loss, currency)} below the purchase rate.</p>}
+      {check.loss !== null && <p className="font-medium leading-[1.5] text-bad">{t("This sale is")}{" "}{cash(check.loss, currency)}{" "}{t("below the purchase rate.")}</p>}
       <Facts
         rows={[
-          ["Day", dayLabel(check.day)],
-          ["Sold by", check.by],
-          ["Customer", check.person ?? "Without a name"],
-          ["Total", cash(check.total, currency)],
-          ...(check.cut === null ? [] : [["Below the normal price", `${cash(check.cut, currency)}${check.percent === null ? "" : ` (${percentText(check.percent)})`}`] as [string, string]]),
-          ...(check.approver === null ? [] : [["Allowed by", check.approver] as [string, string]]),
-          ...(check.cancelled ? [["State", "Cancelled"] as [string, string]] : []),
-          ...(seen ? [["Seen by", check.seen_by ?? "—"] as [string, string]] : []),
-          ...(check.note === null ? [] : [["Note", check.note] as [string, string]]),
+          [t("Day"), dayLabel(check.day)],
+          [t("Sold by"), check.by],
+          [t("Customer"), check.person ?? t("Without a name")],
+          [t("Total"), cash(check.total, currency)],
+          ...(check.cut === null ? [] : [[t("Below the normal price"), `${cash(check.cut, currency)}${check.percent === null ? "" : ` (${percentText(check.percent)})`}`] as [string, string]]),
+          ...(check.approver === null ? [] : [[t("Allowed by"), check.approver] as [string, string]]),
+          ...(check.cancelled ? [[t("State"), t("Cancelled")] as [string, string]] : []),
+          ...(seen ? [[t("Seen by"), check.seen_by ?? "—"] as [string, string]] : []),
+          ...(check.note === null ? [] : [[t("Note"), check.note] as [string, string]]),
         ]}
       />
       {!seen && (
         <label className="block">
-          <span className={LABEL}>Note (if you want)</span>
+          <span className={LABEL}>{t("Note (if you want)")}</span>
           <input className="ui-field max-lg:!text-[16px]" value={note} maxLength={300} autoComplete="off" onChange={(event) => setNote(event.target.value)} />
         </label>
       )}
       <ErrorLine>{error}</ErrorLine>
       <div className="flex shrink-0 justify-end gap-2.5">
         <button type="button" disabled={busy} onClick={() => openDialog({ kind: "sale", no: check.no })} className={`${GHOST_BTN} max-lg:flex-1`}>
-          Open the sale
+          {t("Open the sale")}
         </button>
         {!seen && (
           <button type="submit" disabled={busy} className={`${MAIN_BTN} max-lg:flex-1`}>
-            {busy ? "Saving…" : "Seen"}
+            {busy ? t("Saving…") : t("Seen")}
           </button>
         )}
       </div>

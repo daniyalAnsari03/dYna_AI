@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, type ReactNode } from "react";
 import { EASE_OUT } from "@/components/ui/Modal";
+import { tInBusiness } from "@/lib/businessWords";
 
 /** The drawer from the left of a phone; the page behind it is dimmed. */
 export default function PhoneDrawer({
@@ -39,7 +40,7 @@ export default function PhoneDrawer({
         >
           <motion.button
             type="button"
-            aria-label="Close sidebar"
+            aria-label={tInBusiness("Close sidebar")}
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: reducedMotion ? 0.01 : 0.36, ease: EASE_OUT } }}

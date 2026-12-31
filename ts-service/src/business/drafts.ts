@@ -5,6 +5,7 @@ import type { Inputs } from "./inputs.js";
 import { money } from "./rules/money.js";
 import { isProblem, problem, type Problem } from "./problems.js";
 import { BusinessProblem, type Draft, type DraftKind, type DraftState, type Mine, type ShopDoor } from "./store.js";
+import { RATE_PROBLEMS } from "./rules/rates.js";
 import { cutWarning, okFor, type NeedsOk } from "./watch.js";
 import { workOut, type Desk, type Extra } from "./workOut.js";
 import { FileProblem, readWorkbook, type Sheet } from "./workbook.js";
@@ -47,6 +48,8 @@ export type Files = { download(path: string): Promise<Buffer> };
 
 /** Whose card it is, for the words about prices. */
 export type Reader = Pick<Mine, "shop" | "me">;
+/** Cards whose prices come from the product: looked at once more before they are saved. */
+const PRICED: readonly DraftKind[] = ["sale", "order", "quotation", "given_sold", "exchange"];
 const SELLS: readonly DraftKind[] = ["sale", "given_sold", "order_status", "exchange"];
 /** Read from what is stored with the card, so it is the same after Allow and whenever the chat is opened again. */
 export function billOf({ kind, state, result, card }: Pick<Draft, "kind" | "state" | "result" | "card">, currency: string): ShownCard["bill"] {
@@ -149,6 +152,12 @@ export class Cards {
 
   async allow(id: string, hash: string): Promise<Decision> {
     try {
+      const open = await this.shop.draft(id);
+      if (open.state === "open" && PRICED.includes(open.kind)) {
+        // the rate was taken away since, or the card is from the time when a price could be typed
+        const now = await this.try(open.kind, open.input as never);
+        if (now !== null && RATE_PROBLEMS.includes(now.problem)) return { outcome: "failed", say: now.say };
+      }
       const draft = shownCard(await this.shop.saveDraft(id, hash), this.mine);
       return { outcome: draft.state === "saved" ? "saved" : "closed", card: draft };
     } catch (error) {

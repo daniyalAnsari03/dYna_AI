@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import { send, zone, type Card, type ShownCard } from "./businessWork";
 
@@ -52,7 +53,7 @@ export const setLimit = (userId: string, limit: number | null) => send<unknown>(
 /** "9:41" */
 export const clock = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, "0")}`;
 export const percentText = (value: number) => `${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
-export const limitText = (limit: number | null) => (limit === null ? "No limit" : limit === 0 ? "No discount" : `Up to ${percentText(limit)} discount`);
+export const limitText = (limit: number | null) => (limit === null ? t("No limit") : limit === 0 ? t("No discount") : t`Up to ${percentText(limit)} discount`);
 /** What can still be done with a card. */
 export const canAsk = (ok: NeedsOk | null | undefined) => ok?.state === "needed" || ok?.state === "late";
 export const mustWait = (ok: NeedsOk | null | undefined) => canAsk(ok) || ok?.state === "waiting" || ok?.state === "refused";

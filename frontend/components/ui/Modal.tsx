@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { tInBusiness } from "@/lib/businessWords";
 
 /** ease-out cubic, the one curve of the approved motion */
 export const EASE_OUT = [0.215, 0.61, 0.355, 1] as const;
@@ -179,7 +180,7 @@ function ModalBox({
       <motion.button
         type="button"
         tabIndex={-1}
-        aria-label="Close"
+        aria-label={tInBusiness("Close")}
         className={`absolute inset-0 ${sheet ? "bg-m-dim" : "bg-dim"}`}
         initial={{ opacity: sheet || !dim ? 0 : 1 }}
         animate={{ opacity: dim ? 1 : 0, transition: enter }}

@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { useSyncExternalStore } from "react";
 import type { IconName } from "@/components/ui/icons";
 import { tsRequest } from "./api";
@@ -31,16 +32,16 @@ export const readNotice = (id: string | null) => send<unknown>("/business/notice
 export const noticeSettings = (changes: NoticeChanges = {}) => send<NoticeSettings>("/business/notices/settings", "PUT", { timezone: zone(), ...changes });
 
 export const KIND: Record<NoticeKind, { icon: IconName; label: string; sub?: string; watch?: true }> = {
-  ask: { icon: "hand", label: "Somebody asks for an OK", sub: "Every question rings on its own" },
-  answer: { icon: "hand", label: "Answer to my question", sub: "Allowed, not allowed, or time over" },
-  cheap_sale: { icon: "check", label: "Sale below the normal price", watch: true },
-  stock: { icon: "box", label: "Stock is low or finished" },
-  sale_undone: { icon: "sale", label: "Sale cancelled or goods back" },
-  joined: { icon: "users", label: "New person in the team" },
-  summary: { icon: "clock", label: "Night summary", sub: "Sales, profit and credit of the day" },
-  udhaar_old: { icon: "cash", label: "Old unpaid bills of customers", sub: "After the promised day, or after 30 days" },
-  supplier_due: { icon: "truck", label: "Supplier payment is old", sub: "After 30 days" },
-  sale: { icon: "sale", label: "Every sale" },
+  ask: { icon: "hand", get label() { return t("Somebody asks for an OK"); }, get sub() { return t("Every question rings on its own"); } },
+  answer: { icon: "hand", get label() { return t("Answer to my question"); }, get sub() { return t("Allowed, not allowed, or time over"); } },
+  cheap_sale: { icon: "check", get label() { return t("Sale below the normal price"); }, watch: true },
+  stock: { icon: "box", get label() { return t("Stock is low or finished"); } },
+  sale_undone: { icon: "sale", get label() { return t("Sale cancelled or goods back"); } },
+  joined: { icon: "users", get label() { return t("New person in the team"); } },
+  summary: { icon: "clock", get label() { return t("Night summary"); }, get sub() { return t("Sales, profit and credit of the day"); } },
+  udhaar_old: { icon: "cash", get label() { return t("Old unpaid bills of customers"); }, get sub() { return t("After the promised day, or after 30 days"); } },
+  supplier_due: { icon: "truck", get label() { return t("Supplier payment is old"); }, get sub() { return t("After 30 days"); } },
+  sale: { icon: "sale", get label() { return t("Every sale"); } },
 };
 /** Cheap sales only exist while the price check is on; questions can also be about udhaar. */
 export const kindsOf = ({ kinds }: Pick<NoticeSettings, "kinds">, sections: readonly Section[]) =>
@@ -52,7 +53,7 @@ export function byDay(rows: readonly Notice[], now = new Date()): { day: string;
   const days: { day: string; rows: Notice[] }[] = [];
   for (const row of rows) {
     const date = new Date(row.at);
-    const day = date.toDateString() === now.toDateString() ? "Today" : date.toDateString() === yesterday ? "Yesterday"
+    const day = date.toDateString() === now.toDateString() ? t("Today") : date.toDateString() === yesterday ? t("Yesterday")
       : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
     if (days.at(-1)?.day === day) days.at(-1)!.rows.push(row);
     else days.push({ day, rows: [row] });

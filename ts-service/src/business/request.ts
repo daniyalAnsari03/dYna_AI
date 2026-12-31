@@ -2,6 +2,7 @@ import { inFull, sameBones } from "./rules/shortWords.js";
 import { z } from "zod";
 import { COMMON, wasCounted } from "./mentions.js";
 import { dayAsked, goodsIn, NO_DAY, noneNamed, ORDER, SALE, strangeGoods } from "./orderTalk.js";
+import { onlyRate } from "./oneRate.js";
 import { paperOf } from "./paper.js";
 import { isProblem, problem, type Problem } from "./problems.js";
 import type { Run } from "./registry.js";
@@ -347,13 +348,16 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
     const said = run.kept !== null && !now.wholesale && !now.retail ? run.kept
       : priceKind({ work: request.texts }, read) ?? (only === undefined ? null : only.wholesale ? "wholesale" : "retail") ?? (back ? priceKind({ work: run.heard }, read) : null) ?? ((request.file && sent !== "not_said") || own ? sent : null);
     // both words in one message and no choice of the model: it is still open
-    if (said === null || (sent === "not_said" && now.wholesale && now.retail)) need("price_kind");
-    else if (sent !== "not_said" && sent !== said) {
+    const open = said === null || (sent === "not_said" && now.wholesale && now.retail);
+    // goods with one rate leave nothing to choose
+    const only_one = open ? await onlyRate(run, input) : null;
+    if (open && only_one === null) need("price_kind");
+    else if (!open && sent !== "not_said" && sent !== said) {
       const stop = doubt(`rate ${sent}`, problem("other_rate", `The card would be ${sent}, and ${run.kept === said ? "the open card is" : "the newest words about it say"} ${said}. No card was made.`,
         `Read the messages again. Call the tool with ${said}, or with ${sent} again when the person really changed it.`));
       if (stop !== null) return stop;
     }
-    input.price_kind = sent === "not_said" ? said ?? "retail" : sent;
+    input.price_kind = only_one ?? (sent === "not_said" ? said ?? "retail" : sent);
   }
 
   if (typeof input.payment === "string") {

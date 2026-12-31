@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import { downloadFile, readFile, send as sendWith, type ShownCard } from "./businessWork";
 
@@ -87,11 +88,11 @@ export type Ledger = {
 export type Page<T> = { total: number; rows: T[] };
 
 export const METHODS = [
-  { method: "cash", label: "Cash" },
-  { method: "bank", label: "Bank" },
+  { method: "cash", get label() { return t("Cash"); } },
+  { method: "bank", get label() { return t("Bank"); } },
   { method: "easypaisa", label: "Easypaisa" },
   { method: "jazzcash", label: "JazzCash" },
-  { method: "cheque", label: "Cheque" },
+  { method: "cheque", get label() { return t("Cheque"); } },
 ] as const;
 export type Method = (typeof METHODS)[number]["method"];
 export type SaleForm = {

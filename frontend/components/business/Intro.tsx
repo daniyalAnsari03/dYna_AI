@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MobileBar } from "@/components/shell/MobilePage";
@@ -9,21 +10,21 @@ import IntroScene from "./IntroScene";
 import { desk, MIDDLE, PHONE, type IntroLayout } from "./introWire";
 import { BOX, BusinessDialog, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
-const TITLE_LINES = ["Your team works.", "AI keeps", "the records."];
-const ABOUT = "Invite your whole team to one shop. They write what they sold, bought or paid, and AI updates your stock and cash. Nothing is saved until someone presses Allow.";
+const titleLines = () => [t("Your team works."), t("AI keeps"), t("the records.")];
+const about = () => t("Invite your whole team to one shop. They write what they sold, bought or paid, and AI updates your stock and cash. Nothing is saved until someone presses Allow.");
 const TEAM: readonly { icon: IconName; title: string; sub: string }[] = [
-  { icon: "chat", title: "Front desk", sub: "Reads your message and calls the right helper" },
-  { icon: "sale", title: "Sales", sub: "Writes sales, credit and orders" },
-  { icon: "box", title: "Stock", sub: "Knows what is left and what is finishing" },
-  { icon: "truck", title: "Buying", sub: "Reads supplier bills, even from a photo" },
-  { icon: "cash", title: "Accounts", sub: "Keeps cash, bank, expenses and salaries" },
-  { icon: "chart", title: "Reports", sub: "Shows profit, makes Excel and PDF files" },
+  { icon: "chat", get title() { return t("Front desk"); }, get sub() { return t("Reads your message and calls the right helper"); } },
+  { icon: "sale", get title() { return t("Sales"); }, get sub() { return t("Writes sales, credit and orders"); } },
+  { icon: "box", get title() { return t("Stock"); }, get sub() { return t("Knows what is left and what is finishing"); } },
+  { icon: "truck", get title() { return t("Buying"); }, get sub() { return t("Reads supplier bills, even from a photo"); } },
+  { icon: "cash", get title() { return t("Accounts"); }, get sub() { return t("Keeps cash, bank, expenses and salaries"); } },
+  { icon: "chart", get title() { return t("Reports"); }, get sub() { return t("Shows profit, makes Excel and PDF files"); } },
 ];
 
 /** The name of the product; it is also the way back to dYna. */
 function BackName({ className }: { className: string }) {
   return (
-    <Link href="/new" aria-label="dYna Business, back to dYna" className={`ui-focus rounded font-serif text-[26px] leading-none text-text ${className}`}>
+    <Link href="/new" aria-label={t("dYna Business, back to dYna")} className={`ui-focus rounded font-serif text-[26px] leading-none text-text ${className}`}>
       d<span className="text-logo">Y</span>na Business
     </Link>
   );
@@ -85,16 +86,16 @@ export default function Intro() {
   const phone = useIsPhone();
   const [more, setMore] = useState(false);
   const how = (
-    <BusinessDialog open={more} title="How it works" onClose={() => setMore(false)}>
+    <BusinessDialog open={more} title={t("How it works")} onClose={() => setMore(false)}>
       <p className="leading-[1.5] text-text-secondary">
-        Write what happened, or send a photo of a bill. The right helper gets it ready. Nothing is saved until you press Allow.
+        {t("Write what happened, or send a photo of a bill. The right helper gets it ready. Nothing is saved until you press Allow.")}
       </p>
       <div className={`${BOX} w-full shrink-0 text-left`}>
         {TEAM.map((one) => (
           <Row key={one.title} left={<IconBox name={one.icon} />} title={one.title} sub={one.sub} />
         ))}
       </div>
-      <p className="leading-[1.5] text-text-secondary">Only you and your team can see your shop.</p>
+      <p className="leading-[1.5] text-text-secondary">{t("Only you and your team can see your shop.")}</p>
     </BusinessDialog>
   );
 
@@ -106,18 +107,18 @@ export default function Intro() {
         </MobileBar>
         <main className="m-sheet flex flex-col overflow-hidden">
           <div className="shrink-0 px-[18px] pt-7">
-            <Title lines={["Your team works.", "AI keeps the records."]} className="text-[clamp(33px,9.8vw,44px)] leading-[1.04]" />
+            <Title lines={[t("Your team works."), t("AI keeps the records.")]} className="text-[clamp(33px,9.8vw,44px)] leading-[1.04]" />
             <p data-rise className="mt-3 text-[15px] leading-[1.5] text-text-secondary">
-              {ABOUT}
+              {about()}
             </p>
           </div>
           <Stage layoutFor={onPhone} className="relative mt-3 min-h-0 flex-1" />
           <div data-rise className="relative flex shrink-0 gap-2 px-[18px] pb-[max(20px,env(safe-area-inset-bottom))] pt-3">
             <Link href="/business/setup" className={`${MAIN_BTN} min-w-0 flex-1 !px-2 !text-[14.5px]`}>
-              Set up your shop
+              {t("Set up your shop")}
             </Link>
             <button type="button" onClick={() => setMore(true)} className={`${GHOST_BTN} min-w-0 flex-1 !bg-card !px-2 !text-[14.5px]`}>
-              See how it works
+              {t("See how it works")}
             </button>
           </div>
         </main>
@@ -132,16 +133,16 @@ export default function Intro() {
       <main>
         <Stage layoutFor={desk} className="absolute inset-0">
           <div className="absolute left-[56px] top-[312px] w-[560px]">
-            <Title lines={TITLE_LINES} className="text-[82px] leading-[1.04]" />
+            <Title lines={titleLines()} className="text-[82px] leading-[1.04]" />
             <p data-rise className="mb-8 mt-[26px] max-w-[500px] text-pretty text-[19px] leading-[1.55] text-text-secondary">
-              {ABOUT}
+              {about()}
             </p>
             <div data-rise className="flex gap-2.5">
               <Link href="/business/setup" className={`${MAIN_BTN} !h-[50px] !rounded-xl !px-7 !text-[16px]`}>
-                Set up your shop
+                {t("Set up your shop")}
               </Link>
               <button type="button" onClick={() => setMore(true)} className={`${GHOST_BTN} !h-[50px] !rounded-xl !px-7 !text-[16px]`}>
-                See how it works
+                {t("See how it works")}
               </button>
             </div>
           </div>

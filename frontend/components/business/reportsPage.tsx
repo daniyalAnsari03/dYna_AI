@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import Icon from "@/components/ui/icons";
@@ -35,23 +36,23 @@ export const ReportsPage = () => <WithBusiness>{(business) => (reportsOf(busines
 type Choice = { key: string; label: string };
 const GROUPS: Partial<Record<ReportName, readonly Choice[]>> = {
   profit: [
-    { key: "none", label: "Total" }, { key: "day", label: "By day" }, { key: "month", label: "By month" },
-    { key: "product", label: "By product" }, { key: "category", label: "By category" }, { key: "customer", label: "By customer" },
+    { key: "none", get label() { return t("Total"); } }, { key: "day", get label() { return t("By day"); } }, { key: "month", get label() { return t("By month"); } },
+    { key: "product", get label() { return t("By product"); } }, { key: "category", get label() { return t("By category"); } }, { key: "customer", get label() { return t("By customer"); } },
   ],
   sales: [
-    { key: "day", label: "By day" }, { key: "month", label: "By month" }, { key: "product", label: "By product" },
-    { key: "category", label: "By category" }, { key: "customer", label: "By customer" }, { key: "salesman", label: "By salesman" },
+    { key: "day", get label() { return t("By day"); } }, { key: "month", get label() { return t("By month"); } }, { key: "product", get label() { return t("By product"); } },
+    { key: "category", get label() { return t("By category"); } }, { key: "customer", get label() { return t("By customer"); } }, { key: "salesman", get label() { return t("By salesman"); } },
   ],
 };
 /** Only for a shop with sizes and colours. */
-const PARTS: readonly Choice[] = [{ key: "size", label: "By size" }, { key: "colour", label: "By colour" }, { key: "part", label: "By size and colour" }];
-const SIZED: Partial<Record<ReportName, readonly Choice[]>> = { profit: PARTS, sales: [...PARTS, { key: "set", label: "By set" }] };
-const DUES: readonly Choice[] = [{ key: "collect", label: "Customers have to pay you" }, { key: "pay", label: "You have to pay suppliers" }];
-const AGES: readonly Choice[] = [{ key: "0", label: "Any age" }, { key: "30", label: "Older than 30 days" }, { key: "60", label: "Older than 60 days" }];
-const STOCK: readonly Choice[] = [{ key: "value", label: "Value of stock" }, { key: "not_selling", label: "Not selling" }, { key: "running_out", label: "Finishing soon" }];
+const PARTS: readonly Choice[] = [{ key: "size", get label() { return t("By size"); } }, { key: "colour", get label() { return t("By colour"); } }, { key: "part", get label() { return t("By size and colour"); } }];
+const SIZED: Partial<Record<ReportName, readonly Choice[]>> = { profit: PARTS, sales: [...PARTS, { key: "set", get label() { return t("By set"); } }] };
+const DUES: readonly Choice[] = [{ key: "collect", get label() { return t("Customers have to pay you"); } }, { key: "pay", get label() { return t("You have to pay suppliers"); } }];
+const AGES: readonly Choice[] = [{ key: "0", get label() { return t("Any age"); } }, { key: "30", get label() { return t("Older than 30 days"); } }, { key: "60", get label() { return t("Older than 60 days"); } }];
+const STOCK: readonly Choice[] = [{ key: "value", get label() { return t("Value of stock"); } }, { key: "not_selling", get label() { return t("Not selling"); } }, { key: "running_out", get label() { return t("Finishing soon"); } }];
 const WAITS: Record<string, readonly Choice[]> = {
-  not_selling: [{ key: "30", label: "For 30 days" }, { key: "60", label: "For 60 days" }, { key: "90", label: "For 90 days" }],
-  running_out: [{ key: "7", label: "Within 7 days" }, { key: "14", label: "Within 14 days" }, { key: "30", label: "Within 30 days" }],
+  not_selling: [{ key: "30", get label() { return t("For 30 days"); } }, { key: "60", get label() { return t("For 60 days"); } }, { key: "90", get label() { return t("For 90 days"); } }],
+  running_out: [{ key: "7", get label() { return t("Within 7 days"); } }, { key: "14", get label() { return t("Within 14 days"); } }, { key: "30", get label() { return t("Within 30 days"); } }],
 };
 
 function Reports({ business }: { business: MyBusiness }) {
@@ -86,7 +87,7 @@ function Reports({ business }: { business: MyBusiness }) {
 
   return (
     <>
-      <h1 className={`${TITLE} shrink-0 max-lg:sr-only`}>Reports</h1>
+      <h1 className={`${TITLE} shrink-0 max-lg:sr-only`}>{t("Reports")}</h1>
       {!phone && (
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           {reports.map((item) => (
@@ -97,28 +98,28 @@ function Reports({ business }: { business: MyBusiness }) {
         </div>
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-        {phone && <Filter label="Report" value={name} options={reports} onPick={pick} />}
-        {timed && <Filter label="Time" value={time} options={TIMES} onPick={setTime} />}
-        {groups !== undefined && <Filter label="Show by" value={by} options={groups} onPick={(key) => setGroup((now) => ({ ...now, [name]: key }))} />}
+        {phone && <Filter label={t("Report")} value={name} options={reports} onPick={pick} />}
+        {timed && <Filter label={t("Time")} value={time} options={TIMES} onPick={setTime} />}
+        {groups !== undefined && <Filter label={t("Show by")} value={by} options={groups} onPick={(key) => setGroup((now) => ({ ...now, [name]: key }))} />}
         {name === "dues" && (
           <>
-            <Filter label="Money" value={dues} options={DUES} onPick={setDues} />
-            <Filter label="Age" value={age} options={AGES} onPick={setAge} />
+            <Filter label={t("Money")} value={dues} options={DUES} onPick={setDues} />
+            <Filter label={t("Age")} value={age} options={AGES} onPick={setAge} />
           </>
         )}
-        {name === "stock" && <Filter label="Question" value={stock} options={STOCK} onPick={setStock} />}
+        {name === "stock" && <Filter label={t("Question")} value={stock} options={STOCK} onPick={setStock} />}
         {name === "stock" && WAITS[stock] !== undefined && (
-          <Filter label="Days" value={wait[stock]!} options={WAITS[stock]} onPick={(key) => setWait((now) => ({ ...now, [stock]: key }))} />
+          <Filter label={t("Days")} value={wait[stock]!} options={WAITS[stock]} onPick={(key) => setWait((now) => ({ ...now, [stock]: key }))} />
         )}
       </div>
       {timed && time === "own" && (
         <div className="flex max-w-[440px] shrink-0 gap-3">
-          <DayField label="From" value={own.from} max={today()} onChange={(from) => setOwn((now) => ({ ...now, from }))} />
-          <DayField label="To" value={own.to} max={today()} onChange={(to) => setOwn((now) => ({ ...now, to }))} />
+          <DayField label={t("From")} value={own.from} max={today()} onChange={(from) => setOwn((now) => ({ ...now, from }))} />
+          <DayField label={t("To")} value={own.to} max={today()} onChange={(to) => setOwn((now) => ({ ...now, to }))} />
         </div>
       )}
       {timed && wrongDays ? (
-        <p className="leading-[1.5] text-text-secondary">Choose a first and a last day.</p>
+        <p className="leading-[1.5] text-text-secondary">{t("Choose a first and a last day.")}</p>
       ) : (
         <Shown name={name} query={query} member={member} onMember={setMember} />
       )}
@@ -136,15 +137,15 @@ function Shown({ name, query, member, onMember }: { name: ReportName; query: Rep
   const old = data.key !== key;
   const empty = report.rows.length === 0;
   return (
-    <section aria-label={report.title} aria-busy={old} className={`flex min-w-0 shrink-0 flex-col gap-[18px] transition-opacity duration-150 max-lg:gap-3.5 ${old && error === null ? "opacity-60" : ""}`}>
+    <section aria-label={said(report.title)} aria-busy={old} className={`flex min-w-0 shrink-0 flex-col gap-[18px] transition-opacity duration-150 max-lg:gap-3.5 ${old && error === null ? "opacity-60" : ""}`}>
       <ErrorLine>{error}</ErrorLine>
       <div className="flex flex-wrap items-center gap-2.5">
         <h2 className="mr-auto min-w-0 font-medium max-lg:basis-full">
-          {report.title}
-          <span className="ml-2 font-normal text-text-secondary">{report.note}</span>
+          {said(report.title)}
+          <span className="ml-2 font-normal text-text-secondary">{said(report.note)}</span>
         </h2>
         {team !== undefined && team.length > 1 && (
-          <Filter label="Person" value={team.includes(member) ? member : ""} options={[{ key: "", label: "Everybody" }, ...team.map((person) => ({ key: person, label: person }))]} onPick={onMember} />
+          <Filter label={t("Person")} value={team.includes(member) ? member : ""} options={[{ key: "", label: t("Everybody") }, ...team.map((person) => ({ key: person, label: person }))]} onPick={onMember} />
         )}
         {!empty && <Files disabled={old} onSave={(format) => downloadReport(name, query, `${report.title}, ${report.note}`, format)} />}
       </div>
@@ -157,7 +158,7 @@ function Shown({ name, query, member, onMember }: { name: ReportName; query: Rep
           <DataTable columns={report.columns} rows={report.rows} label={report.title} />
           {report.total > report.rows.length && (
             <p className="border-t border-row-line px-[17px] py-2.5 text-[12.5px] text-text-secondary">
-              {report.rows.length} of {report.total} are shown
+              {report.rows.length}{" "}{t("of")}{" "}{report.total}{" "}{t("are shown")}
             </p>
           )}
         </div>
@@ -168,20 +169,20 @@ function Shown({ name, query, member, onMember }: { name: ReportName; query: Rep
 }
 
 const EMPTY: Record<ReportName, string> = {
-  profit: "No sales or expenses in these days.",
-  sales: "No sales in these days.",
-  dues: "No money is pending here.",
-  stock: "No product found.",
-  money: "No money came in or went out in these days.",
-  people: "Nobody sold anything in these days.",
-  changes: "No changes in these days.",
+  get profit() { return t("No sales or expenses in these days."); },
+  get sales() { return t("No sales in these days."); },
+  get dues() { return t("No money is pending here."); },
+  get stock() { return t("No product found."); },
+  get money() { return t("No money came in or went out in these days."); },
+  get people() { return t("Nobody sold anything in these days."); },
+  get changes() { return t("No changes in these days."); },
 };
 
 const Remarks = ({ lines }: { lines: readonly string[] }) =>
   lines.length === 0 ? null : (
     <div className="flex flex-col gap-1 px-0.5 text-[12.5px] leading-[1.5] text-text-secondary">
       {lines.map((line) => (
-        <p key={line}>{line}</p>
+        <p key={line}>{said(line)}</p>
       ))}
     </div>
   );
@@ -204,7 +205,7 @@ function Files({ disabled, onSave }: { disabled: boolean; onSave: (format: Repor
     <>
       {(["excel", "pdf"] as const).map((format) => (
         <button key={format} type="button" disabled={disabled || busy !== null} onClick={() => void save(format)} className={TOGGLE}>
-          <Icon name="download" size={15} /> {busy === format ? "Making it…" : format === "excel" ? "Excel" : "PDF"}
+          <Icon name="download" size={15} /> {busy === format ? t("Making it…") : format === "excel" ? "Excel" : "PDF"}
         </button>
       ))}
       <ErrorLine>{error}</ErrorLine>

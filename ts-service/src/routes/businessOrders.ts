@@ -4,6 +4,7 @@ import { z } from "zod";
 import { drawOrder } from "../business/bill.js";
 import { Cards } from "../business/drafts.js";
 import { METHODS, Money, Qty, type Inputs } from "../business/inputs.js";
+import { offered, offeredSets, openOffer } from "../business/offer.js";
 import { isProblem } from "../business/problems.js";
 import { dayIn, isDay, zoneOf } from "../business/rules/dates.js";
 import type { Role } from "../business/rules/roles.js";
@@ -30,6 +31,8 @@ const items = z.array(z.strictObject({ product_id: z.string().uuid(), qty: Qty, 
 const newSchema = z.strictObject({
   request_id: requestId, kind: KINDS, person_id: z.string().uuid().nullable(), price_kind: z.enum(["retail", "wholesale"]), items, sets: setsSchema.optional(),
   for_day: day.nullable(), date: day, note: line(300).nullable(),
+  /** the customer said yes to this price offer: its lines keep the prices of the offer */
+  from_quotation: z.number().int().positive().max(2_000_000_000).optional(),
 }).refine(({ kind, person_id }) => kind === "quotation" || person_id !== null);
 const statusSchema = z.strictObject({
   request_id: requestId, status: z.enum(["delivered", "cancelled"]), paid: Money.nullable(), method: z.enum(METHODS).nullable(), date: day,
@@ -80,7 +83,13 @@ export function orderRoutes(app: FastifyInstance, door: Door): void {
 
   app.post("/business/orders", async (request, reply) => {
     const entry = await enter(request, SELLERS);
-    const { request_id, kind, person_id, for_day, ...input } = parse(newSchema, request.body);
+    const { request_id, kind, person_id, for_day, from_quotation, ...input } = parse(newSchema, request.body);
+    if (from_quotation !== undefined) {
+      const old = await openOffer(entry.shop, from_quotation, person_id);
+      if (isProblem(old)) return refuse(reply, old);
+      // the other rate was chosen: then the rates of today count
+      if (old.price_kind === input.price_kind) Object.assign(input, { items: offered(old, input.items), ...(input.sets === undefined ? {} : { sets: offeredSets(old, input.sets) }) });
+    }
     return kind === "order"
       ? card(entry, reply, "order", request_id, { ...input, person_id: person_id!, deliver_on: for_day })
       : card(entry, reply, "quotation", request_id, { ...input, person_id, valid_until: for_day });

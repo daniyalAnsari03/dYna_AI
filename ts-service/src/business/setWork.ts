@@ -3,6 +3,7 @@ import type { SaleInput, SetInput } from "./inputs.js";
 import { problem, type Problem } from "./problems.js";
 import { MAX_MONEY, money, qty, roundMoney, roundQty } from "./rules/money.js";
 import { findUnit } from "./rules/units.js";
+import { noRate, rateFixed, rateFor, otherKind } from "./rules/rates.js";
 import { partText, sameWord, tidyColour, tidySize } from "./rules/variants.js";
 import type { GoodsSet, Product, SetLine } from "./store.js";
 import { NO_PRODUCT, squash, unknownUnit, type Desk, type Extra, type WorkedOut } from "./workOut.js";
@@ -96,11 +97,12 @@ export function shares(total: number, weights: readonly number[]): number[] {
 }
 
 /** Every set of a bill as ordinary lines, each with its share of the price. */
-export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Which, desk: Desk): Promise<{ items: SaleInput["items"]; warnings: string[]; at_retail: string[] } | Problem> {
+export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Which, desk: Desk): Promise<{ items: SaleInput["items"]; warnings: string[]; at_other: string[] } | Problem> {
   const items: SaleInput["items"] = [];
   const warnings: string[] = [];
-  const at_retail: string[] = [];
-  if (asked.length === 0) return { items, warnings, at_retail };
+  /** sets that have only the other rate */
+  const at_other: string[] = [];
+  if (asked.length === 0) return { items, warnings, at_other };
   const sets = new Map((await desk.shop.sets()).map((set) => [set.id, set]));
   for (const [at, wanted] of asked.entries()) {
     const set = sets.get(wanted.set_id);
@@ -115,10 +117,14 @@ export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Whi
     const parts = setParts(set, colour)!;
     const count = roundQty(wanted.qty);
     if (count <= 0 || !Number.isInteger(count)) return problem("wrong_quantity", "Write how many full sets it is.", "Ask how many sets it is.");
-    const onlyRetail = wanted.price === null && which === "wholesale" && set.wholesale === null && set.retail !== null;
-    if (onlyRetail) at_retail.push(set.name);
-    const price = wanted.price ?? (onlyRetail ? set.retail : set[which]);
-    if (price === null) return problem("no_price", `${set.name} has no ${which} price.`, "Ask for the price of one set.");
+    const agreed = wanted.agreed === true && wanted.price !== null;
+    const own = rateFor(set, which);
+    if (own === null && !agreed) return noRate(set.name, "set");
+    if (!agreed && own!.kind !== which) at_other.push(set.name);
+    if (!agreed && wanted.price !== null && Math.abs(wanted.price - own!.rate) >= 0.01) {
+      return rateFixed({ name: set.name, rate: money(own!.rate, desk.currency), unit: "set", value: wanted.price * count, usual: own!.rate * count, other: set[otherKind(which)] === wanted.price ? otherKind(which) : null }, desk.currency, "set");
+    }
+    const price = agreed ? wanted.price! : own!.rate;
     const total = roundMoney(roundMoney(price) * count);
     if (total > MAX_MONEY) return problem("wrong_quantity", "This bill is too large.", "Ask for the quantity and price again.");
     const cost = singly(parts, "cost");
@@ -131,11 +137,12 @@ export async function openSets(asked: NonNullable<SaleInput["sets"]>, which: Whi
       const amount = roundQty(each * count);
       items.push({
         product_id: product.id, qty: amount, unit, price: roundMoney(split[i]! / amount), discount: null,
+        ...(agreed ? {} : { set_rate: own!.kind }),
         as_set: { id: set.id, no: at + 1, name, qty: count, price: roundMoney(price), total: split[i]! },
       });
     });
   }
-  return { items, warnings, at_retail };
+  return { items, warnings, at_other };
 }
 
 /** A set for the owner's list: new, changed, or taken off. */

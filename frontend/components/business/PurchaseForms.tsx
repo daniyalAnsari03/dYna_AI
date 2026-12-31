@@ -1,5 +1,6 @@
 "use client";
 
+import { t, tAt } from "@/lib/businessWords";
 import { useRef, useState } from "react";
 import Icon from "@/components/ui/icons";
 import { businessErrorMessage } from "@/lib/businessApi";
@@ -53,26 +54,26 @@ export type PurchaseDraft = {
 
 /** What was typed, as the server wants it, or what is wrong with it. */
 export function readPurchase(draft: PurchaseDraft): { form: Body } | { mistake: string } {
-  if (draft.supplier === null) return { mistake: "Choose the supplier." };
-  if (draft.lines.length === 0) return { mistake: "Add at least one product." };
+  if (draft.supplier === null) return { mistake: t("Choose the supplier.") };
+  if (draft.lines.length === 0) return { mistake: t("Add at least one product.") };
   const items: Body["items"] = [];
   for (const line of draft.lines) {
     const [qty, cost, discount, retail] = [line.qty, line.cost, line.discount, line.retail].map(typedNumber) as (number | null)[];
-    if (!parted(line) && (qty === null || !(qty! > 0))) return { mistake: `${line.name}: write how many came, as a number.` };
-    if (line.unit.trim() === "") return { mistake: `${line.name}: write the unit, for example piece or kg.` };
+    if (!parted(line) && (qty === null || !(qty! > 0))) return { mistake: t`${line.name}: write how many came, as a number.` };
+    if (line.unit.trim() === "") return { mistake: t`${line.name}: write the unit, for example piece or kg.` };
     // an empty price is not free: 0 has to be written
-    if (cost === null || Number.isNaN(cost)) return { mistake: `${line.name}: write the purchase rate as a number. For free goods write 0.` };
-    if (Number.isNaN(discount)) return { mistake: `${line.name}: write the discount as a number.` };
-    if (Number.isNaN(retail)) return { mistake: `${line.name}: write the retail rate as a number.` };
+    if (cost === null || Number.isNaN(cost)) return { mistake: t`${line.name}: write the purchase rate as a number. For free goods write 0.` };
+    if (Number.isNaN(discount)) return { mistake: t`${line.name}: write the discount as a number.` };
+    if (Number.isNaN(retail)) return { mistake: t`${line.name}: write the retail rate as a number.` };
     if (parted(line)) {
       const { sizes = [], colours = [] } = line;
-      if (sizes.length > MAX_SIZES) return { mistake: `${line.name}: at most ${MAX_SIZES} sizes.` };
-      if (colours.length > MAX_COLOURS) return { mistake: `${line.name}: at most ${MAX_COLOURS} colours.` };
+      if (sizes.length > MAX_SIZES) return { mistake: t`${line.name}: at most ${MAX_SIZES} sizes.` };
+      if (colours.length > MAX_COLOURS) return { mistake: t`${line.name}: at most ${MAX_COLOURS} colours.` };
       const before = items.length;
       for (const colour of across(colours)) {
         for (const size of across(sizes)) {
           const came = typedNumber(line.cells?.[cellKey(colour, size)] ?? "");
-          if (Number.isNaN(came)) return { mistake: `${line.name}, ${partText({ colour, size })}: write only a number.` };
+          if (Number.isNaN(came)) return { mistake: t`${line.name}, ${partText({ colour, size })}: write only a number.` };
           if (came === null || came === 0) continue;
           const row = line.style?.rows.find((item) => same(item.colour, colour) && same(item.size, size));
           items.push({
@@ -82,7 +83,7 @@ export function readPurchase(draft: PurchaseDraft): { form: Body } | { mistake: 
           });
         }
       }
-      if (items.length === before) return { mistake: `${line.name}: write how many came.` };
+      if (items.length === before) return { mistake: t`${line.name}: write how many came.` };
       continue;
     }
     items.push({
@@ -90,13 +91,13 @@ export function readPurchase(draft: PurchaseDraft): { form: Body } | { mistake: 
       qty: qty!, unit: line.unit.trim(), cost: cost!, discount: discount!, expiry: line.expiry || null,
     });
   }
-  if (items.length > 200) return { mistake: "This is too much for one bill. Make two." };
+  if (items.length > 200) return { mistake: t("This is too much for one bill. Make two.") };
   const [extra, tax] = [typedNumber(draft.extra), typedNumber(draft.tax)];
-  if (Number.isNaN(extra)) return { mistake: "Delivery: write only a number." };
-  if (Number.isNaN(tax)) return { mistake: "Tax: write only a number." };
+  if (Number.isNaN(extra)) return { mistake: t("Delivery: write only a number.") };
+  if (Number.isNaN(tax)) return { mistake: t("Tax: write only a number.") };
   const paid = draft.part ? (typedNumber(draft.paid) ?? 0) : null;
-  if (Number.isNaN(paid)) return { mistake: "Paid now: write only a number." };
-  if (draft.date === "") return { mistake: "Choose the day of the bill." };
+  if (Number.isNaN(paid)) return { mistake: tAt("Paid now: write only a number.", "to others") };
+  if (draft.date === "") return { mistake: t("Choose the day of the bill.") };
   return {
     form: {
       person_id: draft.supplier.id, bill_no: draft.billNo.trim() || null, date: draft.date, items, extra_cost: extra, tax, paid,
@@ -144,12 +145,12 @@ export function PurchaseForm({ person, expiry, variants = false, currency, busy,
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
       {supplier === null ? (
         <Finder<Supplier>
-          label="Supplier"
+          label={t("Supplier")}
           autoFocus
           find={async (query) => (await listSuppliers({ query, owing: false, offset: 0, limit: 6 })).rows}
           row={(item) => ({ key: item.id, title: item.name, sub: item.phone ?? "", right: owedLabel(item.balance) })}
           onPick={setSupplier}
-          none="No supplier was found. Add the supplier first."
+          none={t("No supplier was found. Add the supplier first.")}
         />
       ) : (
         <div className={`${BOX} shrink-0`}>
@@ -162,8 +163,8 @@ export function PurchaseForm({ person, expiry, variants = false, currency, busy,
         </div>
       )}
       <div className="flex gap-3">
-        <TextField label="Bill number" value={billNo} maxLength={40} onChange={setBillNo} />
-        <DayField label="Day" value={date} max={today()} onChange={setDate} />
+        <TextField label={t("Bill number")} value={billNo} maxLength={40} onChange={setBillNo} />
+        <DayField label={t("Day")} value={date} max={today()} onChange={setDate} />
       </div>
 
       {lines.length > 0 && (
@@ -176,10 +177,10 @@ export function PurchaseForm({ person, expiry, variants = false, currency, busy,
       <AddMore first={!variants || lines.length === 0}>
         {(close) => (
           <Finder<Goods>
-            label={lines.length === 0 ? "Product" : "Another product"}
+            label={lines.length === 0 ? t("Product") : t("Another product")}
             autoFocus={variants && lines.length > 0}
             find={findProducts}
-            row={(item) => ({ ...goodsRow(item, null), right: item.cost === undefined || item.cost === null ? "" : `last ${isStyle(item) ? costText(item) : amount(item.cost)}` })}
+            row={(item) => ({ ...goodsRow(item, null), right: item.cost === undefined || item.cost === null ? "" : t`last ${isStyle(item) ? costText(item) : amount(item.cost)}` })}
             onPick={(item) => {
               add(item, item.name);
               close();
@@ -188,27 +189,27 @@ export function PurchaseForm({ person, expiry, variants = false, currency, busy,
               add(null, name);
               close();
             }}
-            none="No product was found."
+            none={t("No product was found.")}
           />
         )}
       </AddMore>
 
       <div className="flex gap-3">
-        <NumberField label="Delivery cost" value={extra} after={currency} onChange={setExtra} />
-        <NumberField label="Tax on the bill" value={tax} after={currency} onChange={setTax} />
+        <NumberField label={t("Delivery cost")} value={extra} after={currency} onChange={setExtra} />
+        <NumberField label={t("Tax on the bill")} value={tax} after={currency} onChange={setTax} />
       </div>
       <div className="flex gap-3">
         <ChoiceField
-          label="Payment"
-          value={part ? "Pay later" : "All paid"}
+          label={t("Payment")}
+          value={part ? tAt("Pay later", "to others") : tAt("All paid", "to others")}
           choices={[
-            { label: "All paid", on: !part, pick: () => setPart(false) },
-            { label: "Pay later", hint: "You pay later or pay some now", on: part, pick: () => setPart(true) },
+            { label: tAt("All paid", "to others"), on: !part, pick: () => setPart(false) },
+            { label: tAt("Pay later", "to others"), hint: t("You pay later or pay some now"), on: part, pick: () => setPart(true) },
           ]}
         />
         <MethodField value={method} onPick={setMethod} />
       </div>
-      {part && <NumberField label="Paid now" value={paid} after={currency} onChange={setPaid} />}
+      {part && <NumberField label={tAt("Paid now", "to others")} value={paid} after={currency} onChange={setPaid} />}
       <PhotoField photo={photo} onChange={setPhoto} />
     </CheckedForm>
   );
@@ -216,7 +217,7 @@ export function PurchaseForm({ person, expiry, variants = false, currency, busy,
 
 function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={`Remove ${name}`} onClick={onClick} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
+    <button type="button" aria-label={t`Remove ${name}`} onClick={onClick} className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text">
       <Icon name="close" size={17} />
     </button>
   );
@@ -248,7 +249,7 @@ function LineFields({
         <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
           <Named name={line.name} colours={line.style?.colours ?? (product === null ? line.colours : coloursOf(product))} />
           <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">
-            {product === null ? "New product" : line.style !== undefined ? goodsRow(line.style, null).sub : `${amount(product.stock)} ${product.base_unit} in stock`}
+            {product === null ? t("New product") : line.style !== undefined ? goodsRow(line.style, null).sub : t`${amount(product.stock)} ${product.base_unit} in stock`}
           </span>
         </p>
         <RemoveButton name={line.name} onClick={onRemove} />
@@ -256,13 +257,13 @@ function LineFields({
       {product === null && variants && <NewParts line={line} onChange={onChange} />}
       {parts && <CameGrid own={line.style !== undefined} sizes={line.sizes ?? []} colours={line.colours ?? []} cells={line.cells ?? {}} onChange={onChange} />}
       <div className="grid grid-cols-2 gap-3">
-        {!parts && <NumberField label="How many" value={line.qty} autoFocus after={units.length === 1 ? line.unit : undefined} onChange={(qty) => onChange({ qty })} />}
+        {!parts && <NumberField label={t("How many")} value={line.qty} autoFocus after={units.length === 1 ? line.unit : undefined} onChange={(qty) => onChange({ qty })} />}
         {product === null ? (
-          <TextField label="Unit" value={line.unit} maxLength={30} suggestions={UNITS} onChange={(unit) => onChange({ unit })} />
+          <TextField label={t("Unit")} value={line.unit} maxLength={30} suggestions={UNITS} onChange={(unit) => onChange({ unit })} />
         ) : (
           units.length > 1 && (
             <ChoiceField
-              label="Unit"
+              label={t("Unit")}
               value={line.unit}
               width={220}
               choices={units.map(({ name, contains }) => ({
@@ -275,14 +276,14 @@ function LineFields({
           )
         )}
         <NumberField
-          label={`Purchase rate per ${line.unit.trim() || "unit"}`}
+          label={t`Purchase rate per ${line.unit.trim() || "unit"}`}
           value={line.cost}
-          placeholder={last === null ? "0" : `last ${lastText}`}
+          placeholder={last === null ? "0" : t`last ${lastText}`}
           onChange={(cost) => onChange({ cost })}
         />
-        {!parts && <NumberField label="Discount" value={line.discount} onChange={(discount) => onChange({ discount })} />}
-        {product === null && <NumberField label={`Retail rate per ${line.unit.trim() || "unit"}`} value={line.retail} onChange={(retail) => onChange({ retail })} />}
-        {expiry && <DayField label="Expires" value={line.expiry} onChange={(day) => onChange({ expiry: day })} />}
+        {!parts && <NumberField label={t("Discount")} value={line.discount} onChange={(discount) => onChange({ discount })} />}
+        {product === null && <NumberField label={t`Retail rate per ${line.unit.trim() || "unit"}`} value={line.retail} onChange={(retail) => onChange({ retail })} />}
+        {expiry && <DayField label={t("Expires")} value={line.expiry} onChange={(day) => onChange({ expiry: day })} />}
       </div>
     </fieldset>
   );
@@ -295,14 +296,14 @@ function NewParts({ line, onChange }: { line: PurchaseLine; onChange: (more: Par
     return (
       <button type="button" onClick={() => setOpen(true)} className="ui-focus self-start rounded text-text-secondary hover:text-text">
         <Icon name="plus" size={15} className="mr-1 inline-block align-[-2px]" />
-        It has sizes or colours
+        {t("It has sizes or colours")}
       </button>
     );
   }
   const { sizes = [], colours = [] } = line;
   return (
     <>
-      <WordChips title="Colours" dots words={COLOURS} chosen={colours} own="Write a colour" maxLength={24} onChange={(next) => onChange({ colours: next })} />
+      <WordChips title={t("Colours")} dots words={COLOURS} chosen={colours} own={t("Write a colour")} maxLength={24} onChange={(next) => onChange({ colours: next })} />
       <div>
         <div className="mb-2 flex flex-wrap gap-2">
           {SIZE_SETS.map((set) => (
@@ -311,7 +312,7 @@ function NewParts({ line, onChange }: { line: PurchaseLine; onChange: (more: Par
             </Chip>
           ))}
         </div>
-        <WordChips title="Sizes" words={[]} chosen={sizes} own="Write a size" maxLength={12} onChange={(next) => onChange({ sizes: next })} />
+        <WordChips title={t("Sizes")} words={[]} chosen={sizes} own={t("Write a size")} maxLength={12} onChange={(next) => onChange({ sizes: next })} />
       </div>
     </>
   );
@@ -340,7 +341,7 @@ function PhotoField({ photo, onChange }: { photo: SentFile | null; onChange: (ph
         type="file"
         accept={PHOTO_TYPES}
         hidden
-        aria-label="Photo of the bill"
+        aria-label={t("Photo of the bill")}
         onChange={(event) => {
           const chosen = event.target.files?.[0];
           if (chosen !== undefined) void read(chosen);
@@ -349,9 +350,9 @@ function PhotoField({ photo, onChange }: { photo: SentFile | null; onChange: (ph
       />
       <div className={`${BOX} shrink-0`}>
         {photo === null ? (
-          <Row left={<IconBox name="camera" />} title={reading ? "Reading…" : "Photo of the bill"} sub="Kept with the bill, if you want" onClick={() => !reading && picker.current?.click()} />
+          <Row left={<IconBox name="camera" />} title={reading ? t("Reading…") : t("Photo of the bill")} sub={t("Kept with the bill, if you want")} onClick={() => !reading && picker.current?.click()} />
         ) : (
-          <Row left={<IconBox name="image" />} title={photo.name} sub="Kept with the bill" right={<RemoveButton name="the photo" onClick={() => onChange(null)} />} />
+          <Row left={<IconBox name="image" />} title={photo.name} sub={t("Kept with the bill")} right={<RemoveButton name="the photo" onClick={() => onChange(null)} />} />
         )}
       </div>
       <ErrorLine>{error}</ErrorLine>
@@ -370,10 +371,10 @@ export function PurchaseReturnForm({ bill, variants = false, currency = "", busy
     for (const { product_id, name, unit } of items) {
       const qty = typedNumber(typed[product_id] ?? "");
       if (qty === null || qty === 0) continue;
-      if (Number.isNaN(qty)) return checked.setError(`${name}: write how many, as a number.`);
+      if (Number.isNaN(qty)) return checked.setError(t`${name}: write how many, as a number.`);
       back.push({ product_id, qty, unit });
     }
-    if (back.length === 0) return checked.setError("Write how many go back.");
+    if (back.length === 0) return checked.setError(t("Write how many go back."));
     void checked.check((id) => checkPurchaseReturn(id, bill.no, { items: back, note: note.trim() || null, date: today() }));
   };
   return (
@@ -384,14 +385,14 @@ export function PurchaseReturnForm({ bill, variants = false, currency = "", busy
       {!variants && items.map(({ product_id, name, unit, left }) => (
         <NumberField
           key={product_id}
-          label={`${name} (up to ${amount(left)})`}
+          label={t`${name} (up to ${amount(left)})`}
           value={typed[product_id] ?? ""}
           after={unit}
           onChange={(value) => setTyped((now) => ({ ...now, [product_id]: value }))}
         />
       ))}
-      <p className="leading-[1.5] text-text-secondary">You have to pay the supplier less for these goods.</p>
-      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+      <p className="leading-[1.5] text-text-secondary">{t("You have to pay the supplier less for these goods.")}</p>
+      <TextField label={t("Note")} value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }
@@ -403,14 +404,14 @@ export function PurchaseCancelForm({ bill, busy, setBusy }: Busy & { bill: Purch
     <CheckedForm
       checked={checked}
       busy={busy}
-      saveLabel="Cancel this bill"
+      saveLabel={t("Cancel this bill")}
       onCheck={() => {
-        if (reason.trim() === "") checked.setError("Write why you cancel the bill.");
+        if (reason.trim() === "") checked.setError(t("Write why you cancel the bill."));
         else void checked.check((id) => checkPurchaseCancel(id, bill.no, { reason: reason.trim(), date: today() }));
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">The goods are removed from stock. The bill stays in the list as cancelled.</p>
-      <TextField label="Why" value={reason} maxLength={200} onChange={setReason} />
+      <p className="leading-[1.5] text-text-secondary">{t("The goods are removed from stock. The bill stays in the list as cancelled.")}</p>
+      <TextField label={t("Why")} value={reason} maxLength={200} onChange={setReason} />
     </CheckedForm>
   );
 }

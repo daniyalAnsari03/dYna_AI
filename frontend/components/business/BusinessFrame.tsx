@@ -7,19 +7,20 @@ import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
 import PhoneDrawer from "@/components/shell/PhoneDrawer";
 import Icon from "@/components/ui/icons";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
-import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import { ACCOUNT, businessNav, phoneNav, ROLE_LABEL, type MyBusiness, type NavItem, type Role } from "@/lib/business";
 import { useChat, useChatList } from "@/lib/businessChats";
 import { closeDialog, openDialog, type BusinessDialogState } from "@/lib/businessDialogs";
 import { loadBusiness, retryBusiness, useBusiness } from "@/lib/businessStore";
+import { t, useLanguage } from "@/lib/businessWords";
 import { useIsPhone } from "@/lib/useIsPhone";
+import AccountMenu from "./AccountMenu";
 import { Bell, BellWork } from "./Bell";
 import BusinessDialogs from "./BusinessDialogs";
 import { deleteState, SidebarChats } from "./chatPages";
 import Intro from "./Intro";
 import { BusinessSidebar, ChatSearch } from "./PhoneMenu";
-import { Avatar, BOX, BusinessDialog, BusinessLogo, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
+import { BOX, BusinessDialog, BusinessLogo, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
 const HOME = "/business";
 const SETUP = "/business/setup";
@@ -27,21 +28,21 @@ const CHAT = "/business/chat";
 const SHOP_SETTINGS = "/business/settings";
 /** Pages that name themselves on a phone, with what their "+" opens and for whom. */
 const LISTS: Record<string, { title: string; roles: readonly Role[]; add: BusinessDialogState }> = {
-  "/business/products": { title: "Products & stock", roles: ["owner", "manager"], add: { kind: "add" } },
-  "/business/sales": { title: "Sales", roles: ["owner", "manager", "salesman"], add: { kind: "new-sale", person: null } },
-  "/business/suppliers": { title: "Suppliers & buying", roles: ["owner", "manager", "accounts"], add: { kind: "add-buying" } },
-  "/business/cash": { title: "Cash & expenses", roles: ["owner", "manager", "accounts"], add: { kind: "add-money" } },
-  "/business/orders": { title: "Orders & price offers", roles: ["owner", "manager", "salesman"], add: { kind: "add-order" } },
-  "/business/places": { title: "Godown / branches", roles: ["owner", "manager"], add: { kind: "add-place" } },
-  "/business/given": { title: "Goods given to show", roles: ["owner", "manager"], add: { kind: "give-goods" } },
-  "/business/expiry": { title: "Expiry dates", roles: [], add: { kind: "add" } },
-  "/business/staff": { title: "Staff & salary", roles: ["owner", "manager"], add: { kind: "person-form", person: null } },
-  "/business/tax": { title: "Tax (GST)", roles: [], add: { kind: "add" } },
-  "/business/reports": { title: "Reports", roles: [], add: { kind: "add" } },
-  "/business/checks": { title: "Please check", roles: [], add: { kind: "add" } },
-  "/business/notices": { title: "Notifications", roles: [], add: { kind: "add" } },
-  "/business/notices/settings": { title: "Notification settings", roles: [], add: { kind: "add" } },
-  "/business/customers": { title: "Customers", roles: ["owner", "manager", "salesman"], add: { kind: "customer-form", person: null } },
+  "/business/products": { get title() { return t("Products & stock"); }, roles: ["owner", "manager"], add: { kind: "add" } },
+  "/business/sales": { get title() { return t("Sales"); }, roles: ["owner", "manager", "salesman"], add: { kind: "new-sale", person: null } },
+  "/business/suppliers": { get title() { return t("Suppliers & buying"); }, roles: ["owner", "manager", "accounts"], add: { kind: "add-buying" } },
+  "/business/cash": { get title() { return t("Cash & expenses"); }, roles: ["owner", "manager", "accounts"], add: { kind: "add-money" } },
+  "/business/orders": { get title() { return t("Orders & price offers"); }, roles: ["owner", "manager", "salesman"], add: { kind: "add-order" } },
+  "/business/places": { get title() { return t("Godown / branches"); }, roles: ["owner", "manager"], add: { kind: "add-place" } },
+  "/business/given": { get title() { return t("Goods given to show"); }, roles: ["owner", "manager"], add: { kind: "give-goods" } },
+  "/business/expiry": { get title() { return t("Expiry dates"); }, roles: [], add: { kind: "add" } },
+  "/business/staff": { get title() { return t("Staff & salary"); }, roles: ["owner", "manager"], add: { kind: "person-form", person: null } },
+  "/business/tax": { get title() { return t("Tax (GST)"); }, roles: [], add: { kind: "add" } },
+  "/business/reports": { get title() { return t("Reports"); }, roles: [], add: { kind: "add" } },
+  "/business/checks": { get title() { return t("Please check"); }, roles: [], add: { kind: "add" } },
+  "/business/notices": { get title() { return t("Notifications"); }, roles: [], add: { kind: "add" } },
+  "/business/notices/settings": { get title() { return t("Notification settings"); }, roles: [], add: { kind: "add" } },
+  "/business/customers": { get title() { return t("Customers"); }, roles: ["owner", "manager", "salesman"], add: { kind: "customer-form", person: null } },
 };
 
 /** The chat in the address, or null on every other page. */
@@ -54,6 +55,7 @@ export default function BusinessFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const state = useBusiness();
+  const language = useLanguage();
   const away = state.status === "none" && pathname !== HOME && pathname !== SETUP;
 
   useEffect(() => {
@@ -81,7 +83,7 @@ export default function BusinessFrame({ children }: { children: ReactNode }) {
     );
   }
   return (
-    <div className="ui chat-page relative flex h-dvh w-full overflow-hidden text-[14px] text-text max-lg:[background:var(--m-page)]">
+    <div key={language} className="ui chat-page relative flex h-dvh w-full overflow-hidden text-[14px] text-text max-lg:[background:var(--m-page)]">
       {content}
     </div>
   );
@@ -123,16 +125,6 @@ function Sidebar({ business, items, pathname }: { business: MyBusiness; items: N
   const listed = useChatList()?.rows.some((chat) => chat.id === openId) ?? false;
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const newChatOn = pathname === CHAT || (openId !== null && !listed);
-  const card = "mb-2 flex w-full shrink-0 items-center gap-2.5 rounded-[14px] border border-card-line bg-card px-2.5 py-2 text-left";
-  const who = (
-    <>
-      <Avatar name={shop.name} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{shop.name}</span>
-        <span className="mt-0.5 block text-[12.5px] text-text-secondary">{ROLE_LABEL[me.role]}</span>
-      </span>
-    </>
-  );
   return (
     <aside
       className="ui-side ui-side-edge z-20 flex h-full w-[260px] shrink-0 flex-col gap-0.5 px-2.5 pb-3 pt-4"
@@ -144,30 +136,10 @@ function Sidebar({ business, items, pathname }: { business: MyBusiness; items: N
         </Link>
         <Bell />
       </div>
-      {me.role === "owner" ? (
-        <PopMenu
-          label={`${shop.name}, menu`}
-          align="start"
-          width={238}
-          triggerClassName={`ui-focus ${card}`}
-          items={[
-            {
-              label: "Business settings",
-              icon: <Icon name="gear" size={17} />,
-              onSelect: () => router.push("/business/settings"),
-            },
-          ]}
-        >
-          {who}
-          <Icon name="chevronDown" size={15} className="text-text-secondary" />
-        </PopMenu>
-      ) : (
-        <div className={card}>{who}</div>
-      )}
-      <nav aria-label="Business" className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+      <nav aria-label={t("Business")} className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
         <Link href={CHAT} aria-current={newChatOn ? "page" : undefined} className={`ui-it ${newChatOn ? "is-on" : ""}`}>
           <Icon name="compose" size={17} strokeWidth={1.5} />
-          New chat
+          {t("New chat")}
         </Link>
         {items.map((item) => {
           const on = pathname === item.href;
@@ -189,12 +161,7 @@ function Sidebar({ business, items, pathname }: { business: MyBusiness; items: N
         />
       </nav>
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
-      <div className="shrink-0 border-t border-side-line pt-2">
-        <Link href="/new" className="ui-it">
-          <Icon name="chevronLeft" size={17} strokeWidth={1.5} />
-          Back to dYna
-        </Link>
-      </div>
+      <AccountMenu name={shop.name} role={me.role} />
     </aside>
   );
 }
@@ -236,9 +203,9 @@ function PhoneShell({
     <div className="m-panel m-page absolute inset-0 overflow-hidden text-[15px]">
       <MobileBar>
         {openId !== null || pathname === SHOP_SETTINGS ? (
-          <RoundButton icon="back" label="Back" onClick={() => router.push(openId !== null ? CHAT : ACCOUNT)} />
+          <RoundButton icon="back" label={t("Back")} onClick={() => router.push(openId !== null ? CHAT : ACCOUNT)} />
         ) : (
-          <RoundButton icon="menu" label="Open sidebar" onClick={() => setDrawerOn(pathname)} />
+          <RoundButton icon="menu" label={t("Open sidebar")} onClick={() => setDrawerOn(pathname)} />
         )}
         {!account && (
           <>
@@ -256,9 +223,9 @@ function PhoneShell({
             </div>
             {!inChat && <Bell phone />}
             {list?.roles.includes(business.me.role) ? (
-              <RoundButton icon="plus" label="Add" onClick={() => openDialog(list.add)} />
+              <RoundButton icon="plus" label={t("Add")} onClick={() => openDialog(list.add)} />
             ) : (
-              pathname !== CHAT && <RoundButton icon="compose" label="New chat" size={19} onClick={() => router.push(CHAT)} />
+              pathname !== CHAT && <RoundButton icon="compose" label={t("New chat")} size={19} onClick={() => router.push(CHAT)} />
             )}
           </>
         )}
@@ -277,7 +244,7 @@ function PhoneShell({
           </div>
         )}
       </main>
-      <nav aria-label="Pages" className="absolute inset-x-7 bottom-6 z-[3] flex h-[46px]">
+      <nav aria-label={t("Pages")} className="absolute inset-x-7 bottom-6 z-[3] flex h-[46px]">
         {row.map((item) => {
           const on = pathname === item.href;
           return (
@@ -293,11 +260,11 @@ function PhoneShell({
             </Link>
           );
         })}
-        <button type="button" aria-label="More" aria-haspopup="dialog" onClick={openMore} className={cell} style={pill(elsewhere)}>
+        <button type="button" aria-label={t("More")} aria-haspopup="dialog" onClick={openMore} className={cell} style={pill(elsewhere)}>
           <Icon name="dots" size={26} strokeWidth={2} />
         </button>
       </nav>
-      <BusinessDialog open={more} title="More" onClose={() => setMoreOn(null)}>
+      <BusinessDialog open={more} title={t("More")} onClose={() => setMoreOn(null)}>
         {rest.length > 0 && (
           <div className={`${BOX} shrink-0`}>
             {rest.map((item) => (
@@ -312,10 +279,10 @@ function PhoneShell({
           </div>
         )}
         <div className={`${BOX} shrink-0`}>
-          <Row href="/new" left={<IconBox name="chevronLeft" />} title="Back to dYna" onClick={() => setMoreOn(null)} />
+          <Row href="/new" left={<IconBox name="chevronLeft" />} title={t("Back to dYna")} onClick={() => setMoreOn(null)} />
         </div>
       </BusinessDialog>
-      <PhoneDrawer open={drawerOn === pathname} label="Recent chats" onClose={closeDrawer}>
+      <PhoneDrawer open={drawerOn === pathname} label={t("Recent chats")} onClose={closeDrawer}>
         <BusinessSidebar
           openId={openId}
           onSearch={() => {
@@ -332,12 +299,12 @@ function PhoneShell({
 
 function ChatTitle({ id }: { id: string | null }) {
   const { title } = useChat(id ?? "");
-  return <p className="truncate font-semibold">{id === null ? "New chat" : title || "Chat"}</p>;
+  return <p className="truncate font-semibold">{id === null ? t("New chat") : title || t("Chat")}</p>;
 }
 
 function Loading() {
   return (
-    <div role="status" aria-label="Loading" className="m-auto w-full max-w-[520px] px-6">
+    <div role="status" aria-label={t("Loading")} className="m-auto w-full max-w-[520px] px-6">
       <DelayedSkeleton>
         <div className="flex flex-col gap-3.5">
           <Skeleton className="h-7 w-1/2" />
@@ -358,10 +325,10 @@ function Problem({ message }: { message: string }) {
       </p>
       <div className="flex gap-2.5">
         <Link href="/new" className={GHOST_BTN}>
-          Back to dYna
+          {t("Back to dYna")}
         </Link>
         <button type="button" onClick={retryBusiness} className={MAIN_BTN}>
-          Try again
+          {t("Try again")}
         </button>
       </div>
     </main>

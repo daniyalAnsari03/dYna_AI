@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState } from "react";
 import type { ConfirmState } from "@/components/ui/ConfirmDialog";
 import { ROLE_LABEL, ROLE_TEXT, type Invite, type Member, type StaffRole } from "@/lib/business";
@@ -24,7 +25,7 @@ export function InviteDialog({
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <BusinessDialog open={open} title="Add a person to your team" onClose={onClose} busy={busy} initialFocus="input">
+    <BusinessDialog open={open} title={t("Add a person to your team")} onClose={onClose} busy={busy} initialFocus="input">
       <InviteForm busy={busy} setBusy={setBusy} onDone={onDone} />
     </BusinessDialog>
   );
@@ -65,7 +66,7 @@ function InviteForm({
       }}
     >
       <label className="block">
-        <span className="mb-1.5 block font-medium">Name</span>
+        <span className="mb-1.5 block font-medium">{t("Name")}</span>
         <input
           className="ui-field max-lg:!text-[16px]"
           value={name}
@@ -75,12 +76,12 @@ function InviteForm({
         />
       </label>
       <div>
-        <span className="mb-1.5 block font-medium">Job</span>
+        <span className="mb-1.5 block font-medium">{t("Job")}</span>
         <RoleList role={role} onPick={setRole} />
       </div>
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy || name.trim() === ""} className={MAIN_BTN}>
-        {busy ? "Making the link…" : "Make a link"}
+        {busy ? t("Making the link…") : t("Make a link")}
       </button>
     </form>
   );
@@ -90,19 +91,19 @@ export function LinkDialog({ shown, onClose }: { shown: ShownLink | null; onClos
   return (
     <BusinessDialog
       open={shown !== null}
-      title={shown === null ? "Team link" : `Link for ${shown.name}`}
+      title={shown === null ? t("Team link") : t`Link for ${shown.name}`}
       onClose={onClose}
       initialFocus="[data-autofocus]"
     >
       {shown !== null && (
         <>
           <p className="leading-[1.5] text-text-secondary">
-            {shown.renewed ? "This is a new link. The old one does not work now. " : ""}
-            Copy it and send it to {shown.name} yourself. It works once, for 7 days.
+            {shown.renewed ? t("This is a new link. The old one does not work now. ") : ""}
+            {t("Copy it and send it to")}{" "}{shown.name}{" "}{t("yourself. It works once, for 7 days.")}
           </p>
           <input
             readOnly
-            aria-label="Team link"
+            aria-label={t("Team link")}
             className="ui-field shrink-0 max-lg:!text-[16px]"
             value={shown.link}
             onFocus={(event) => event.target.select()}
@@ -134,7 +135,7 @@ export function RoleDialog({
   return (
     <BusinessDialog
       open={person !== null}
-      title={person === null ? "Job" : `Job of ${person.name}`}
+      title={person === null ? t("Job") : t`Job of ${person.name}`}
       onClose={onClose}
       busy={busy}
     >
@@ -182,29 +183,29 @@ function RoleForm({
       <RoleList role={role} onPick={setRole} />
       {target.kind === "invite" && role !== now && (
         <p className="text-[13px] leading-[1.45] text-text-secondary">
-          {target.invite.name} gets a new link for this job. The old link stops working.
+          {target.invite.name}{" "}{t("gets a new link for this job. The old link stops working.")}
         </p>
       )}
       <ErrorLine>{error}</ErrorLine>
       <button type="button" disabled={busy || role === now} onClick={() => void save()} className={MAIN_BTN}>
-        {busy ? "Saving…" : `Make ${ROLE_LABEL[role]}`}
+        {busy ? t("Saving…") : t`Make ${ROLE_LABEL[role]}`}
       </button>
     </>
   );
 }
 
 const LIMITS: readonly { limit: number | null; title: string }[] = [
-  { limit: null, title: "No limit" },
-  { limit: 0, title: "No discount" },
-  { limit: 5, title: "Up to 5%" },
-  { limit: 10, title: "Up to 10%" },
+  { limit: null, get title() { return t("No limit"); } },
+  { limit: 0, get title() { return t("No discount"); } },
+  { limit: 5, get title() { return t("Up to 5%"); } },
+  { limit: 10, get title() { return t("Up to 10%"); } },
 ];
 
 /** How much below the normal price one person may sell without asking. */
 export function LimitDialog({ member, onClose, onSaved }: { member: Member | null; onClose: () => void; onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
-    <BusinessDialog open={member !== null} title={member === null ? "Discount limit" : `Discount limit of ${member.name}`} onClose={onClose} busy={busy}>
+    <BusinessDialog open={member !== null} title={member === null ? t("Discount limit") : t`Discount limit of ${member.name}`} onClose={onClose} busy={busy}>
       {member !== null && <LimitForm member={member} busy={busy} setBusy={setBusy} onSaved={onSaved} />}
     </BusinessDialog>
   );
@@ -219,7 +220,7 @@ function LimitForm({ member, busy, setBusy, onSaved }: { member: Member; busy: b
   const save = async () => {
     const own = typedNumber(typed);
     const limit = picked === "own" ? own : picked;
-    if (picked === "own" && (own === null || !Number.isFinite(own) || own > 100)) return setError("Write a number from 0 to 100.");
+    if (picked === "own" && (own === null || !Number.isFinite(own) || own > 100)) return setError(t("Write a number from 0 to 100."));
     setBusy(true);
     setError(null);
     try {
@@ -240,23 +241,23 @@ function LimitForm({ member, busy, setBusy, onSaved }: { member: Member; busy: b
       }}
     >
       <p className="leading-[1.5] text-text-secondary">
-        Up to this, {member.name} can sell below the normal price. For more, {member.name} has to ask, and somebody must allow it within 10 minutes.
+        {t("Up to this,")}{" "}{member.name}{" "}{t("can sell below the normal price. For more,")}{" "}{member.name}{" "}{t("has to ask, and somebody must allow it within 10 minutes.")}
       </p>
-      <div role="radiogroup" aria-label="Discount limit" className={`${BOX} shrink-0`}>
+      <div role="radiogroup" aria-label={t("Discount limit")} className={`${BOX} shrink-0`}>
         {LIMITS.map((item) => (
           <Row key={item.title} title={item.title} checked={picked === item.limit} onClick={() => setPicked(item.limit)} />
         ))}
-        <Row title="Another percent" sub={known || now === null ? undefined : `Now ${percentText(now)}`} checked={picked === "own"} onClick={() => setPicked("own")} />
+        <Row title={t("Another percent")} sub={known || now === null ? undefined : t`Now ${percentText(now)}`} checked={picked === "own"} onClick={() => setPicked("own")} />
       </div>
       {picked === "own" && (
         <label className="block">
-          <span className="mb-1.5 block font-medium">Percent</span>
+          <span className="mb-1.5 block font-medium">{t("Percent")}</span>
           <input className="ui-field max-lg:!text-[16px]" inputMode="decimal" value={typed} maxLength={6} autoComplete="off" onChange={(event) => setTyped(event.target.value)} />
         </label>
       )}
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={MAIN_BTN}>
-        {busy ? "Saving…" : "Save"}
+        {busy ? t("Saving…") : t("Save")}
       </button>
     </form>
   );
@@ -275,9 +276,9 @@ export async function linkOf(invite: Invite): Promise<ShownLink> {
 
 export function removeState(member: Member, done: () => Promise<void>): ConfirmState {
   return {
-    title: `Remove ${member.name}?`,
-    body: `${member.name} cannot open this shop now. Their saved work stays.`,
-    confirmLabel: "Remove",
+    title: t`Remove ${member.name}?`,
+    body: t`${member.name} cannot open this shop now. Their saved work stays.`,
+    confirmLabel: t("Remove"),
     run: async () => {
       await inWords(removeMember(member.user_id));
       await done();
@@ -287,9 +288,9 @@ export function removeState(member: Member, done: () => Promise<void>): ConfirmS
 
 export function cancelState(invite: Invite, done: () => Promise<void>): ConfirmState {
   return {
-    title: `Cancel the link of ${invite.name}?`,
-    body: "The link stops working now. You can send a new one later.",
-    confirmLabel: "Cancel link",
+    title: t`Cancel the link of ${invite.name}?`,
+    body: t("The link stops working now. You can send a new one later."),
+    confirmLabel: t("Cancel link"),
     run: async () => {
       await inWords(cancelInvite(invite.id));
       await done();
@@ -308,4 +309,4 @@ async function inWords(work: Promise<unknown>): Promise<void> {
 }
 
 export const inviteText = (invite: Invite) =>
-  invite.expired ? "The link is older than 7 days" : ROLE_TEXT[invite.role].row;
+  invite.expired ? t("The link is older than 7 days") : ROLE_TEXT[invite.role].row;

@@ -1,5 +1,7 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import { across, baseUnit, draftOf, editStyle, holds, isStyle, joined, readStyle, readStyleForm, same, type Goods, type Style } from "./businessStyles";
+import { noRate, rateFor } from "./businessRates";
 import { amount, send, typedNumber, unitsOf, type Product, type Saved } from "./businessWork";
 
 /** Sets: several products with one price. A set has no stock of its own. */
@@ -56,30 +58,29 @@ export const canText = (can: readonly { colour: string | null; count: number }[]
 // ---------------------------------------------------------------- on a bill
 
 /** colour: null until one is picked; a set with one colour has nothing to pick */
-export type SetPick = { set: GoodsSet; colour: string | null; qty: string; price: string };
-export type SetSold = { set_id: string; colour: string | null; qty: number; price: number | null };
+export type SetPick = { set: GoodsSet; colour: string | null; qty: string; /** the price of an accepted offer */ agreed?: number };
+export type SetSold = { set_id: string; colour: string | null; qty: number; price: null };
 
-export const pickOf = (set: GoodsSet): SetPick => ({ set, colour: set.can.length === 1 ? set.can[0]!.colour : null, qty: "1", price: "" });
+export const pickOf = (set: GoodsSet): SetPick => ({ set, colour: set.can.length === 1 ? set.can[0]!.colour : null, qty: "1" });
+export const setRate = ({ set, agreed }: SetPick, kind: Which): number | null => agreed ?? rateFor(set, kind)?.rate ?? null;
 export const canOf = ({ set, colour }: SetPick) => set.can.find((row) => row.colour === colour);
 
 export function readSets(picks: readonly SetPick[], kind: Which): { sets: SetSold[] } | { mistake: string } {
   const sets: SetSold[] = [];
   for (const pick of picks) {
     const { set, colour } = pick;
-    if (canOf(pick) === undefined) return { mistake: set.can.length === 0 ? `A product of ${set.name} is not there any more. Change the set first.` : `${set.name}: choose the colour.` };
+    if (canOf(pick) === undefined) return { mistake: set.can.length === 0 ? t`A product of ${set.name} is not there any more. Change the set first.` : t`${set.name}: choose the colour.` };
     const qty = typedNumber(pick.qty);
-    const price = typedNumber(pick.price);
-    if (qty === null || !(qty > 0) || !Number.isInteger(qty)) return { mistake: `${set.name}: write how many full sets.` };
-    if (Number.isNaN(price)) return { mistake: `${set.name}: write the price as a number.` };
-    if (price === null && set[kind] === null) return { mistake: `${set.name} has no ${kind} rate. Write one.` };
-    sets.push({ set_id: set.id, colour, qty, price });
+    if (qty === null || !(qty > 0) || !Number.isInteger(qty)) return { mistake: t`${set.name}: write how many full sets.` };
+    if (setRate(pick, kind) === null) return { mistake: noRate(set.name, "set") };
+    sets.push({ set_id: set.id, colour, qty, price: null });
   }
   return { sets };
 }
 /** null while something is missing */
 export function setsTotal(picks: readonly SetPick[], kind: Which): number | null {
   const read = readSets(picks, kind);
-  return "mistake" in read ? null : Math.round(read.sets.reduce((sum, row, at) => sum + row.qty * (row.price ?? picks[at]!.set[kind]!), 0) * 100) / 100;
+  return "mistake" in read ? null : Math.round(read.sets.reduce((sum, row, at) => sum + row.qty * setRate(picks[at]!, kind)!, 0) * 100) / 100;
 }
 
 // ---------------------------------------------------------------- the form
@@ -107,7 +108,7 @@ export async function blocksOf(set: GoodsSet): Promise<SetBlock[]> {
 }
 
 type Read = SetForm["items"][number] & { goods: Goods; row: Product | null };
-const NOT_A_NUMBER = "write how many, as a number.";
+const notANumber = () => t("write how many, as a number.");
 function readBlocks(blocks: readonly SetBlock[]): { items: Read[] } | { mistake: string } {
   const items: Read[] = [];
   for (const block of blocks) {
@@ -117,23 +118,23 @@ function readBlocks(blocks: readonly SetBlock[]): { items: Read[] } | { mistake:
     for (const size of blockSizes(block)) {
       const qty = typedNumber(block.qty[size ?? ""] ?? "");
       if (qty === null || qty === 0) continue;
-      if (!(qty > 0)) return { mistake: `${goods.name}: ${NOT_A_NUMBER}` };
+      if (!(qty > 0)) return { mistake: `${goods.name}: ${notANumber()}` };
       const row = isStyle(goods) ? (goods.rows.find((item) => same(item.size, size) && (colour === null || same(item.colour, colour))) ?? null) : goods;
       items.push({ style_id: isStyle(goods) ? goods.id : null, product_id: isStyle(goods) ? null : goods.id, size, colour, qty, unit, goods, row });
     }
-    if (items.length === before) return { mistake: `${goods.name}: write how many are in 1 set.` };
+    if (items.length === before) return { mistake: t`${goods.name}: write how many are in 1 set.` };
   }
   return { items };
 }
 
 export function readSetForm(name: string, retail: string, wholesale: string, blocks: readonly SetBlock[]): { form: SetForm } | { mistake: string } {
-  if (name.trim() === "") return { mistake: "Write the name of the set." };
-  if (blocks.length === 0) return { mistake: "Add what is in the set." };
+  if (name.trim() === "") return { mistake: t("Write the name of the set.") };
+  if (blocks.length === 0) return { mistake: t("Add what is in the set.") };
   const read = readBlocks(blocks);
   if ("mistake" in read) return read;
   const [one, more] = [typedNumber(retail), typedNumber(wholesale)];
-  if (Number.isNaN(one) || Number.isNaN(more)) return { mistake: "Price: write only a number." };
-  if (one === null && more === null) return { mistake: "Write the price for 1 set." };
+  if (Number.isNaN(one) || Number.isNaN(more)) return { mistake: t("Price: write only a number.") };
+  if (one === null && more === null) return { mistake: t("Write the price for 1 set.") };
   return { form: { name: name.trim(), retail: one, wholesale: more, items: read.items.map(({ style_id, product_id, size, colour, qty, unit }) => ({ style_id, product_id, size, colour, qty, unit })) } };
 }
 

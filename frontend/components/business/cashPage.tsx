@@ -1,5 +1,6 @@
 "use client";
 
+import { saidValue, t, tAt } from "@/lib/businessWords";
 import { useState } from "react";
 import type { MyBusiness } from "@/lib/business";
 import { useStockVersion } from "@/lib/businessChats";
@@ -21,8 +22,8 @@ export const CashPage = () => (
 );
 
 const LISTS = [
-  { key: "book", label: "Cash book" },
-  { key: "expenses", label: "Expenses" },
+  { key: "book", get label() { return t("Cash book"); } },
+  { key: "expenses", get label() { return t("Expenses"); } },
 ] as const;
 type Period = (typeof PERIODS)[number]["key"];
 
@@ -35,8 +36,8 @@ function Cash({ business }: { business: MyBusiness }) {
   return (
     <>
       <Head
-        title="Cash & expenses"
-        button={spending ? "New expense" : "Close the day"}
+        title={t("Cash & expenses")}
+        button={spending ? t("New expense") : t("Close the day")}
         onClick={() => openDialog(spending ? { kind: "expense-form" } : { kind: "count-money", closing: true })}
       />
       <ErrorLine>{error}</ErrorLine>
@@ -51,11 +52,11 @@ function Cash({ business }: { business: MyBusiness }) {
           <span className="ml-auto flex gap-2.5 max-lg:hidden">
             {spending && (
               <button type="button" onClick={() => openDialog({ kind: "count-money", closing: true })} className={TOGGLE}>
-                Close the day
+                {t("Close the day")}
               </button>
             )}
             <button type="button" onClick={() => openDialog({ kind: "add-money" })} className={TOGGLE}>
-              More
+              {t("More")}
             </button>
           </span>
         )}
@@ -72,8 +73,8 @@ function Places({ balances, currency }: { balances: Balances; currency: string }
     <Tiles
       tiles={shown.map((account) => ({
         label: PLACE[account.method],
-        value: account.balance === null ? "Not set" : `${amount(account.balance)} ${currency}`,
-        note: account.last_count !== null ? `Counted ${dayLabel(account.last_count.day)}` : account.method === "cash" ? "Count the cash once to start" : "Write its money to start",
+        value: account.balance === null ? t("Not set") : `${amount(account.balance)} ${currency}`,
+        note: account.last_count !== null ? t`Counted ${dayLabel(account.last_count.day)}` : account.method === "cash" ? t("Count the cash once to start") : t("Write its money to start"),
       }))}
     />
   );
@@ -85,7 +86,7 @@ function Book({ currency, balances }: { currency: string; balances: Balances | n
   const [period, setPeriod] = useState<Period>("6");
   const [account, setAccount] = useState("all");
   const { data: book, error } = useLoaded(`book-${period}-${account}-${version}`, () => getCashBook(daysAgo(Number(period)), today(), account === "all" ? null : account));
-  const places = [{ key: "all", label: "All accounts" }, ...(balances?.accounts ?? []).filter((row) => row.used || row.method === "cash").map((row) => ({ key: row.id, label: PLACE[row.method] }))];
+  const places = [{ key: "all", label: t("All accounts") }, ...(balances?.accounts ?? []).filter((row) => row.used || row.method === "cash").map((row) => ({ key: row.id, label: PLACE[row.method] }))];
   const ends = book !== null && book.accounts.length === 1 ? book.accounts[0]! : null;
   // the newest stand on top
   const rows = book === null ? [] : [...book.rows].reverse();
@@ -93,11 +94,11 @@ function Book({ currency, balances }: { currency: string; balances: Balances | n
   return (
     <>
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-        <Filter label="Time" value={period} options={PERIODS} onPick={setPeriod} />
-        <Filter label="Account" value={places.some((place) => place.key === account) ? account : "all"} options={places} onPick={setAccount} />
+        <Filter label={t("Time")} value={period} options={PERIODS} onPick={setPeriod} />
+        <Filter label={t("Account")} value={places.some((place) => place.key === account) ? account : "all"} options={places} onPick={setAccount} />
         {ends !== null && ends.closing !== null && (
           <p className="ml-auto text-[13px] tabular-nums text-text-secondary max-lg:ml-0 max-lg:basis-full">
-            {ends.opening !== null && `Start ${amount(ends.opening)}, `}end {amount(ends.closing)} {currency}
+            {ends.opening !== null && t`Start ${amount(ends.opening)}, `}{t("end")}{" "}{amount(ends.closing)} {currency}
           </p>
         )}
       </div>
@@ -105,7 +106,7 @@ function Book({ currency, balances }: { currency: string; balances: Balances | n
       {book === null ? (
         error === null && <Lines />
       ) : rows.length === 0 ? (
-        <Empty icon="cash" text="No money came in or went out in these days." button={null} onClick={() => undefined} />
+        <Empty icon="cash" text={t("No money came in or went out in these days.")} button={null} onClick={() => undefined} />
       ) : (
         <>
           {phone ? (
@@ -113,7 +114,7 @@ function Book({ currency, balances }: { currency: string; balances: Balances | n
               {rows.map((row, index) => (
                 <Row
                   key={index}
-                  title={row.what}
+                  title={saidValue("What", row.what)}
                   sub={`${dayLabel(row.day)}, ${PLACE[row.method]}`}
                   right={
                     <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
@@ -127,10 +128,10 @@ function Book({ currency, balances }: { currency: string; balances: Balances | n
           ) : (
             <div className={`${BOX} shrink-0`}>
               <DataTable
-                label="Cash book"
+                label={t("Cash book")}
                 columns={[
-                  { label: "What", number: false }, { label: "Day", number: false }, ...(account === "all" ? [{ label: "Account", number: false }] : []),
-                  { label: "In", number: true }, { label: "Out", number: true }, { label: "Balance", number: true },
+                  { label: t("What"), number: false }, { label: t("Day"), number: false }, ...(account === "all" ? [{ label: t("Account"), number: false }] : []),
+                  { label: t("In"), number: true }, { label: t("Out"), number: true }, { label: t("Balance"), number: true },
                 ]}
                 rows={rows.map((row) => [
                   row.what, dayLabel(row.day), ...(account === "all" ? [PLACE[row.method]] : []),
@@ -141,7 +142,7 @@ function Book({ currency, balances }: { currency: string; balances: Balances | n
           )}
           {book.total > rows.length && (
             <p className="text-[12.5px] text-text-secondary">
-              The newest {rows.length} of {book.total} entries
+              {t("The newest")}{" "}{rows.length}{" "}{t("of")}{" "}{book.total}{" "}{t("entries")}
             </p>
           )}
         </>
@@ -160,17 +161,17 @@ function Expenses({ currency }: { currency: string }) {
     (row) => row.no,
   );
   const open = (expense: Expense) => openDialog({ kind: "expense", expense });
-  const kinds = [{ key: "", label: "All types" }, ...(list?.used ?? []).map((name) => ({ key: name, label: name }))];
+  const kinds = [{ key: "", label: t("All types") }, ...(list?.used ?? []).map((name) => ({ key: name, label: name }))];
   const nothingYet = list !== null && list.used.length === 0;
   return (
     <>
       {!nothingYet && (
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-          <Filter label="Time" value={period} options={PERIODS} onPick={setPeriod} />
-          <Filter label="Type" value={kinds.some((item) => item.key === kind) ? kind : ""} options={kinds} onPick={setKind} />
+          <Filter label={t("Time")} value={period} options={PERIODS} onPick={setPeriod} />
+          <Filter label={t("Type")} value={kinds.some((item) => item.key === kind) ? kind : ""} options={kinds} onPick={setKind} />
           {list !== null && list.total > 0 && (
             <p className="ml-auto text-[13px] tabular-nums text-text-secondary max-lg:ml-0 max-lg:basis-full">
-              Total {amount(list.sum)} {currency}
+              {t("Total")}{" "}{amount(list.sum)} {currency}
             </p>
           )}
         </div>
@@ -181,8 +182,8 @@ function Expenses({ currency }: { currency: string }) {
       ) : list.total === 0 ? (
         <Empty
           icon="cash"
-          text={nothingYet ? "No expenses yet. Write rent, light bill, tea and so on. Then your profit will be right." : "No expense found."}
-          button={nothingYet || shown === JSON.stringify([period, ""]) ? "New expense" : null}
+          text={nothingYet ? t("No expenses yet. Write rent, light bill, tea and so on. Then your profit will be right.") : t("No expense found.")}
+          button={nothingYet || shown === JSON.stringify([period, ""]) ? t("New expense") : null}
           onClick={() => openDialog({ kind: "expense-form" })}
         />
       ) : (
@@ -198,7 +199,7 @@ function Expenses({ currency }: { currency: string }) {
                   right={
                     <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
                       {amount(row.amount)}
-                      {row.cancelled && <Pill tone="bad">Cancelled</Pill>}
+                      {row.cancelled && <Pill tone="bad">{t("Cancelled")}</Pill>}
                     </span>
                   }
                   onClick={() => open(row)}
@@ -207,7 +208,7 @@ function Expenses({ currency }: { currency: string }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Number" }, { label: "Day" }, { label: "What for" }, { label: "Note" }, { label: "Paid by" }, { label: "Amount", number: true }, { label: "State", number: true }]}
+              columns={[{ label: t("Number") }, { label: tAt("Day", "list") }, { label: t("What for") }, { label: t("Note") }, { label: t("Paid by") }, { label: t("Amount"), number: true }, { label: t("State"), number: true }]}
               rows={list.rows.map((row) => ({
                 key: row.no,
                 open: () => open(row),
@@ -218,7 +219,7 @@ function Expenses({ currency }: { currency: string }) {
                   <span key="note" className="text-text-secondary">{row.note ?? "—"}</span>,
                   PLACE[row.method],
                   amount(row.amount),
-                  row.cancelled ? <Pill key="state" tone="bad">Cancelled</Pill> : null,
+                  row.cancelled ? <Pill key="state" tone="bad">{t("Cancelled")}</Pill> : null,
                 ],
               }))}
             />

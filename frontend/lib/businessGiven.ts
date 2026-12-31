@@ -1,3 +1,4 @@
+import { t } from "./businessWords";
 import { tsRequest } from "./api";
 import { leads, type MyBusiness } from "./business";
 import type { Method, Page } from "./businessSales";
@@ -55,7 +56,7 @@ export function givenText(row: Pick<Given, "qty" | "unit" | "base_qty" | "base_u
   const simple = count > 0 && Math.abs(count * 4 - Math.round(count * 4)) < 1e-6;
   return simple ? withBase(count, row.unit, base, row.base_unit) : `${amount(base)} ${row.base_unit}`;
 }
-export const awayText = (away: readonly Away[]) => (away.length === 0 ? "Nothing" : away.map((sum) => withBase(sum.qty, sum.unit, sum.base, sum.base_unit)).join(", "));
-export const moveText = (row: Given, move: GivenMove) => `${move.what === "sold" ? "Sold" : "Came back"} ${givenText(row, move.qty)}${move.sale_no === null ? "" : `, sale ${move.sale_no}`}`;
+export const awayText = (away: readonly Away[]) => (away.length === 0 ? t("Nothing") : away.map((sum) => withBase(sum.qty, sum.unit, sum.base, sum.base_unit)).join(", "));
+export const moveText = (row: Given, move: GivenMove) => `${move.what === "sold" ? t("Sold") : t("Came back")} ${givenText(row, move.qty)}${move.sale_no === null ? "" : t`, sale ${move.sale_no}`}`;
 /** The unit it was given in and the base unit, to write a part of it. */
 export const givenUnits = (row: Pick<Given, "unit" | "base_unit">) => [...new Set([row.unit, row.base_unit])];

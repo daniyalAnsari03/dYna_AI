@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useEffect, useState } from "react";
 import Icon from "@/components/ui/icons";
 import { getSentPhoto, type SentFile } from "@/lib/businessWork";
@@ -28,16 +29,16 @@ export default function SentPhoto({ file }: { file: SentFile }) {
     return (
       <span className="ui-chip max-w-[85%] !bg-bubble">
         <Icon name="image" size={15} />
-        <span className="min-w-0 truncate">Photo</span>
+        <span className="min-w-0 truncate">{t("Photo")}</span>
       </span>
     );
   }
-  if (address === null) return <span role="status" aria-label="Loading the photo" className="block h-[180px] w-[180px] rounded-[14px] border border-card-line bg-card-strip" />;
+  if (address === null) return <span role="status" aria-label={t("Loading the photo")} className="block h-[180px] w-[180px] rounded-[14px] border border-card-line bg-card-strip" />;
   return (
     <a href={address} target="_blank" rel="noreferrer" className="ui-focus block max-w-[70%] overflow-hidden rounded-[14px] border border-card-line">
       {/* the picture comes from the server with the login, so it cannot go through next/image */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={address} alt="Photo you sent" onError={() => setGone(true)} className="block max-h-[320px] w-auto max-w-full object-contain" />
+      <img src={address} alt={t("Photo you sent")} onError={() => setGone(true)} className="block max-h-[320px] w-auto max-w-full object-contain" />
     </a>
   );
 }

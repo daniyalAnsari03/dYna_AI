@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useRef, useState } from "react";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { PHOTO_TYPES, uploadPhoto, type SentFile } from "@/lib/businessWork";
@@ -27,7 +28,7 @@ export function useScan(start: (text: string, files: SentFile[]) => void) {
       type="file"
       accept={PHOTO_TYPES}
       hidden
-      aria-label="Photo of a bill"
+      aria-label={t("Photo of a bill")}
       onChange={(event) => {
         const chosen = event.target.files?.[0];
         if (chosen !== undefined && !busy) void read(chosen);

@@ -1,5 +1,6 @@
 "use client";
 
+import { t, tAt } from "@/lib/businessWords";
 import { useState } from "react";
 import { leads, type MyBusiness } from "@/lib/business";
 import { useStockVersion } from "@/lib/businessChats";
@@ -26,12 +27,12 @@ function Tax({ business }: { business: MyBusiness }) {
   const fresh = data !== null && data.rate === null && data.bills === 0 && data.purchases_with.length === 0;
   return (
     <>
-      <Head title="Tax (GST)" button={null} onClick={() => undefined} />
+      <Head title={t("Tax (GST)")} button={null} onClick={() => undefined} />
       <Bar>
-        <Filter label="Month" value={month} options={months} onPick={setMonth} />
+        <Filter label={t("Month")} value={month} options={months} onPick={setMonth} />
         {leader && data !== null && (
           <button type="button" onClick={set} className={`${TOGGLE} ml-auto max-lg:ml-0`}>
-            {data.rate === null ? "Set the GST rate" : "Rate and tax number"}
+            {data.rate === null ? t("Set the GST rate") : t("Rate and tax number")}
           </button>
         )}
       </Bar>
@@ -41,8 +42,8 @@ function Tax({ business }: { business: MyBusiness }) {
       ) : fresh && data.sales_without.count === 0 && data.purchases_without.count === 0 ? (
         <Empty
           icon="file"
-          text={leader ? "No GST yet. Write the rate once. Then bills show GST and this page shows the month total." : "No GST yet. The owner or a manager writes the rate."}
-          button={leader ? "Set the GST rate" : null}
+          text={leader ? t("No GST yet. Write the rate once. Then bills show GST and this page shows the month total.") : t("No GST yet. The owner or a manager writes the rate.")}
+          button={leader ? t("Set the GST rate") : null}
           onClick={set}
         />
       ) : (
@@ -53,33 +54,33 @@ function Tax({ business }: { business: MyBusiness }) {
 }
 
 function Month({ report, currency }: { report: TaxReport; currency: string }) {
-  const bills = (count: number) => (count === 1 ? "1 bill" : `${amount(count)} bills`);
+  const bills = (count: number) => (count === 1 ? "1 bill" : t`${amount(count)} bills`);
   const { sales_without: open, purchases_without: missing } = report;
   return (
     <>
       <Tiles
         tiles={[
-          { label: "GST from sales", value: `${amount(report.collected)} ${currency}`, note: `in ${bills(report.bills)}` },
-          { label: "GST paid on buying", value: `${amount(report.paid)} ${currency}`, note: `in ${bills(report.purchases_with.length)}` },
-          { label: "Gap", value: `${amount(Math.round((report.collected - report.paid) * 100) / 100)} ${currency}`, note: "sales GST minus buying GST" },
-          { label: "Rate now", value: report.rate === null ? "Not set" : `${amount(report.rate)}%`, note: report.tax_no ?? "no tax number" },
+          { label: t("GST from sales"), value: `${amount(report.collected)} ${currency}`, note: t`in ${bills(report.bills)}` },
+          { label: t("GST paid on buying"), value: `${amount(report.paid)} ${currency}`, note: t`in ${bills(report.purchases_with.length)}` },
+          { label: t("Gap"), value: `${amount(Math.round((report.collected - report.paid) * 100) / 100)} ${currency}`, note: t("sales GST minus buying GST") },
+          { label: t("Rate now"), value: report.rate === null ? t("Not set") : `${amount(report.rate)}%`, note: report.tax_no ?? t("no tax number") },
         ]}
       />
       {report.rates.length > 1 && (
-        <Part title="Sales by rate">
-          <DataTable label="Sales by rate" columns={[{ label: "Rate", number: false }, { label: "Sales", number: true }, { label: "GST amount", number: true }]} rows={report.rates.map((row) => [`${amount(row.rate)}%`, amount(row.sales), amount(row.tax)])} />
+        <Part title={t("Sales by rate")}>
+          <DataTable label={t("Sales by rate")} columns={[{ label: t("Rate"), number: false }, { label: t("Sales"), number: true }, { label: t("GST amount"), number: true }]} rows={report.rates.map((row) => [`${amount(row.rate)}%`, amount(row.sales), amount(row.tax)])} />
         </Part>
       )}
       {report.purchases_with.length > 0 && (
-        <section aria-label="Supplier bills with GST" className="flex shrink-0 flex-col gap-2.5">
-          <h2 className="font-medium">Supplier bills with GST</h2>
+        <section aria-label={t("Supplier bills with GST")} className="flex shrink-0 flex-col gap-2.5">
+          <h2 className="font-medium">{t("Supplier bills with GST")}</h2>
           <Short
             rows={report.purchases_with}
             icon="file"
-            columns={[{ label: "Supplier" }, { label: "Bill" }, { label: "Day" }, { label: "Total", number: true }, { label: "GST", number: true }]}
-            cells={(row) => [row.person, `${row.kind === "return" ? "Return " : ""}${row.bill_no ?? row.no}`, dayLabel(row.day), amount(row.total), amount(row.tax)]}
+            columns={[{ label: t("Supplier") }, { label: t("Bill") }, { label: tAt("Day", "list") }, { label: t("Total"), number: true }, { label: t("GST"), number: true }]}
+            cells={(row) => [row.person, `${row.kind === "return" ? t("Return ") : ""}${row.bill_no ?? row.no}`, dayLabel(row.day), amount(row.total), amount(row.tax)]}
             title={(row) => row.person}
-            sub={(row) => `${row.kind === "return" ? "Return " : "Bill "}${row.bill_no ?? row.no}, ${dayLabel(row.day)}`}
+            sub={(row) => `${row.kind === "return" ? t("Return ") : t("Bill ")}${row.bill_no ?? row.no}, ${dayLabel(row.day)}`}
             right={(row) => amount(row.tax)}
             idOf={(row) => String(row.no)}
             open={(row) => openDialog({ kind: "purchase", no: row.no })}
@@ -87,25 +88,25 @@ function Month({ report, currency }: { report: TaxReport; currency: string }) {
         </section>
       )}
       {missing.count > 0 && (
-        <section aria-label="Supplier bills without GST" className="flex shrink-0 flex-col gap-2.5">
-          <h2 className="font-medium">Supplier bills without GST</h2>
+        <section aria-label={t("Supplier bills without GST")} className="flex shrink-0 flex-col gap-2.5">
+          <h2 className="font-medium">{t("Supplier bills without GST")}</h2>
           <Short
             rows={missing.rows}
             icon="file"
-            columns={[{ label: "Supplier" }, { label: "Bill" }, { label: "Day" }, { label: "Total", number: true }]}
+            columns={[{ label: t("Supplier") }, { label: t("Bill") }, { label: tAt("Day", "list") }, { label: t("Total"), number: true }]}
             cells={(row) => [row.person, row.bill_no ?? String(row.no), dayLabel(row.day), amount(row.total)]}
             title={(row) => row.person}
-            sub={(row) => `Bill ${row.bill_no ?? row.no}, ${dayLabel(row.day)}`}
+            sub={(row) => t`Bill ${row.bill_no ?? row.no}, ${dayLabel(row.day)}`}
             right={(row) => amount(row.total)}
             idOf={(row) => String(row.no)}
             open={(row) => openDialog({ kind: "purchase", no: row.no })}
           />
-          {missing.count > missing.rows.length && <p className="text-[12.5px] text-text-secondary">{missing.rows.length} of {missing.count} are shown</p>}
+          {missing.count > missing.rows.length && <p className="text-[12.5px] text-text-secondary">{missing.rows.length}{" "}{t("of")}{" "}{missing.count}{" "}{t("are shown")}</p>}
         </section>
       )}
       <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-        {open.count > 0 && `${bills(open.count)} of ${amount(open.total)} ${currency} were sold with no GST. `}
-        This is only what is saved in dYna. Ask your tax person how much to pay.
+        {open.count > 0 && t`${bills(open.count)} of ${amount(open.total)} ${currency} were sold with no GST. `}
+        {t("This is only what is saved in dYna. Ask your tax person how much to pay.")}
       </p>
     </>
   );

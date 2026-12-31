@@ -1,3 +1,4 @@
+import { t } from "@/lib/businessWords";
 /** The moving picture of the first Business page: where things are and when they move. */
 
 type Point = readonly [number, number];
@@ -30,7 +31,7 @@ export const ROUND = 24;
 export const SWAY = 10;
 /** a moment where everything is connected, for people who switched motion off */
 export const STILL = OPEN + 21.8;
-export const SAY = "Sold 5 pieces";
+export const said = () => t("Sold 5 pieces");
 
 /** The most room added between the words and the people; a wider screen gets the rest at both sides. */
 export const MIDDLE = 160;
@@ -216,30 +217,30 @@ export type Said = { at: number; who: string; text: string; ask?: "Allow" | "Sav
 /** What the small cards say, and when: three people of one shop, and the AI. */
 export const TALK: readonly (readonly Said[])[] = [
   [
-    { at: 1.1, who: "Salesman", text: "Joined the shop" },
-    { at: 3, who: "Salesman", text: SAY },
-    { at: 4.1, who: "Salesman", text: SAY, ask: "Allow" },
-    { at: 4.9, who: "Salesman", text: SAY, ask: "Saved" },
-    { at: 14, who: "Salesman · Stock", text: "3 pieces left" },
+    { at: 1.1, get who() { return t("Salesman"); }, get text() { return t("Joined the shop"); } },
+    { at: 3, get who() { return t("Salesman"); }, get text() { return said(); } },
+    { at: 4.1, get who() { return t("Salesman"); }, get text() { return said(); }, ask: "Allow" },
+    { at: 4.9, get who() { return t("Salesman"); }, get text() { return said(); }, ask: "Saved" },
+    { at: 14, get who() { return t("Salesman · Stock"); }, get text() { return t("3 pieces left"); } },
   ],
   [
-    { at: 0.2, who: "Owner", text: "Invited 2 people" },
-    { at: 15.8, who: "Owner · Just now", text: "Salesman sold 5 pieces" },
+    { at: 0.2, get who() { return t("Owner"); }, get text() { return t("Invited 2 people"); } },
+    { at: 15.8, get who() { return t("Owner · Just now"); }, get text() { return t("Salesman sold 5 pieces"); } },
   ],
   [
-    { at: 1.7, who: "Accounts", text: "Joined the shop" },
-    { at: 18, who: "Accounts · Cash", text: "+ PKR 4,500" },
+    { at: 1.7, get who() { return t("Accounts"); }, get text() { return t("Joined the shop"); } },
+    { at: 18, get who() { return t("Accounts · Cash"); }, text: "+ PKR 4,500" },
   ],
   [
-    { at: 8, who: "AI agents", text: "Updating stock and cash" },
-    { at: 10.7, who: "AI agents", text: "Records updated" },
+    { at: 8, get who() { return t("AI agents"); }, get text() { return t("Updating stock and cash"); } },
+    { at: 10.7, get who() { return t("AI agents"); }, get text() { return t("Records updated"); } },
   ],
 ];
 /** The end of the story: what each of them can see. "short" is for the card on a small screen. The words follow the roles of the app (ROLE_TEXT). */
 export const SEES: readonly (Said & { short: Said })[] = [
-  { at: 19.6, who: "Salesman", text: "Sees stock and own sales", short: { at: 19.6, who: "Salesman sees", text: "Stock, own sales" } },
-  { at: 19.2, who: "Owner", text: "Sees everything", short: { at: 19.2, who: "Owner sees", text: "Everything" } },
-  { at: 20, who: "Accounts", text: "Sees sales, cash and bills", short: { at: 20, who: "Accounts sees", text: "Sales, cash, bills" } },
+  { at: 19.6, get who() { return t("Salesman"); }, get text() { return t("Sees stock and own sales"); }, short: { at: 19.6, get who() { return t("Salesman sees"); }, get text() { return t("Stock, own sales"); } } },
+  { at: 19.2, get who() { return t("Owner"); }, get text() { return t("Sees everything"); }, short: { at: 19.2, get who() { return t("Owner sees"); }, get text() { return t("Everything"); } } },
+  { at: 20, get who() { return t("Accounts"); }, get text() { return t("Sees sales, cash and bills"); }, short: { at: 20, get who() { return t("Accounts sees"); }, get text() { return t("Sales, cash, bills"); } } },
 ];
 /** seconds into the story: everything goes away and it starts again */
 export const END = 23;

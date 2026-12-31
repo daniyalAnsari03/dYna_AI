@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState } from "react";
 import { closeDialog, openDialog } from "@/lib/businessDialogs";
 import { checkThaans, groupTitle, hasThaans, looseOf, proposed, readLengths, readStock, stockWord, sum, thaanOf, type Division, type StockGroup, type StockParts } from "@/lib/businessStock";
@@ -24,9 +25,9 @@ const undivided = (rows: readonly Product[], parts: StockParts | null): Undivide
 /** Every length stands there to be changed. Nothing is divided before the person has seen the card and pressed Save. */
 export function DivideForm({ id, name, rows, currency, busy, setBusy }: { id: string; name: string; rows: readonly Product[]; currency: string; busy: boolean; setBusy: (busy: boolean) => void }) {
   const { data, error } = useLoaded(`divide-${id}`, () => readStock(id));
-  if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  if (data === null) return error === null ? <p role="status" className="text-text-secondary">{t("Loading…")}</p> : <ErrorLine>{error}</ErrorLine>;
   const open = undivided(rows, data.parts);
-  if (open.length === 0) return <p className="leading-[1.5]">All stock of {name} is divided into thaans already.</p>;
+  if (open.length === 0) return <p className="leading-[1.5]">{t("All stock of")}{" "}{name}{" "}{t("is divided into thaans already.")}</p>;
   return <Divide open={open} parts={data.parts} currency={currency} busy={busy} setBusy={setBusy} />;
 }
 
@@ -45,16 +46,16 @@ function Divide({ open, parts, currency, busy, setBusy }: { open: Undivided[]; p
       const thaans = readLengths(text);
       const { product, group, which } = row;
       const name = product.colour ?? product.name;
-      if (thaans === null) return checked.setError(`${name}: write the length of each thaan, like 25, 25, 20.`);
-      if (sum(thaans) > row.loose) return checked.setError(`${name}: these thaans are ${amount(sum(thaans))} ${product.base_unit}, but only ${amount(row.loose)} ${product.base_unit} are there.`);
+      if (thaans === null) return checked.setError(t`${name}: write the length of each thaan, like 25, 25, 20.`);
+      if (sum(thaans) > row.loose) return checked.setError(t`${name}: these thaans are ${amount(sum(thaans))} ${product.base_unit}, but only ${amount(row.loose)} ${product.base_unit} are there.`);
       items.push({ product_id: product.id, which, rate: typeof group.cost === "number" ? group.cost : null, each: null, thaans });
     }
-    if (items.length === 0) return checked.setError("Write the thaans of at least one colour.");
+    if (items.length === 0) return checked.setError(t("Write the thaans of at least one colour."));
     void checked.check((id) => checkThaans(id, items, false));
   };
   return (
     <CheckedForm checked={checked} busy={busy} onCheck={submit}>
-      <p className="leading-[1.5] text-text-secondary">Write how long each thaan is. Change what is different in your shop. The stock and its value stay the same.</p>
+      <p className="leading-[1.5] text-text-secondary">{t("Write how long each thaan is. Change what is different in your shop. The stock and its value stay the same.")}</p>
       <div className={`${BOX} shrink-0`}>
         {open.map((row) => {
           const { product, at, loose } = row;
@@ -73,7 +74,7 @@ function Divide({ open, parts, currency, busy, setBusy }: { open: Undivided[]; p
                 </span>
               </p>
               <input
-                aria-label={`Thaans of ${product.colour ?? product.name}${row.which === null ? "" : `, ${row.which} stock`}`}
+                aria-label={t`Thaans of ${product.colour ?? product.name}${row.which === null ? "" : row.which === "old" ? t(", old stock") : t(", new stock")}`}
                 className={`${FIELD} tabular-nums`}
                 value={texts[key(row)] ?? ""}
                 placeholder="25, 25, 20"
@@ -85,7 +86,7 @@ function Divide({ open, parts, currency, busy, setBusy }: { open: Undivided[]; p
                   setTexts((now) => ({ ...now, [key(row)]: text }));
                 }}
               />
-              <p className="text-[12.5px] text-text-secondary">{lengths === null ? "Write only numbers" : lengths.length === 0 ? "Stays as it is" : `${lengths.length} thaan, ${amount(sum(lengths))} ${product.base_unit}`}</p>
+              <p className="text-[12.5px] text-text-secondary">{lengths === null ? t("Write only numbers") : lengths.length === 0 ? t("Stays as it is") : t`${lengths.length} thaan, ${amount(sum(lengths))} ${product.base_unit}`}</p>
             </div>
           );
         })}
@@ -99,7 +100,7 @@ export function DivideNote({ rows, parts, id, name }: { rows: Product[]; parts: 
   if (undivided(rows, parts).length === 0) return null;
   return (
     <button type="button" onClick={() => openDialog({ kind: "divide", id, name, rows })} className={`${GHOST_BTN} w-full shrink-0`}>
-      Divide the stock into thaans
+      {t("Divide the stock into thaans")}
     </button>
   );
 }

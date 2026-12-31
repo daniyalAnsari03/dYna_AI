@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState } from "react";
 import Icon from "@/components/ui/icons";
 import {
@@ -29,29 +30,29 @@ function Groups({ product, part, currency }: { product: Product; part: StockPart
           <div key={at}>
             <p className="flex justify-between gap-3 pb-2 text-[14px] text-text-secondary">
               <span>{groupTitle(part.groups, at, currency)}</span>
-              <span className="font-semibold text-text">{group.thaans.length > 0 ? `${group.thaans.length} thaan` : `${amount(group.qty)} ${unit}`}</span>
+              <span className="font-semibold text-text">{group.thaans.length > 0 ? t`${group.thaans.length} thaan` : `${amount(group.qty)} ${unit}`}</span>
             </p>
             {group.thaans.length > 0 && (
               <ul className={THAANS}>
                 {group.thaans.map((thaan, index) => (
                   <li key={thaan.id} className={THAAN}>
-                    <span className="block text-[12px] text-text-secondary">Thaan {startOf(part.groups, at) + index + 1}</span>
+                    <span className="block text-[12px] text-text-secondary">{t("Thaan")}{" "}{startOf(part.groups, at) + index + 1}</span>
                     <span className="block font-semibold tabular-nums">{amount(thaan.gaz)} {unit}</span>
                     {(thaan.given_id !== null || thaan.place !== null) && (
-                      <span className="block text-[12px] text-text-secondary [overflow-wrap:anywhere]">{thaan.given_id !== null ? `With ${thaan.given ?? "another shop"}` : `In ${thaan.place}`}</span>
+                      <span className="block text-[12px] text-text-secondary [overflow-wrap:anywhere]">{thaan.given_id !== null ? t`With ${thaan.given ?? t("another shop")}` : t`In ${thaan.place}`}</span>
                     )}
                   </li>
                 ))}
               </ul>
             )}
-            {cloth && loose > 0 && <p className="pt-1.5 text-[13px] text-text-secondary">{group.thaans.length > 0 ? `${amount(loose)} ${unit} not divided into thaans yet` : "Not divided into thaans yet"}</p>}
+            {cloth && loose > 0 && <p className="pt-1.5 text-[13px] text-text-secondary">{group.thaans.length > 0 ? t`${amount(loose)} ${unit} not divided into thaans yet` : t("Not divided into thaans yet")}</p>}
           </div>
         );
       })}
-      {part.groups.length === 0 && <p className="text-[14px] text-text-secondary">Nothing is in stock.</p>}
+      {part.groups.length === 0 && <p className="text-[14px] text-text-secondary">{t("Nothing is in stock.")}</p>}
       {held.length > 0 && (
         <dl className="flex flex-col gap-1.5 border-t border-row-line pt-2.5 text-[14px]">
-          {[...held, ["Free to sell", `${amount(freeOf(product, part))} ${unit}`] as [string, string]].map(([label, value], index) => (
+          {[...held, [t("Free to sell"), `${amount(freeOf(product, part))} ${unit}`] as [string, string]].map(([label, value], index) => (
             <div key={index} className="flex justify-between gap-4">
               <dt className="min-w-0 text-text-secondary [overflow-wrap:anywhere]">{label}</dt>
               <dd className="shrink-0 font-semibold tabular-nums">{value}</dd>
@@ -82,11 +83,11 @@ export function StockTable({ rows, parts, head, nameOf, total, currency }: {
   const line = `grid w-full items-center gap-2 px-[17px] text-left max-lg:px-3 ${columns}`;
   const unit = rows[0]?.base_unit ?? "";
   return (
-    <div role="group" aria-label="Stock" className={`${BOX} shrink-0`}>
+    <div role="group" aria-label={t("Stock")} className={`${BOX} shrink-0`}>
       <div className={`${line} h-11 bg-card-strip text-[13px] text-text-secondary`}>
         <span>{head}</span>
-        <span className="text-right">Stock</span>
-        {seesRates && <span className="whitespace-nowrap text-right">Purchase rate</span>}
+        <span className="text-right">{t("Stock")}</span>
+        {seesRates && <span className="whitespace-nowrap text-right">{t("Purchase rate")}</span>}
       </div>
       {rows.map((row, at) => {
         const part = parts?.[row.id];
@@ -119,7 +120,7 @@ export function StockTable({ rows, parts, head, nameOf, total, currency }: {
       })}
       {total && (
         <div className={`${line} min-h-[48px] border-t border-card-line bg-card-strip py-2 text-[15px] font-semibold`}>
-          <span>Total stock</span>
+          <span>{t("Total stock")}</span>
           <span className="text-right tabular-nums">{amount(sum(rows.map((row) => row.stock)))} {unit}</span>
           {seesRates && <span />}
           <span />
@@ -145,12 +146,12 @@ export function RateBox({ product, others = [], currency }: {
       <div key={which} className="flex justify-between gap-4 border-t border-card-line px-[17px] py-3 first:border-t-0 max-lg:px-3">
         <dt className="text-[15px] text-text-secondary">{label}</dt>
         <dd className="text-right tabular-nums">
-          <span className="block text-[15px] font-semibold">{rate === null ? "—" : `1 ${unit}: ${cash(rate, currency)}`}</span>
-          {rate !== null && thaan !== null && <span className="mt-0.5 block text-[13px] text-text-secondary">1 thaan: {cash(rate * thaan.contains, currency)}</span>}
+          <span className="block text-[15px] font-semibold">{rate === null ? "—" : t`1 ${unit}: ${cash(rate, currency)}`}</span>
+          {rate !== null && thaan !== null && <span className="mt-0.5 block text-[13px] text-text-secondary">{t("1 thaan:")}{" "}{cash(rate * thaan.contains, currency)}</span>}
           {others.map((other) => other[which] !== null && <span key={other.size} className="mt-0.5 block text-[13px] text-text-secondary">{other.size}: {cash(other[which], currency)}</span>)}
         </dd>
       </div>
     );
   };
-  return <dl className={`${BOX} shrink-0`}>{[row("Retail rate", "retail"), row("Wholesale rate", "wholesale")]}</dl>;
+  return <dl className={`${BOX} shrink-0`}>{[row(t("Retail rate"), "retail"), row(t("Wholesale rate"), "wholesale")]}</dl>;
 }

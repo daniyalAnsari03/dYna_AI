@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -17,8 +18,9 @@ import { ACCOUNT, findChats } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { everyChat, loadChats, useChatList } from "@/lib/businessChats";
 import type { ChatRow } from "@/lib/businessWork";
-import { useTheme } from "@/lib/theme";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { DarkLightSwitch } from "@/components/ui/TwoWaySwitch";
+import LanguageSwitch from "./LanguageSwitch";
 import { deleteState } from "./chatPages";
 import { ErrorLine, GHOST_BTN } from "./parts";
 import { Leave, WithBusiness } from "./WithBusiness";
@@ -51,12 +53,12 @@ export function BusinessSidebar({
       className="m-text ui-side-edge flex h-full w-full flex-col px-6 pt-[calc(var(--m-top)+4px)] text-[16px]"
       style={{ background: "var(--m-side)", boxShadow: "var(--m-side-shadow)" }}
     >
-      <Link href="/new" aria-label="Open the dYna chat" className="ui-focus flex w-fit shrink-0 rounded">
+      <Link href="/new" aria-label={t("Open the dYna chat")} className="ui-focus flex w-fit shrink-0 rounded">
         <LogoText size={30} />
       </Link>
-      <h2 className="shrink-0 pb-2 pt-6 text-[15px] text-text-secondary">Recent chats</h2>
+      <h2 className="shrink-0 pb-2 pt-6 text-[15px] text-text-secondary">{t("Recent chats")}</h2>
       <div className="chat-scrollbar m-side-list -mx-2.5 min-h-0 flex-1 overflow-y-auto px-2.5 pb-[104px]">
-        {list !== null && list.rows.length === 0 && <p className="py-2 text-text-secondary">No chats yet</p>}
+        {list !== null && list.rows.length === 0 && <p className="py-2 text-text-secondary">{t("No chats yet")}</p>}
         {list?.rows.map((chat) => {
           const on = chat.id === openId;
           return (
@@ -70,10 +72,10 @@ export function BusinessSidebar({
                 {chat.title}
               </button>
               <PopMenu
-                label={`Actions for ${chat.title}`}
+                label={t`Actions for ${chat.title}`}
                 width={150}
                 triggerClassName="ui-focus grid size-11 shrink-0 place-items-center rounded-full text-text-secondary"
-                items={[{ label: "Delete", icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => remove(chat) }]}
+                items={[{ label: t("Delete"), icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => remove(chat) }]}
               >
                 <Icon name="dots" size={18} strokeWidth={2} />
               </PopMenu>
@@ -84,7 +86,7 @@ export function BusinessSidebar({
       <div className="absolute inset-x-4 bottom-9 flex items-center gap-[9px]">
         <button
           type="button"
-          aria-label="Settings"
+          aria-label={t("Settings")}
           onClick={() => go(ACCOUNT)}
           className="ui-focus m-round"
           style={{ background: "var(--m-side-round)" }}
@@ -97,9 +99,9 @@ export function BusinessSidebar({
           className="ui-focus h-11 min-w-0 flex-1 rounded-[22px] pl-[18px] text-left text-text-secondary"
           style={{ background: "var(--m-side-round)" }}
         >
-          Search
+          {t("Search")}
         </button>
-        <button type="button" aria-label="New chat" onClick={() => go(CHAT)} className="ui-focus m-round is-main">
+        <button type="button" aria-label={t("New chat")} onClick={() => go(CHAT)} className="ui-focus m-round is-main">
           <Icon name="compose" size={20} />
         </button>
       </div>
@@ -114,7 +116,7 @@ export function ChatSearch({ open, onClose }: { open: boolean; onClose: () => vo
     <Modal
       open={open}
       onClose={onClose}
-      label="Search your business chats"
+      label={t("Search your business chats")}
       initialFocus="input"
       mobile="page"
       className="flex h-full max-h-none w-full flex-col overflow-hidden rounded-none border-0"
@@ -155,7 +157,7 @@ function SearchPage({ onClose }: { onClose: () => void }) {
       sheet
       bar={
         <>
-          <RoundButton icon="back" label="Back" onClick={onClose} />
+          <RoundButton icon="back" label={t("Back")} onClick={onClose} />
           <label className="ml-px flex h-11 min-w-0 flex-1 items-center gap-3.5 rounded-[22px] bg-m-round px-[15px]">
             <Icon name="search" size={20} className="text-text-secondary" />
             <input
@@ -164,8 +166,8 @@ function SearchPage({ onClose }: { onClose: () => void }) {
               onKeyDown={(event) => {
                 if (event.key === "Enter") open(found[0]);
               }}
-              placeholder="Search"
-              aria-label="Search your business chats"
+              placeholder={t("Search")}
+              aria-label={t("Search your business chats")}
               autoComplete="off"
               spellCheck={false}
               enterKeyHint="search"
@@ -187,7 +189,7 @@ function SearchPage({ onClose }: { onClose: () => void }) {
                 setRound((now) => now + 1);
               }}
             >
-              Try again
+              {t("Try again")}
             </button>
           </div>
         ) : chats === null ? (
@@ -204,8 +206,8 @@ function SearchPage({ onClose }: { onClose: () => void }) {
               {needle !== ""
                 ? `${found.length} ${found.length === 1 ? "result" : "results"}`
                 : found.length === 0
-                  ? "No chats yet"
-                  : "Recent chats"}
+                  ? t("No chats yet")
+                  : t("Recent chats")}
             </p>
             {found.map((chat) => (
               <button
@@ -238,19 +240,25 @@ export function AccountPage() {
 function Account({ owner }: { owner: boolean }) {
   const router = useRouter();
   const account = useAccount();
-  const { theme, toggleTheme } = useTheme();
   return (
     <div className="text-[16px]">
-      <h1 className="mb-5 px-[17px] text-[27px] font-bold">Settings</h1>
+      <h1 className="mb-5 px-[17px] text-[27px] font-bold">{t("Settings")}</h1>
       <AccountCard {...account} />
       {owner && (
         <div className="m-group">
-          <SettingRow icon="shop" label="Business settings" onClick={() => router.push("/business/settings")} />
+          <SettingRow icon="shop" label={t("Business settings")} onClick={() => router.push("/business/settings")} />
         </div>
       )}
       <div className="m-group !mb-0">
-        <SettingRow icon="sun" label="Appearance" value={theme === "dark" ? "Dark" : "Light"} onClick={toggleTheme} />
-        <SettingRow icon="logout" label="Log out" onClick={() => void account.logout()} />
+        <div className="m-row">
+          <Icon name="sun" size={20} />
+          <DarkLightSwitch phone label={t("Appearance")} dark={t("Dark")} light={t("Light")} />
+        </div>
+        <div className="m-row">
+          <Icon name="globe" size={20} />
+          <LanguageSwitch phone />
+        </div>
+        <SettingRow icon="logout" label={t("Log out")} onClick={() => void account.logout()} />
       </div>
     </div>
   );

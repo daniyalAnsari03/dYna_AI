@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState } from "react";
 import { amount, changeStock, countStock, REASONS, typedNumber, type Product, type Reason } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -15,7 +16,7 @@ const unitsOf = (product: Product) => [{ name: product.base_unit, contains: 1 },
 function UnitField({ product, unit, onPick }: { product: Product; unit: string; onPick: (unit: string) => void }) {
   return (
     <ChoiceField
-      label="Unit"
+      label={t("Unit")}
       value={unit}
       width={220}
       choices={unitsOf(product).map(({ name, contains }) => ({
@@ -32,7 +33,7 @@ function UnitField({ product, unit, onPick }: { product: Product; unit: string; 
 function Outlook({ product, after }: { product: Product; after: number | null }) {
   return (
     <p className="leading-[1.5] text-text-secondary">
-      In dYna: <span className="font-medium text-text">{amount(product.stock)} {product.base_unit}</span>
+      {t("In dYna:")}{" "}<span className="font-medium text-text">{amount(product.stock)} {product.base_unit}</span>
       {after !== null && (
         <>
           {" "}→ <span className="font-medium text-text">{amount(Math.round(after * 1000) / 1000)} {product.base_unit}</span>
@@ -59,8 +60,8 @@ export function StockForm({ product, currency, busy, setBusy }: Props) {
 
   const submit = () => {
     const price = typedNumber(cost);
-    if (!good) return setError("Write how many, as a number.");
-    if (Number.isNaN(price)) return setError("Purchase rate: write only a number.");
+    if (!good) return setError(t("Write how many, as a number."));
+    if (Number.isNaN(price)) return setError(t("Purchase rate: write only a number."));
     const body = { change: count, unit, reason, cost: reason === "received" ? price : null, note: note.trim() || null };
     void save(body, (id) => changeStock(id, product.id, body));
   };
@@ -75,21 +76,21 @@ export function StockForm({ product, currency, busy, setBusy }: Props) {
       }}
     >
       <ChoiceField
-        label="What happened"
+        label={t("What happened")}
         value={about.label}
         width={300}
         choices={REASONS.map((item) => ({ label: item.label, hint: item.text, on: item.reason === reason, pick: () => setReason(item.reason) }))}
       />
       <div className="flex gap-3">
-        <NumberField label="How many" value={qty} autoFocus={!phone} after={product.units.length === 0 ? product.base_unit : undefined} onChange={setQty} />
+        <NumberField label={t("How many")} value={qty} autoFocus={!phone} after={product.units.length === 0 ? product.base_unit : undefined} onChange={setQty} />
         {product.units.length > 0 && <UnitField product={product} unit={unit} onPick={setUnit} />}
       </div>
-      {reason === "received" && <NumberField label={`Purchase rate per ${unit}`} value={cost} after={currency} onChange={setCost} />}
-      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+      {reason === "received" && <NumberField label={t`Purchase rate per ${unit}`} value={cost} after={currency} onChange={setCost} />}
+      <TextField label={t("Note")} value={note} maxLength={300} onChange={setNote} />
       <Outlook product={product} after={good ? product.stock + count * factor(product, unit) * (about.comes ? 1 : -1) : null} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-        {busy ? "Saving…" : "Save"}
+        {busy ? t("Saving…") : t("Save")}
       </button>
     </form>
   );
@@ -110,19 +111,19 @@ export function CountForm({ product, busy, setBusy }: Props) {
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
-        if (!good) setError("Write how many you counted, as a number.");
+        if (!good) setError(t("Write how many you counted, as a number."));
         else void save({ count, unit }, (id) => countStock(id, product.id, count, unit));
       }}
     >
       <div className="flex gap-3">
-        <NumberField label="Counted" value={qty} autoFocus={!phone} after={product.units.length === 0 ? product.base_unit : undefined} onChange={setQty} />
+        <NumberField label={t("Counted")} value={qty} autoFocus={!phone} after={product.units.length === 0 ? product.base_unit : undefined} onChange={setQty} />
         {product.units.length > 0 && <UnitField product={product} unit={unit} onPick={setUnit} />}
       </div>
-      {product.with_others !== undefined && <p className="leading-[1.5] text-text-secondary">With other shops: {amount(product.with_others)} {product.base_unit}. Count them too.</p>}
+      {product.with_others !== undefined && <p className="leading-[1.5] text-text-secondary">{t("With other shops:")}{" "}{amount(product.with_others)} {product.base_unit}{t(". Count them too.")}</p>}
       <Outlook product={product} after={good ? count * factor(product, unit) : null} />
       <ErrorLine>{error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-        {busy ? "Saving…" : "Save count"}
+        {busy ? t("Saving…") : t("Save count")}
       </button>
     </form>
   );

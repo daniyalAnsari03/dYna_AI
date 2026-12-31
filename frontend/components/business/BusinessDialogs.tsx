@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
@@ -57,117 +58,117 @@ function titleOf(dialog: BusinessDialogState | null): string {
     case "add-money":
     case "add-order":
     case "add-place":
-      return "Add";
+      return t("Add");
     case "place-form":
-      return dialog.place === null ? "New place" : "Change place";
+      return dialog.place === null ? t("New place") : t("Change place");
     case "give-goods":
-      return "Give goods to show";
+      return t("Give goods to show");
     case "given":
       return dialog.row.name;
     case "given-sold":
-      return "Sold by the other shop";
+      return t("Sold by the other shop");
     case "given-back":
-      return "Goods came back";
+      return t("Goods came back");
     case "move-goods":
-      return "Move goods";
+      return t("Move goods");
     case "goods":
       return dialog.product.name;
     case "person":
       return dialog.person.name;
     case "person-form":
-      return dialog.person === null ? "New person" : "Change person";
+      return dialog.person === null ? t("New person") : t("Change person");
     case "advance":
-      return `Advance for ${dialog.person.name}`;
+      return t`Advance for ${dialog.person.name}`;
     case "pay-salary":
-      return `Salary of ${dialog.person.name}`;
+      return t`Salary of ${dialog.person.name}`;
     case "salary":
       return `${dialog.salary.name}, ${monthLabel(dialog.salary.month)}`;
     case "salary-cancel":
-      return `Cancel the salary for ${monthLabel(dialog.salary.month)}`;
+      return t`Cancel the salary for ${monthLabel(dialog.salary.month)}`;
     case "tax-form":
-      return "GST rate";
+      return t("GST rate");
     case "new-order":
-      return `New ${dialog.paper}`;
+      return t`New ${dialog.paper}`;
     case "order":
       return `${PAPER[dialog.paper]} ${dialog.no}`;
     case "order-status":
-      return `${dialog.status === "delivered" ? "Deliver" : "Cancel"} order ${dialog.order.no}`;
+      return t`${dialog.status === "delivered" ? t("Deliver") : t("Cancel")} order ${dialog.order.no}`;
     case "rates":
       return dialog.name;
     case "rates-form":
-      return dialog.list === null ? "New price list" : "Change price list";
+      return dialog.list === null ? t("New price list") : t("Change price list");
     case "rates-remove":
-      return `Remove ${dialog.list.name}`;
+      return t`Remove ${dialog.list.name}`;
     case "area-form":
-      return dialog.area === null ? "New area" : "Change area";
+      return dialog.area === null ? t("New area") : t("Change area");
     case "expense-form":
-      return "New expense";
+      return t("New expense");
     case "expense":
-      return `Expense ${dialog.expense.no}, ${dialog.expense.category}`;
+      return t`Expense ${dialog.expense.no}, ${dialog.expense.category}`;
     case "expense-cancel":
-      return `Cancel expense ${dialog.expense.no}`;
+      return t`Cancel expense ${dialog.expense.no}`;
     case "money-move":
-      return "Move money";
+      return t("Move money");
     case "owner-money":
-      return "Owner's own money";
+      return t("Owner's own money");
     case "count-money":
-      return dialog.closing ? "Close the day" : "Write the money";
+      return dialog.closing ? t("Close the day") : t("Write the money");
     case "form":
-      return dialog.product === null ? "New product" : "Change product";
+      return dialog.product === null ? t("New product") : t("Change product");
     case "stock":
-      return `Stock of ${dialog.product.name}`;
+      return t`Stock of ${dialog.product.name}`;
     case "count":
-      return `Count ${dialog.product.name}`;
+      return t`Count ${dialog.product.name}`;
     case "style":
     case "style-history":
       return dialog.style.name;
     case "divide":
-      return `Thaans of ${dialog.name}`;
+      return t`Thaans of ${dialog.name}`;
     case "style-form":
-      return `Change ${dialog.style.name}`;
+      return t`Change ${dialog.style.name}`;
     case "style-stock":
-      return `Stock of ${dialog.style.name}`;
+      return t`Stock of ${dialog.style.name}`;
     case "style-count":
-      return `Count ${dialog.style.name}`;
+      return t`Count ${dialog.style.name}`;
     case "set-form":
-      return dialog.set === null ? "New set" : "Change set";
+      return dialog.set === null ? t("New set") : t("Change set");
     case "exchange":
-      return `Exchange, sale ${dialog.sale.no}`;
+      return t`Exchange, sale ${dialog.sale.no}`;
     case "import":
-      return "Add from Excel";
+      return t("Add from Excel");
     case "product":
     case "history":
       return dialog.product.name;
     case "new-sale":
-      return "New sale";
+      return t("New sale");
     case "sale":
-      return `Sale ${dialog.no}`;
+      return t`Sale ${dialog.no}`;
     case "check":
-      return `Check sale ${dialog.check.no}`;
+      return t`Check sale ${dialog.check.no}`;
     case "ask":
-      return "OK for a lower price";
+      return t("OK for a lower price");
     case "return":
-      return `Goods back from sale ${dialog.sale.no}`;
+      return t`Goods back from sale ${dialog.sale.no}`;
     case "cancel":
-      return `Cancel sale ${dialog.sale.no}`;
+      return t`Cancel sale ${dialog.sale.no}`;
     case "customer-form":
-      return dialog.person === null ? "New customer" : "Change customer";
+      return dialog.person === null ? t("New customer") : t("Change customer");
     case "payment":
-      return `Payment of ${dialog.person.name}`;
+      return t`Payment of ${dialog.person.name}`;
     case "new-purchase":
-      return "New supplier bill";
+      return t("New supplier bill");
     case "purchase":
-      return `Purchase ${dialog.no}`;
+      return t`Purchase ${dialog.no}`;
     case "purchase-photo":
-      return `Bill of purchase ${dialog.no}`;
+      return t`Bill of purchase ${dialog.no}`;
     case "purchase-return":
-      return `Send goods back, purchase ${dialog.bill.no}`;
+      return t`Send goods back, purchase ${dialog.bill.no}`;
     case "purchase-cancel":
-      return `Cancel purchase ${dialog.bill.no}`;
+      return t`Cancel purchase ${dialog.bill.no}`;
     case "supplier-form":
-      return dialog.person === null ? "New supplier" : "Change supplier";
+      return dialog.person === null ? t("New supplier") : t("Change supplier");
     case "supplier-payment":
-      return `Payment to ${dialog.person.name}`;
+      return t`Payment to ${dialog.person.name}`;
     case "customer":
     case "ledger":
     case "supplier":
@@ -286,39 +287,39 @@ export default function BusinessDialogs({ business, overInput }: { business: MyB
 
 type AddRow = { title: string; sub: string; icon: IconName; dialog: BusinessDialogState };
 const ADD: readonly AddRow[] = [
-  { title: "New product", sub: "Name, price and stock", icon: "box", dialog: { kind: "form", product: null } },
-  { title: "Add from Excel", sub: "From an Excel file", icon: "file", dialog: { kind: "import" } },
+  { get title() { return t("New product"); }, get sub() { return t("Name, price and stock"); }, icon: "box", dialog: { kind: "form", product: null } },
+  { get title() { return t("Add from Excel"); }, get sub() { return t("From an Excel file"); }, icon: "file", dialog: { kind: "import" } },
 ];
 
-const ADD_SET: AddRow = { title: "New set", sub: "Some products with one price", icon: "box", dialog: { kind: "set-form", set: null } };
+const ADD_SET: AddRow = { get title() { return t("New set"); }, get sub() { return t("Some products with one price"); }, icon: "box", dialog: { kind: "set-form", set: null } };
 
 const ADD_BUYING: readonly AddRow[] = [
-  { title: "New supplier bill", sub: "Goods that came in, with their prices", icon: "file", dialog: { kind: "new-purchase", person: null } },
-  { title: "New supplier", sub: "Name, phone and money to pay", icon: "truck", dialog: { kind: "supplier-form", person: null } },
+  { get title() { return t("New supplier bill"); }, get sub() { return t("Goods that came in, with their prices"); }, icon: "file", dialog: { kind: "new-purchase", person: null } },
+  { get title() { return t("New supplier"); }, get sub() { return t("Name, phone and money to pay"); }, icon: "truck", dialog: { kind: "supplier-form", person: null } },
 ];
 
 const ADD_PLACE: readonly AddRow[] = [
-  { title: "Move goods", sub: "From one place to another", icon: "arrowRight", dialog: { kind: "move-goods", product: null, from: null } },
-  { title: "New place", sub: "A godown or a second shop", icon: "shop", dialog: { kind: "place-form", place: null } },
+  { get title() { return t("Move goods"); }, get sub() { return t("From one place to another"); }, icon: "arrowRight", dialog: { kind: "move-goods", product: null, from: null } },
+  { get title() { return t("New place"); }, get sub() { return t("A godown or a second shop"); }, icon: "shop", dialog: { kind: "place-form", place: null } },
 ];
 
 const ORDER_ROWS = {
-  orders: { sub: "Goods for another day", icon: "truck" },
-  quotations: { sub: "Your prices on paper", icon: "file" },
-  rates: { sub: "Special prices of a customer", icon: "pencil" },
-  areas: { sub: "And who looks after it", icon: "users" },
+  orders: { get sub() { return t("Goods for another day"); }, icon: "truck" },
+  quotations: { get sub() { return t("Your prices on paper"); }, icon: "file" },
+  rates: { get sub() { return t("Special prices of a customer"); }, icon: "pencil" },
+  areas: { get sub() { return t("And who looks after it"); }, icon: "users" },
 } as const;
 const addOrder = (business: MyBusiness): AddRow[] =>
   tabsOf(business).flatMap(({ key, button, add }) => (button === null ? [] : [{ title: button, ...ORDER_ROWS[key], dialog: add }]));
 
 const addMoney = (business: MyBusiness): AddRow[] => [
-  ...(hasExpenses(business) ? [{ title: "New expense", sub: "Rent, electricity, tea and the like", icon: "cash" as const, dialog: { kind: "expense-form" as const } }] : []),
+  ...(hasExpenses(business) ? [{ title: t("New expense"), sub: t("Rent, electricity, tea and the like"), icon: "cash" as const, dialog: { kind: "expense-form" as const } }] : []),
   ...(hasCash(business)
     ? [
-        { title: "Close the day", sub: "Count the cash and check it", icon: "check" as const, dialog: { kind: "count-money" as const, closing: true } },
-        { title: "Move money", sub: "Like from cash to bank", icon: "arrowRight" as const, dialog: { kind: "money-move" as const } },
-        ...(leads(business) ? [{ title: "Owner's own money", sub: "Taken out or put in", icon: "users" as const, dialog: { kind: "owner-money" as const } }] : []),
-        { title: "Write the money", sub: "What the bank or the wallet shows now", icon: "pencil" as const, dialog: { kind: "count-money" as const, closing: false } },
+        { title: t("Close the day"), sub: t("Count the cash and check it"), icon: "check" as const, dialog: { kind: "count-money" as const, closing: true } },
+        { title: t("Move money"), sub: t("Like from cash to bank"), icon: "arrowRight" as const, dialog: { kind: "money-move" as const } },
+        ...(leads(business) ? [{ title: t("Owner's own money"), sub: t("Taken out or put in"), icon: "users" as const, dialog: { kind: "owner-money" as const } }] : []),
+        { title: t("Write the money"), sub: t("What the bank or the wallet shows now"), icon: "pencil" as const, dialog: { kind: "count-money" as const, closing: false } },
       ]
     : []),
 ];
@@ -337,17 +338,17 @@ function archiveState(product: Product): ConfirmState {
   // one id for this question: a second press does not run twice
   const id = crypto.randomUUID();
   return {
-    title: `Remove ${product.name} from the list?`,
+    title: t`Remove ${product.name} from the list?`,
     body:
       product.stock > 0
-        ? `${amount(product.stock)} ${product.base_unit} are still in stock. They will not be counted now. The old history stays.`
-        : "It will not show in your products. The old history stays.",
-    confirmLabel: "Remove",
+        ? t`${amount(product.stock)} ${product.base_unit} are still in stock. They will not be counted now. The old history stays.`
+        : t("It will not show in your products. The old history stays."),
+    confirmLabel: t("Remove"),
     run: async () => {
       try {
         const { card } = await archiveProduct(id, product.id);
         stockChanged();
-        say(card.saved ?? "Saved");
+        say(card.saved === null ? t("Saved") : said(card.saved));
         closeDialog();
       } catch (reason) {
         throw new ApiError(businessErrorMessage(reason), 409);
@@ -373,16 +374,16 @@ export function ProductDetails({
   const unit = product.base_unit;
   const { data, error } = useLoaded(`stock-${product.id}-${useStockVersion()}`, () => readStock(product.id));
   const rows: [string, string][] = [
-    ...(product.with_others === undefined ? [] : [["With other shops", `${amount(product.with_others)} ${unit}`] as [string, string]]),
-    ...(product.category === null ? [] : [["Category", product.category] as [string, string]]),
-    ...(product.description ? [["About it", product.description] as [string, string]] : []),
-    ...product.units.map((item): [string, string] => [`1 ${item.name}`, `${amount(item.contains)} ${unit}`]),
-    ...(product.low_stock_at === null ? [] : [["Low stock at", `${amount(product.low_stock_at)} ${unit}`] as [string, string]]),
-    ...(product.nicknames.length === 0 ? [] : [["Other names", product.nicknames.join(", ")] as [string, string]]),
+    ...(product.with_others === undefined ? [] : [[t("With other shops"), `${amount(product.with_others)} ${unit}`] as [string, string]]),
+    ...(product.category === null ? [] : [[t("Category"), product.category] as [string, string]]),
+    ...(product.description ? [[t("About it"), product.description] as [string, string]] : []),
+    ...product.units.map((item): [string, string] => [t`1 ${item.name}`, `${amount(item.contains)} ${unit}`]),
+    ...(product.low_stock_at === null ? [] : [[t("Low stock at"), `${amount(product.low_stock_at)} ${unit}`] as [string, string]]),
+    ...(product.nicknames.length === 0 ? [] : [[t("Other names"), product.nicknames.join(", ")] as [string, string]]),
   ];
   return (
     <>
-      <StockTable rows={[product]} parts={data?.parts ?? null} head="Product" nameOf={(row) => row.name} total={false} currency={currency} />
+      <StockTable rows={[product]} parts={data?.parts ?? null} head={t("Product")} nameOf={(row) => row.name} total={false} currency={currency} />
       <RateBox product={product} currency={currency} />
       <ErrorLine>{error}</ErrorLine>
       {leader && <DivideNote rows={[product]} parts={data?.parts ?? null} id={product.id} name={product.name} />}
@@ -394,23 +395,23 @@ export function ProductDetails({
           </div>
         ))}
       </dl>}
-      <p className="px-0.5 text-[12.5px] text-text-secondary">Rates in {currency}, for one {unit}</p>
+      <p className="px-0.5 text-[12.5px] text-text-secondary">{t("Rates in")}{" "}{currency}{t(", for one")}{" "}{unit}</p>
       {places && <LiesIn product={product} />}
       {leader && (
         <>
           <div className="flex shrink-0 gap-2.5">
             <button type="button" onClick={() => openDialog({ kind: "form", product })} className={`${GHOST_BTN} flex-1`}>
-              Change
+              {t("Change")}
             </button>
             <button type="button" onClick={() => openDialog({ kind: "stock", product })} className={`${MAIN_BTN} flex-1`}>
-              Add stock
+              {t("Add stock")}
             </button>
           </div>
           <div className={`${BOX} shrink-0`}>
-            <Row left={<IconBox name="check" />} title="Count stock" sub="Write how much is really there" onClick={() => openDialog({ kind: "count", product })} />
-            {places && <Row left={<IconBox name="arrowRight" />} title="Move goods" sub="To another place" onClick={() => openDialog({ kind: "move-goods", product, from: null })} />}
-            <Row left={<IconBox name="clock" />} title="Stock history" sub="The last 90 days" onClick={() => openDialog({ kind: "history", product })} />
-            <Row left={<IconBox name="trash" />} title={<span className="text-bad">Remove from list</span>} onClick={onArchive} />
+            <Row left={<IconBox name="check" />} title={t("Count stock")} sub={t("Write how much is really there")} onClick={() => openDialog({ kind: "count", product })} />
+            {places && <Row left={<IconBox name="arrowRight" />} title={t("Move goods")} sub={t("To another place")} onClick={() => openDialog({ kind: "move-goods", product, from: null })} />}
+            <Row left={<IconBox name="clock" />} title={t("Stock history")} sub={t("The last 90 days")} onClick={() => openDialog({ kind: "history", product })} />
+            <Row left={<IconBox name="trash" />} title={<span className="text-bad">{t("Remove from list")}</span>} onClick={onArchive} />
           </div>
         </>
       )}
@@ -420,12 +421,12 @@ export function ProductDetails({
 
 function History({ product }: { product: Product }) {
   const { data, error } = useLoaded(product.id, () => productHistory(product.id));
-  if (data === null) return error === null ? <p role="status" className="text-text-secondary">Loading…</p> : <ErrorLine>{error}</ErrorLine>;
+  if (data === null) return error === null ? <p role="status" className="text-text-secondary">{t("Loading…")}</p> : <ErrorLine>{error}</ErrorLine>;
   return (
     <>
-      <p className="text-text-secondary">Stock history of the last 90 days</p>
+      <p className="text-text-secondary">{t("Stock history of the last 90 days")}</p>
       {data.rows.length === 0 ? (
-        <p className="leading-[1.5]">Nothing changed in these days.</p>
+        <p className="leading-[1.5]">{t("Nothing changed in these days.")}</p>
       ) : (
         <div className={`${BOX} shrink-0`}>
           <DataTable columns={data.columns} rows={data.rows} label={data.title} />
@@ -433,7 +434,7 @@ function History({ product }: { product: Product }) {
       )}
       {data.total > data.rows.length && (
         <p className="text-[12.5px] text-text-secondary">
-          The newest {data.rows.length} of {data.total} changes
+          {t("The newest")}{" "}{data.rows.length}{" "}{t("of")}{" "}{data.total}{" "}{t("changes")}
         </p>
       )}
     </>

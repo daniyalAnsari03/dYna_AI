@@ -1,5 +1,6 @@
 "use client";
 
+import { t, tAt } from "@/lib/businessWords";
 import { useEffect, useState } from "react";
 import Icon from "@/components/ui/icons";
 import { buys, type MyBusiness } from "@/lib/business";
@@ -21,8 +22,8 @@ import { Leave, WithBusiness } from "./WithBusiness";
 export const SuppliersPage = () => <WithBusiness>{(business) => (buys(business) ? <Suppliers business={business} /> : <Leave />)}</WithBusiness>;
 
 const LISTS = [
-  { key: "bills", label: "Bills" },
-  { key: "suppliers", label: "Suppliers" },
+  { key: "bills", get label() { return t("Bills"); } },
+  { key: "suppliers", get label() { return t("Suppliers"); } },
 ] as const;
 
 function Suppliers({ business }: { business: MyBusiness }) {
@@ -32,8 +33,8 @@ function Suppliers({ business }: { business: MyBusiness }) {
   return (
     <>
       <Head
-        title="Suppliers & buying"
-        button={bills ? "New bill" : "New supplier"}
+        title={t("Suppliers & buying")}
+        button={bills ? t("New bill") : t("New supplier")}
         onClick={() => openDialog(bills ? { kind: "new-purchase", person: null } : { kind: "supplier-form", person: null })}
       />
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
@@ -43,7 +44,7 @@ function Suppliers({ business }: { business: MyBusiness }) {
           </button>
         ))}
         <button type="button" disabled={scan.busy} onClick={scan.pick} className={`${TOGGLE} ml-auto`}>
-          <Icon name="camera" size={16} strokeWidth={1.5} /> {scan.busy ? "Reading…" : "Photo of a bill"}
+          <Icon name="camera" size={16} strokeWidth={1.5} /> {scan.busy ? t("Reading…") : t("Photo of a bill")}
         </button>
         {scan.input}
       </div>
@@ -54,10 +55,10 @@ function Suppliers({ business }: { business: MyBusiness }) {
 }
 
 const STATES: readonly { key: SaleState; label: string }[] = [
-  { key: "all", label: "All bills" },
-  { key: "unpaid", label: "Not paid" },
-  { key: "paid", label: "Paid" },
-  { key: "cancelled", label: "Cancelled" },
+  { key: "all", get label() { return t("All bills"); } },
+  { key: "unpaid", get label() { return tAt("Not paid", "to others"); } },
+  { key: "paid", get label() { return tAt("Paid", "to others"); } },
+  { key: "cancelled", get label() { return t("Cancelled"); } },
 ];
 
 function Bills({ currency }: { currency: string }) {
@@ -74,12 +75,12 @@ function Bills({ currency }: { currency: string }) {
   return (
     <>
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-        <Filter label="Time" value={period} options={PERIODS} onPick={setPeriod} />
-        <Filter label="State" value={state} options={STATES} onPick={setState} />
+        <Filter label={t("Time")} value={period} options={PERIODS} onPick={setPeriod} />
+        <Filter label={t("State")} value={state} options={STATES} onPick={setState} />
         {list !== null && list.total > 0 && (
           <p className="ml-auto text-[13px] tabular-nums text-text-secondary max-lg:ml-0 max-lg:basis-full">
-            {state !== "cancelled" && `Total ${amount(list.sum)} ${currency}`}
-            {list.open > 0 && `, not paid ${amount(list.open)}`}
+            {state !== "cancelled" && t`Total ${amount(list.sum)} ${currency}`}
+            {list.open > 0 && t`, not paid ${amount(list.open)}`}
           </p>
         )}
       </div>
@@ -89,8 +90,8 @@ function Bills({ currency }: { currency: string }) {
       ) : list.total === 0 ? (
         <Empty
           icon="truck"
-          text={shown === "29-all" || shown === "364-all" ? "No bills in these days. Write one here, or send its photo to dYna." : "No bill found."}
-          button="New bill"
+          text={shown === "29-all" || shown === "364-all" ? t("No bills in these days. Write one here, or send its photo to dYna.") : t("No bill found.")}
+          button={t("New bill")}
           onClick={() => openDialog({ kind: "new-purchase", person: null })}
         />
       ) : (
@@ -115,7 +116,7 @@ function Bills({ currency }: { currency: string }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Number" }, { label: "Day" }, { label: "Supplier" }, { label: "Bill" }, { label: "Total", number: true }, { label: "Not paid", number: true }, { label: "State", number: true }]}
+              columns={[{ label: t("Number") }, { label: tAt("Day", "list") }, { label: t("Supplier") }, { label: t("Bill") }, { label: t("Total"), number: true }, { label: tAt("Not paid", "to others"), number: true }, { label: t("State"), number: true }]}
               rows={list.rows.map((row) => ({
                 key: row.no,
                 open: () => open(row),
@@ -159,25 +160,25 @@ function SupplierList({ currency }: { currency: string }) {
       {!nothingYet && (
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           <label className="relative min-w-[200px] flex-1 max-lg:basis-full">
-            <span className="sr-only">Search suppliers</span>
+            <span className="sr-only">{t("Search suppliers")}</span>
             <Icon name="search" size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={typed}
               maxLength={100}
               autoComplete="off"
-              placeholder="Search by name or phone"
+              placeholder={t("Search by name or phone")}
               onChange={(event) => setTyped(event.target.value)}
               className="ui-field h-[43px] !rounded-[11px] !py-0 !pl-[42px] !text-[14px] max-lg:!rounded-[22px] max-lg:!text-[16px] [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
           <button type="button" aria-pressed={owing} onClick={() => setOwing((now) => !now)} className={`${TOGGLE} ${owing ? "!bg-sel" : ""}`}>
             {owing && <Icon name="check" size={15} strokeWidth={2} />}
-            To pay
+            {t("To pay")}
           </button>
           {list !== null && list.owed > 0 && (
             <p className="text-[13px] tabular-nums text-text-secondary max-lg:basis-full">
-              You have to pay {amount(list.owed)} {currency}
+              {t("You have to pay")}{" "}{amount(list.owed)} {currency}
             </p>
           )}
         </div>
@@ -188,8 +189,8 @@ function SupplierList({ currency }: { currency: string }) {
       ) : list.total === 0 ? (
         <Empty
           icon="truck"
-          text={nothingYet ? "No suppliers yet. Add the people you buy from." : owing && query === "" ? "You have to pay nobody." : "No supplier found."}
-          button={nothingYet ? "New supplier" : null}
+          text={nothingYet ? t("No suppliers yet. Add the people you buy from.") : owing && query === "" ? t("You have to pay nobody.") : t("No supplier found.")}
+          button={nothingYet ? t("New supplier") : null}
           onClick={() => openDialog({ kind: "supplier-form", person: null })}
         />
       ) : (
@@ -209,7 +210,7 @@ function SupplierList({ currency }: { currency: string }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Name" }, { label: "Phone" }, { label: "Balance", number: true }]}
+              columns={[{ label: t("Name") }, { label: t("Phone") }, { label: t("Balance"), number: true }]}
               rows={list.rows.map((row) => ({ key: row.id, open: () => open(row), cells: [row.name, row.phone ?? "—", owedLabel(row.balance)] }))}
             />
           )}

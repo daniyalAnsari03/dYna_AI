@@ -1,5 +1,6 @@
 "use client";
 
+import { said, saidLabel, t } from "@/lib/businessWords";
 import { useState, type PointerEvent } from "react";
 import { smoothLine, tickStep } from "@/components/costs/DailyChart";
 import type { Chart } from "@/lib/businessWork";
@@ -25,7 +26,7 @@ export function scaleOf(values: readonly number[]): { low: number; high: number;
 }
 
 const SHORT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
-const said = ({ label, points }: Chart) => `${label} from ${points[0]!.label} to ${points.at(-1)!.label}`;
+const spoken = ({ label, points }: Chart) => t`${said(label)} from ${points[0]!.label} to ${points.at(-1)!.label}`;
 
 export default function ReportChart({ chart }: { chart: Chart }) {
   if (chart.points.length < 2) return null;
@@ -48,8 +49,8 @@ function OverTime({ chart }: { chart: Chart }) {
     setAt(Math.min(points.length - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * points.length))));
   };
   return (
-    <figure role="img" aria-label={said(chart)} className="m-0">
-      <figcaption className="mb-3 text-[12.5px] text-text-secondary">{chart.label}</figcaption>
+    <figure role="img" aria-label={spoken(chart)} className="m-0">
+      <figcaption className="mb-3 text-[12.5px] text-text-secondary">{said(chart.label)}</figcaption>
       <div className="flex gap-2.5">
         <div className="relative w-9 shrink-0 text-right text-[11.5px] tabular-nums text-text-secondary" style={{ height: HEIGHT }}>
           {ticks.map((tick) => (
@@ -132,12 +133,12 @@ function Bars({ chart }: { chart: Chart }) {
   const part = (value: number) => (high === low ? 0 : (Math.abs(value) / (high - low)) * 100);
   const zero = part(low);
   return (
-    <figure role="img" aria-label={`${chart.label}: ${chart.points.map((point) => `${point.label} ${point.text}`).join(", ")}`} className="m-0">
-      <figcaption className="mb-3 text-[12.5px] text-text-secondary">{chart.label}</figcaption>
+    <figure role="img" aria-label={`${said(chart.label)}: ${chart.points.map((point) => `${saidLabel(point.label)} ${point.text}`).join(", ")}`} className="m-0">
+      <figcaption className="mb-3 text-[12.5px] text-text-secondary">{said(chart.label)}</figcaption>
       <div className="grid grid-cols-[minmax(70px,30%)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 text-[13px]">
         {chart.points.map((point, index) => (
           <div key={index} className="contents">
-            <span className="line-clamp-2 leading-[1.3] [overflow-wrap:anywhere]"><Named name={point.label} /></span>
+            <span className="line-clamp-2 leading-[1.3] [overflow-wrap:anywhere]"><Named name={point.label}>{saidLabel(point.label)}</Named></span>
             <span className="relative h-[18px]">
               {low < 0 && <span className="absolute -inset-y-1 border-l border-input-line" style={{ left: `${zero}%` }} />}
               <span

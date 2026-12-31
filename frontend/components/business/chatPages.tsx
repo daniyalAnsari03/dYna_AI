@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import PromptBubble from "@/components/chat/PromptBubble";
@@ -50,9 +51,9 @@ export function useNewChat() {
 
 export function deleteState(chat: ChatRow, done?: () => void): ConfirmState {
   return {
-    title: "Delete this chat?",
-    body: `"${chat.title}" is removed from your list. Saved work stays saved.`,
-    confirmLabel: "Delete",
+    title: t("Delete this chat?"),
+    body: t`"${chat.title}" is removed from your list. Saved work stays saved.`,
+    confirmLabel: t("Delete"),
     run: async () => {
       await removeChat(chat.id);
       done?.();
@@ -66,13 +67,13 @@ export const NewChatPage = () => <WithBusiness>{(business) => <NewChat business=
 
 /** Questions that work today, for the role of this person. */
 export function firstQuestions(business: MyBusiness): string[] {
-  const buying = buys(business) ? ["Whom do we have to pay?"] : [];
-  const cash = hasCash(business) ? ["How much cash is there?"] : [];
-  const staff = hasStaff(business) ? ["Show me the attendance of this month"] : [];
-  const dated = hasExpiry(business) ? ["What expires soon?"] : [];
-  if (business.me.role === "accounts") return ["Show me the sales of today", "Who has not paid yet?", ...buying, ...cash, ...staff];
-  const both = ["Which products are almost finished?", "Show me the sales of today", "Make a new sale", ...(takesOrders(business) ? ["Which orders have to go out?"] : []), ...dated];
-  return leads(business) ? [...both, "How much profit this month?", ...buying, ...cash, ...staff] : both;
+  const buying = buys(business) ? [t("Whom do we have to pay?")] : [];
+  const cash = hasCash(business) ? [t("How much cash is there?")] : [];
+  const staff = hasStaff(business) ? [t("Show me the attendance of this month")] : [];
+  const dated = hasExpiry(business) ? [t("What expires soon?")] : [];
+  if (business.me.role === "accounts") return [t("Show me the sales of today"), t("Who has not paid yet?"), ...buying, ...cash, ...staff];
+  const both = [t("Which products are almost finished?"), t("Show me the sales of today"), t("Make a new sale"), ...(takesOrders(business) ? [t("Which orders have to go out?")] : []), ...dated];
+  return leads(business) ? [...both, t("How much profit this month?"), ...buying, ...cash, ...staff] : both;
 }
 
 function NewChat({ business }: { business: MyBusiness }) {
@@ -80,12 +81,12 @@ function NewChat({ business }: { business: MyBusiness }) {
   return (
     <InputPage
       width={WIDTH}
-      footer={<BusinessInput autoFocus placeholder="Ask about your shop" adds={addsOf(business)} onSend={start} />}
+      footer={<BusinessInput autoFocus placeholder={t("Ask about your shop")} adds={addsOf(business)} onSend={start} />}
     >
       <div>
-        <h1 className={TITLE}>What do you need?</h1>
+        <h1 className={TITLE}>{t("What do you need?")}</h1>
         <p className="mt-1.5 leading-[1.5] text-text-secondary">
-          Write in your own words. Nothing is saved until you press Allow.
+          {t("Write in your own words. Nothing is saved until you press Allow.")}
         </p>
       </div>
       <div className="flex flex-wrap gap-2.5">
@@ -111,7 +112,7 @@ export function SidebarChats({ openId, onDelete }: { openId: string | null; onDe
   return (
     <section aria-labelledby="recent-chats" className="flex flex-col gap-0.5">
       <h2 id="recent-chats" className="px-2.5 pb-1 pt-4 text-[13px] text-text-secondary">
-        Recent chats
+        {t("Recent chats")}
       </h2>
       {list.rows.map((chat) => (
         <div key={chat.id} className={`ui-it group !gap-1 !pr-1 ${chat.id === openId ? "is-on" : "text-text-secondary"}`}>
@@ -125,10 +126,10 @@ export function SidebarChats({ openId, onDelete }: { openId: string | null; onDe
             {chat.title}
           </button>
           <PopMenu
-            label={`Actions for ${chat.title}`}
+            label={t`Actions for ${chat.title}`}
             width={150}
             triggerClassName="ui-focus grid size-7 shrink-0 place-items-center rounded-md opacity-0 hover:text-text focus-visible:opacity-100 group-hover:opacity-100 data-[open=true]:opacity-100"
-            items={[{ label: "Delete", icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => onDelete(chat) }]}
+            items={[{ label: t("Delete"), icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => onDelete(chat) }]}
           >
             <Icon name="dots" size={16} strokeWidth={2} />
           </PopMenu>
@@ -187,14 +188,14 @@ function Chat({ id, business }: { id: string; business: MyBusiness }) {
     return (
       <div className="m-auto flex max-w-[380px] flex-col items-center gap-4 px-6 text-center max-lg:absolute max-lg:inset-0 max-lg:m-0 max-lg:max-w-none max-lg:justify-center">
         <p role="alert" className="leading-[1.5] text-text-secondary">
-          {chat.status === "missing" ? "This chat is not here." : chat.problem}
+          {chat.status === "missing" ? t("This chat is not here.") : chat.problem}
         </p>
         <button
           type="button"
           className={MAIN_BTN}
           onClick={() => (chat.status === "missing" ? router.replace("/business/chat") : void openChat(id))}
         >
-          {chat.status === "missing" ? "New chat" : "Try again"}
+          {chat.status === "missing" ? t("New chat") : t("Try again")}
         </button>
       </div>
     );
@@ -208,14 +209,14 @@ function Chat({ id, business }: { id: string; business: MyBusiness }) {
       footer={
         <BusinessInput
           autoFocus
-          placeholder="Reply"
+          placeholder={t("Reply")}
           adds={addsOf(business)}
           busy={chat.busy || chat.status === "loading"}
           onSend={(text, files) => sendMessage(id, text, files)}
         />
       }
     >
-      <h1 className="sr-only">{chat.title || "Chat"}</h1>
+      <h1 className="sr-only">{chat.title || t("Chat")}</h1>
       {chat.status === "loading" ? (
         <ChatLines />
       ) : (
@@ -223,7 +224,7 @@ function Chat({ id, business }: { id: string; business: MyBusiness }) {
           {chat.more && (
             <div className="flex flex-col items-center gap-2">
               <button type="button" disabled={older === "loading"} onClick={() => void loadMore()} className={GHOST_BTN}>
-                {older === "loading" ? "Loading…" : "Show older messages"}
+                {older === "loading" ? t("Loading…") : t("Show older messages")}
               </button>
               {older !== "loading" && <ErrorLine>{older}</ErrorLine>}
             </div>
@@ -273,14 +274,14 @@ function Answer({ chatId, turn }: { chatId: string; turn: Turn }) {
         <div className="flex flex-wrap items-center gap-3">
           <ErrorLine>{turn.unsent}</ErrorLine>
           <button type="button" onClick={() => sendAgain(chatId, turn.key)} className={`${GHOST_BTN} max-lg:!h-[38px]`}>
-            Send again
+            {t("Send again")}
           </button>
         </div>
       ) : waiting ? (
         <p role="status" className="flex min-h-[25px] items-center gap-[9px] text-[15px] text-step max-lg:text-[16px]">
           <ThinkingMark />
           <span key={turn.step ?? ""} className="ui-fade-in min-w-0 truncate">
-            {turn.step ?? "Thinking"}
+            {turn.step === null ? t("Thinking") : said(turn.step)}
           </span>
         </p>
       ) : (
@@ -298,7 +299,7 @@ function Answer({ chatId, turn }: { chatId: string; turn: Turn }) {
 
 function ChatLines() {
   return (
-    <div role="status" aria-label="Loading">
+    <div role="status" aria-label={t("Loading")}>
       <DelayedSkeleton>
         <div className="flex flex-col gap-[18px]">
           <Skeleton className="h-[44px] w-[240px] self-end !rounded-[16px]" />

@@ -1,3 +1,4 @@
+import { said, t } from "./businessWords";
 import { tsRequest } from "./api";
 import { friendlyErrorMessage, isApiError } from "./errors";
 import type { Change, Invite, MyBusiness, Role, ShopForm, StaffRole, Team } from "./business";
@@ -36,27 +37,27 @@ export const previewJoin = (token: string) => send<JoinPreview>("/business/join/
 export const joinBusiness = (token: string) => send<MyBusiness>("/business/join", "POST", { token });
 
 const WORDS: Record<string, string> = {
-  not_allowed: "Your job does not allow this.",
-  no_business: "You are not in this shop now.",
-  not_found: "This was changed before. Reload the page and try again.",
-  link_invalid: "This link does not work. It is old or already used.",
-  has_business: "This account already has a shop.",
-  already_member: "You are already in this shop.",
-  owner_fixed: "The owner cannot be changed or removed.",
-  business_not_ready: "Business is not ready yet. Please try later.",
-  invalid_request: "Please check what you entered and try again.",
-  busy: "dYna is still answering in this chat. Wait a moment and send it again.",
-  already_sent: "This message was already sent.",
-  changed: "This was changed. Open it again and try once more.",
-  name_taken: "A product with this name is already in the shop.",
-  too_little: "There is not enough stock for this.",
-  unit_fixed: "You cannot change the unit, because stock is saved in it.",
-  with_others: "Some of these goods are with another shop. Write them as sold or came back first.",
-  over_limit: "This is above your discount limit. Ask for an OK first.",
-  card_differs: "This card is old. Reload the page.",
-  file_type: "This file cannot be read. Use an Excel file that ends in .xlsx, or a photo as JPG or PNG.",
-  file_too_large: "This file is too large. The limit is 3 MB.",
-  file_empty: "No list found in this file. Write names like Name and Stock on the top line.",
+  get not_allowed() { return t("Your job does not allow this."); },
+  get no_business() { return t("You are not in this shop now."); },
+  get not_found() { return t("This was changed before. Reload the page and try again."); },
+  get link_invalid() { return t("This link does not work. It is old or already used."); },
+  get has_business() { return t("This account already has a shop."); },
+  get already_member() { return t("You are already in this shop."); },
+  get owner_fixed() { return t("The owner cannot be changed or removed."); },
+  get business_not_ready() { return t("Business is not ready yet. Please try later."); },
+  get invalid_request() { return t("Please check what you entered and try again."); },
+  get busy() { return t("dYna is still answering in this chat. Wait a moment and send it again."); },
+  get already_sent() { return t("This message was already sent."); },
+  get changed() { return t("This was changed. Open it again and try once more."); },
+  get name_taken() { return t("A product with this name is already in the shop."); },
+  get too_little() { return t("There is not enough stock for this."); },
+  get unit_fixed() { return t("You cannot change the unit, because stock is saved in it."); },
+  get with_others() { return t("Some of these goods are with another shop. Write them as sold or came back first."); },
+  get over_limit() { return t("This is above your discount limit. Ask for an OK first."); },
+  get card_differs() { return t("This card is old. Reload the page."); },
+  get file_type() { return t("This file cannot be read. Use an Excel file that ends in .xlsx, or a photo as JPG or PNG."); },
+  get file_too_large() { return t("This file is too large. The limit is 3 MB."); },
+  get file_empty() { return t("No list found in this file. Write names like Name and Stock on the top line."); },
 };
 
 export const businessErrorCode = (error: unknown) => (isApiError(error) ? error.code : undefined);
@@ -64,6 +65,6 @@ export const businessErrorCode = (error: unknown) => (isApiError(error) ? error.
 /** A failed request in plain words. */
 export function businessErrorMessage(error: unknown): string {
   // the server knows the product and the figure, so its sentence comes first
-  if (isApiError(error) && typeof error.body?.say === "string") return error.body.say;
-  return WORDS[businessErrorCode(error) ?? ""] ?? friendlyErrorMessage(error);
+  if (isApiError(error) && typeof error.body?.say === "string") return said(error.body.say);
+  return WORDS[businessErrorCode(error) ?? ""] ?? said(friendlyErrorMessage(error));
 }

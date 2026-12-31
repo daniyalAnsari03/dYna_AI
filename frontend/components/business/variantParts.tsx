@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useId, useState, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
@@ -57,7 +58,7 @@ export function OwnField({ label, maxLength, onAdd }: { label: string; maxLength
       />
       {text.trim() !== "" && (
         <button type="button" onClick={() => add(text)} className="ui-focus shrink-0 rounded font-medium text-text">
-          Add
+          {t("Add")}
         </button>
       )}
     </span>
@@ -69,7 +70,7 @@ export function halfWritten(form: HTMLFormElement): string | null {
   const field = [...form.querySelectorAll<HTMLInputElement>("input[data-own]")].find((item) => item.value.trim() !== "");
   if (field === undefined) return null;
   field.focus();
-  return `Press Add beside "${field.value.trim()}", or remove it.`;
+  return t`Press Add beside "${field.value.trim()}", or remove it.`;
 }
 
 /** Chosen words with an x, then the others, then a field for an own word. */
@@ -88,7 +89,7 @@ export function WordChips({ title, words, chosen, own, maxLength, dots = false, 
       <p className="mb-1.5 font-medium">{title}</p>
       <div className="flex flex-wrap gap-2">
         {chosen.map((word) => (
-          <Chip key={word} on x dot={dots ? word : undefined} label={`Remove ${word}`} onClick={() => onChange(chosen.filter((item) => item !== word))}>
+          <Chip key={word} on x dot={dots ? word : undefined} label={t`Remove ${word}`} onClick={() => onChange(chosen.filter((item) => item !== word))}>
             {word}
           </Chip>
         ))}
@@ -161,14 +162,14 @@ export function PickField({ label, value, words, maxLength, dots = false, first,
             onChange={(event) => onChange(event.target.value)}
           />
           {list && (
-            <button type="button" aria-label={`Show the list, ${label}`} onClick={() => setWriting(false)} className="ui-focus absolute right-2.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-text-secondary hover:text-text">
+            <button type="button" aria-label={t`Show the list, ${label}`} onClick={() => setWriting(false)} className="ui-focus absolute right-2.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-text-secondary hover:text-text">
               <Icon name="chevronDown" size={16} />
             </button>
           )}
         </span>
       ) : (
         <PopMenu
-          label={`${label}: ${value || first || "choose"}`}
+          label={`${label}: ${value || first || t("choose")}`}
           align="start"
           width={240}
           maxHeight={320}
@@ -176,12 +177,12 @@ export function PickField({ label, value, words, maxLength, dots = false, first,
           items={[
             ...(first === undefined ? [] : [{ label: first, checked: value === "", onSelect: () => onChange("") }]),
             ...words.map((word) => ({ label: word, icon: dots ? <Dot colour={word} /> : undefined, checked: same(word, value), onSelect: () => onChange(word) })),
-            { label: "Write your own", icon: <Icon name="pencil" size={15} />, onSelect: () => setWriting(true) },
+            { label: t("Write your own"), icon: <Icon name="pencil" size={15} />, onSelect: () => setWriting(true) },
           ]}
         >
           <span className={`flex min-w-0 items-center gap-2 ${value === "" ? "text-text-secondary" : ""}`}>
             {dots && <Dot colour={value} />}
-            <span className="truncate">{value || first || "Choose"}</span>
+            <span className="truncate">{value || first || t("Choose")}</span>
           </span>
           <Icon name="chevronDown" size={16} className="shrink-0 text-text-secondary" />
         </PopMenu>
@@ -212,7 +213,7 @@ const bare = (rate: string | null | undefined) => (rate ?? "—").replace(/^[^\d
 const wide = (prices: ReadonlyMap<string, string | null>, usual: number) => ([...prices.values()].some((rate) => rate?.includes("–")) ? 78 : usual);
 /** Colours down, sizes across. It slides inside its box, the colours stay. */
 export function VariantGrid(props: GridProps) {
-  const { sizes, colours, stock, mode, only = "Stock" } = props;
+  const { sizes, colours, stock, mode, only = t("Stock") } = props;
   const columns = across(sizes);
   const total = mode !== "sell";
   // one column is its own total
@@ -232,11 +233,11 @@ export function VariantGrid(props: GridProps) {
         <table className="w-full table-fixed border-collapse" style={{ minWidth: 152 + columns.length * (prices === undefined ? 52 : wide(prices, 52)) }}>
           <thead>
             <tr className={`h-9 text-[12.5px] text-text-secondary max-lg:text-[13.5px] ${HEAD}`}>
-              <th scope="col" className={`${first} bg-card-strip pl-4 text-left max-lg:pl-3 font-medium`}>{colours.length === 0 ? "" : "Colour"}</th>
+              <th scope="col" className={`${first} bg-card-strip pl-4 text-left max-lg:pl-3 font-medium`}>{colours.length === 0 ? "" : t("Colour")}</th>
               {columns.map((size) => (
                 <th key={size ?? ""} scope="col" className="truncate px-1 text-center font-medium">{size ?? only}</th>
               ))}
-              {sums && <th scope="col" className={`${last} font-medium`}>Total</th>}
+              {sums && <th scope="col" className={`${last} font-medium`}>{t("Total")}</th>}
             </tr>
           </thead>
           <tbody>
@@ -245,7 +246,7 @@ export function VariantGrid(props: GridProps) {
                 <th scope="row" className={`${first} bg-card py-2 pl-4 pr-1 text-left max-lg:pl-3 font-medium`}>
                   <span className="flex items-center gap-2 max-lg:gap-1.5">
                     <Dot colour={colour} />
-                    <span className="truncate" title={colour ?? undefined}>{colour ?? (mode === "sell" ? "Amount" : only)}</span>
+                    <span className="truncate" title={colour ?? undefined}>{colour ?? (mode === "sell" ? t("Amount") : only)}</span>
                   </span>
                 </th>
                 {columns.map((size) => {
@@ -270,7 +271,7 @@ export function VariantGrid(props: GridProps) {
                         className={`mx-auto block h-9 w-full rounded-[9px] border text-center tabular-nums outline-none focus:border-outline max-lg:h-11 max-lg:text-[16px] ${marked ? "border-btn bg-sel font-semibold" : "border-input-line bg-input"}`}
                       />
                       {there !== undefined && (
-                        <span className={`mt-1 block truncate text-[11.5px] ${there <= 0 ? "text-bad" : "text-text-secondary"}`}>{there <= 0 ? "Out" : `${amount(there)} left`}</span>
+                        <span className={`mt-1 block truncate text-[11.5px] ${there <= 0 ? "text-bad" : "text-text-secondary"}`}>{there <= 0 ? t("Out") : t`${amount(there)} left`}</span>
                       )}
                     </td>
                   );
@@ -280,7 +281,7 @@ export function VariantGrid(props: GridProps) {
             ))}
             {prices !== undefined && (
               <tr className="border-t border-row-line">
-                <th scope="row" className={`${first} bg-card py-2 pl-4 pr-1 text-left max-lg:pl-3 font-medium`}>Purchase rate</th>
+                <th scope="row" className={`${first} bg-card py-2 pl-4 pr-1 text-left max-lg:pl-3 font-medium`}>{t("Purchase rate")}</th>
                 {columns.map((size) => (
                   <td key={size ?? ""} className="px-0.5 py-2 text-center tabular-nums">{bare(prices.get(cellKey(rows[0]!, size)))}</td>
                 ))}
@@ -289,7 +290,7 @@ export function VariantGrid(props: GridProps) {
             )}
             {total && rows.length > 1 && (
               <tr className="border-t border-card-line bg-card-strip text-text-secondary">
-                <th scope="row" className={`${first} bg-card-strip py-2 pl-4 text-left max-lg:pl-3 font-medium`}>Total</th>
+                <th scope="row" className={`${first} bg-card-strip py-2 pl-4 text-left max-lg:pl-3 font-medium`}>{t("Total")}</th>
                 {columns.map((size) => (
                   <td key={size ?? ""} className={`px-1.5 py-2 text-center tabular-nums ${sums ? "" : "font-semibold text-text"}`}>{sum(rows, [size])}</td>
                 ))}
@@ -307,12 +308,12 @@ export function VariantGrid(props: GridProps) {
 export function PriceGrid({ sizes, colours, prices }: { sizes: readonly string[]; colours: readonly string[]; prices: ReadonlyMap<string, string | null> }) {
   return (
     <div className={`${BOX} shrink-0`}>
-      <p className={`px-4 py-2 text-[13px] font-medium max-lg:px-3 max-lg:text-[14px] ${HEAD}`}>Purchase rate</p>
+      <p className={`px-4 py-2 text-[13px] font-medium max-lg:px-3 max-lg:text-[14px] ${HEAD}`}>{t("Purchase rate")}</p>
       <div className="chat-scrollbar overflow-x-auto overscroll-x-contain">
-        <table aria-label="Purchase rate" className="w-full table-fixed border-collapse" style={{ minWidth: 112 + sizes.length * wide(prices, 60) }}>
+        <table aria-label={t("Purchase rate")} className="w-full table-fixed border-collapse" style={{ minWidth: 112 + sizes.length * wide(prices, 60) }}>
           <thead>
             <tr className={`h-9 text-[12.5px] text-text-secondary max-lg:text-[13.5px] ${HEAD}`}>
-              <th scope="col" className="sticky left-0 z-[1] w-[112px] bg-card-strip pl-4 text-left font-medium max-lg:w-[98px] max-lg:pl-3">Colour</th>
+              <th scope="col" className="sticky left-0 z-[1] w-[112px] bg-card-strip pl-4 text-left font-medium max-lg:w-[98px] max-lg:pl-3">{t("Colour")}</th>
               {sizes.map((size) => <th key={size} scope="col" className="truncate px-1 text-center font-medium">{size}</th>)}
             </tr>
           </thead>

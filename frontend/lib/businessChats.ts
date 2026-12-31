@@ -1,3 +1,4 @@
+import { said, t } from "./businessWords";
 import { useSyncExternalStore } from "react";
 import { businessErrorCode, businessErrorMessage } from "./businessApi";
 import { aiSent } from "./aiChoice";
@@ -47,7 +48,7 @@ export type OpenChat = {
 };
 
 const LOADING: OpenChat = { status: "loading", title: "", turns: [], more: false, problem: null, live: null, busy: false };
-const CUT_OFF = "The answer stopped. Please send your message again.";
+const cutOff = () => t("The answer stopped. Please send your message again.");
 const POLL_MS = 2500;
 const POLLS = 110;
 /** the most chats the server gives at once */
@@ -161,7 +162,7 @@ export function turnsOf(messages: ChatPart["messages"]): Turn[] {
     const cut = message.status === "failed" && message.text === "";
     return {
       ...message,
-      text: cut ? CUT_OFF : message.text,
+      text: cut ? cutOff() : message.text,
       key: message.role === "user" || question === "" ? message.id : answerKey(question),
       step: null,
       unsent: null,
@@ -219,7 +220,7 @@ async function watch(id: string): Promise<void> {
       put(id, (chat) => ({
         ...chat,
         busy: false,
-        turns: chat.turns.map((turn) => (turn.status === "running" ? { ...turn, status: "failed", step: null, text: turn.text || CUT_OFF } : turn)),
+        turns: chat.turns.map((turn) => (turn.status === "running" ? { ...turn, status: "failed", step: null, text: turn.text || cutOff() } : turn)),
       }));
     }
   }
@@ -322,7 +323,7 @@ export function sendMessage(id: string, text: string, files: readonly SentFile[]
     ...chat,
     status: "ready",
     problem: null,
-    title: chat.title || text.replace(/\s+/g, " ").trim().slice(0, 60) || (files.some((file) => isPhoto(file.name)) ? "Photo of a bill" : "Excel file"),
+    title: chat.title || text.replace(/\s+/g, " ").trim().slice(0, 60) || (files.some((file) => isPhoto(file.name)) ? t("Photo of a bill") : t("Excel file")),
     live: question,
     busy: true,
     turns: [
@@ -396,7 +397,7 @@ export async function decide(chatId: string, card: ShownCard, allow: boolean): P
   try {
     const decision = await (allow ? allowCard(card) : denyCard(card));
     if (mine !== era) return null;
-    if (decision.outcome === "failed") return decision.say;
+    if (decision.outcome === "failed") return said(decision.say);
     if (decision.outcome === "renewed") renewed = new Set(renewed).add(decision.card.id);
     put(chatId, (chat) => ({
       ...chat,

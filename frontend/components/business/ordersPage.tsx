@@ -1,5 +1,6 @@
 "use client";
 
+import { t, tAt } from "@/lib/businessWords";
 import { useState, type ReactNode } from "react";
 import { leads, type MyBusiness } from "@/lib/business";
 import { useStockVersion } from "@/lib/businessChats";
@@ -27,14 +28,14 @@ type Tab = { key: "orders" | "quotations" | "rates" | "areas"; label: string; bu
 export function tabsOf(business: MyBusiness): Tab[] {
   const leader = leads(business);
   return [
-    ...(takesOrders(business) ? [{ key: "orders", label: "Orders", button: "New order", add: { kind: "new-order", paper: "order", person: null, from: null } } as const] : []),
+    ...(takesOrders(business) ? [{ key: "orders", label: t("Orders"), button: t("New order"), add: { kind: "new-order", paper: "order", person: null, from: null } } as const] : []),
     ...(quotes(business)
       ? ([
-          { key: "quotations", label: "Price offers", button: "New price offer", add: { kind: "new-order", paper: "quotation", person: null, from: null } },
-          { key: "rates", label: "Price lists", button: leader ? "New price list" : null, add: { kind: "rates-form", list: null } },
+          { key: "quotations", label: t("Price offers"), button: t("New price offer"), add: { kind: "new-order", paper: "quotation", person: null, from: null } },
+          { key: "rates", label: t("Price lists"), button: leader ? t("New price list") : null, add: { kind: "rates-form", list: null } },
         ] as const)
       : []),
-    ...(hasAreas(business) ? [{ key: "areas", label: "Areas", button: "New area", add: { kind: "area-form", area: null } } as const] : []),
+    ...(hasAreas(business) ? [{ key: "areas", label: t("Areas"), button: t("New area"), add: { kind: "area-form", area: null } } as const] : []),
   ];
 }
 
@@ -51,7 +52,7 @@ function Orders({ business }: { business: MyBusiness }) {
   ));
   return (
     <>
-      <Head title={tabs[0]!.key === "areas" ? "Areas" : "Orders & price offers"} button={tab.button} onClick={add} />
+      <Head title={tabs[0]!.key === "areas" ? t("Areas") : t("Orders & price offers")} button={tab.button} onClick={add} />
       {tab.key === "orders" && <Papers key="order" kind="order" switcher={switcher} currency={currency} onAdd={add} />}
       {tab.key === "quotations" && <Papers key="quotation" kind="quotation" switcher={switcher} currency={currency} onAdd={add} />}
       {tab.key === "rates" && <Rates switcher={switcher} leader={leads(business)} onAdd={add} />}
@@ -61,10 +62,10 @@ function Orders({ business }: { business: MyBusiness }) {
 }
 
 const STATES: readonly { key: OrderState | "all"; label: string }[] = [
-  { key: "open", label: "Open" },
-  { key: "delivered", label: "Delivered" },
-  { key: "cancelled", label: "Cancelled" },
-  { key: "all", label: "All orders" },
+  { key: "open", get label() { return t("Open"); } },
+  { key: "delivered", get label() { return t("Delivered"); } },
+  { key: "cancelled", get label() { return t("Cancelled"); } },
+  { key: "all", get label() { return t("All orders"); } },
 ];
 
 type Common = { switcher: ReactNode; onAdd: () => void };
@@ -74,17 +75,17 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
   const [state, setState] = useState<OrderState | "all">(isOrder ? "open" : "all");
   const { list, shown, error, more } = usePages<OrderRow, OrderList>(`${kind}-${state}`, (offset) => listOrders({ kind, state, offset }), (row) => row.no);
   const open = (row: OrderRow) => openDialog({ kind: "order", paper: kind, no: row.no });
-  const nameOf = (row: OrderRow) => row.person ?? "Without a name";
+  const nameOf = (row: OrderRow) => row.person ?? t("Without a name");
   const first = isOrder ? shown === "order-open" || shown === "order-all" : true;
   return (
     <>
       <Bar>
         {switcher}
-        {isOrder && <Filter label="State" value={state} options={STATES} onPick={setState} />}
+        {isOrder && <Filter label={t("State")} value={state} options={STATES} onPick={setState} />}
         {list !== null && list.total > 0 && isOrder && (
           <p className="ml-auto text-[13px] tabular-nums text-text-secondary max-lg:ml-0 max-lg:basis-full">
-            Total {amount(list.sum)} {currency}
-            {state === "open" && list.due > 0 && `, ${list.due} due today or late`}
+            {t("Total")}{" "}{amount(list.sum)} {currency}
+            {state === "open" && list.due > 0 && t`, ${list.due} due today or late`}
           </p>
         )}
       </Bar>
@@ -94,8 +95,8 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
       ) : list.total === 0 ? (
         <Empty
           icon={isOrder ? "truck" : "file"}
-          text={!first ? "No order found." : isOrder ? "No orders to give. Write one when a customer wants goods on another day." : "No price offers yet. Make one when a customer wants your prices on paper."}
-          button={first ? (isOrder ? "New order" : "New price offer") : null}
+          text={!first ? t("No order found.") : isOrder ? t("No orders to give. Write one when a customer wants goods on another day.") : t("No price offers yet. Make one when a customer wants your prices on paper.")}
+          button={first ? (isOrder ? t("New order") : t("New price offer")) : null}
           onClick={onAdd}
         />
       ) : (
@@ -107,7 +108,7 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
                   key={row.no}
                   left={<IconBox name={isOrder ? "truck" : "file"} />}
                   title={nameOf(row)}
-                  sub={<Named name={goodsText(row, 1)} colours={goodsColours(row)}>{`${row.no}, ${goodsText(row, 1)}${row.for_day === null ? "" : `, ${isOrder ? "for" : "until"} ${dayLabel(row.for_day)}`}`}</Named>}
+                  sub={<Named name={goodsText(row, 1)} colours={goodsColours(row)}>{`${row.no}, ${goodsText(row, 1)}${row.for_day === null ? "" : isOrder ? t`, for ${dayLabel(row.for_day)}` : t`, until ${dayLabel(row.for_day)}`}`}</Named>}
                   right={
                     <span className="flex shrink-0 flex-col items-end gap-1 tabular-nums">
                       {amount(row.total)}
@@ -121,8 +122,8 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
           ) : (
             <PressTable
               columns={[
-                { label: "Number" }, { label: "Day" }, { label: "Customer" }, { label: "Goods" }, { label: isOrder ? "Wanted on" : "Valid until" },
-                { label: "Total", number: true }, { label: "State", number: true },
+                { label: t("Number") }, { label: tAt("Day", "list") }, { label: t("Customer") }, { label: t("Goods") }, { label: isOrder ? t("Wanted on") : t("Valid until") },
+                { label: t("Total"), number: true }, { label: t("State"), number: true },
               ]}
               rows={list.rows.map((row) => ({
                 key: row.no,
@@ -146,7 +147,8 @@ function Papers({ kind, switcher, currency, onAdd }: Common & { kind: OrderKind;
   );
 }
 
-const many = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const customers = (count: number) => (count === 1 ? t("1 customer") : t`${count} customers`);
+const prices = (count: number) => (count === 1 ? t("1 price") : t`${count} prices`);
 
 function Rates({ switcher, leader, onAdd }: Common & { leader: boolean }) {
   const { data, error } = useLoaded(`rates-${useStockVersion()}`, listRates);
@@ -159,19 +161,19 @@ function Rates({ switcher, leader, onAdd }: Common & { leader: boolean }) {
       ) : data.rows.length === 0 ? (
         <Empty
           icon="file"
-          text={leader ? "No price lists yet. Make one for a customer who gets special prices." : "No price lists yet. The owner or a manager makes them."}
-          button={leader ? "New price list" : null}
+          text={leader ? t("No price lists yet. Make one for a customer who gets special prices.") : t("No price lists yet. The owner or a manager makes them.")}
+          button={leader ? t("New price list") : null}
           onClick={onAdd}
         />
       ) : (
         <Short
           rows={data.rows}
           icon="file"
-          columns={[{ label: "Name" }, { label: "Prices", number: true }, { label: "Customers", number: true }]}
+          columns={[{ label: t("Name") }, { label: t("Prices"), number: true }, { label: t("Customers"), number: true }]}
           cells={(row) => [row.name, row.prices, row.customers]}
           title={(row) => row.name}
-          sub={(row) => many(row.customers, "customer")}
-          right={(row) => many(row.prices, "price")}
+          sub={(row) => customers(row.customers)}
+          right={(row) => prices(row.prices)}
           idOf={(row) => row.id}
           open={(row) => openDialog({ kind: "rates", id: row.id, name: row.name })}
         />
@@ -189,7 +191,7 @@ function Areas({ switcher, currency, onAdd }: Common & { currency: string }) {
       {areas === null ? (
         error === null && <Lines />
       ) : areas.rows.length === 0 ? (
-        <Empty icon="users" text="No areas yet. Make one, or write an area on a customer." button="New area" onClick={onAdd} />
+        <Empty icon="users" text={t("No areas yet. Make one, or write an area on a customer.")} button={t("New area")} onClick={onAdd} />
       ) : (
         <AreaRows areas={areas} currency={currency} />
       )}
@@ -203,17 +205,17 @@ function AreaRows({ areas, currency }: { areas: Awaited<ReturnType<typeof listAr
       <Short
         rows={areas.rows}
         icon="users"
-        columns={[{ label: "Area" }, { label: "Who takes care of it" }, { label: "Customers", number: true }, { label: "Money to get", number: true }]}
+        columns={[{ label: t("Area") }, { label: t("Who takes care of it") }, { label: t("Customers"), number: true }, { label: t("Money to get"), number: true }]}
         cells={(row) => [row.name, row.seller ?? "—", row.customers, amount(row.owed)]}
         title={(row) => row.name}
-        sub={(row) => [row.seller, many(row.customers, "customer")].filter(Boolean).join(", ")}
+        sub={(row) => [row.seller, customers(row.customers)].filter(Boolean).join(", ")}
         right={(row) => amount(row.owed)}
         idOf={(row) => row.name}
         open={(area) => openDialog({ kind: "area-form", area })}
       />
       <p className="text-[12.5px] text-text-secondary">
-        Amounts in {currency}
-        {areas.without > 0 && `. ${many(areas.without, "customer")} without an area`}
+        {t("Amounts in")}{" "}{currency}
+        {areas.without > 0 && t`. ${customers(areas.without)} without an area`}
       </p>
     </>
   );

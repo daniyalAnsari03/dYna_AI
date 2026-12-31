@@ -39,7 +39,7 @@ const saleItems = z.array(z.object({
   product_id: productId,
   qty,
   unit,
-  price: maybeMoney("The price the person said, as it was said; null when none was said, then the app takes the saved price."),
+  price: maybeMoney("What the person said these goods cost, as it was said; null when nothing was said. The rate comes from the product: the app compares the two and refuses another one."),
   price_per: per("this price"),
   discount: maybeMoney("Discount on this line as an amount of money; null when none was said."),
   from_stock: fromStock,
@@ -56,7 +56,7 @@ async function later<K extends "order" | "quotation">(run: Run, kind: K, input: 
 /** Orders and offers take nothing from the stock, so no thaan is chosen for them. */
 const laterItems = z.array(z.object({
   product_id: productId, qty, unit,
-  price: maybeMoney("The price the person said, as it was said; null when none was said, then the app takes the saved price."),
+  price: maybeMoney("What the person said these goods cost, as it was said; null when nothing was said. The rate comes from the product: the app compares the two and refuses another one."),
   price_per: per("this price"),
   discount: maybeMoney("Discount on this line as an amount of money; null when none was said."),
 })).min(1).max(100).describe("One entry per product.");
@@ -195,7 +195,7 @@ export const getCustomerLedger = defineTool({
   },
 });
 
-const sellKind = z.enum(["retail", "wholesale", "not_said"]).describe("Which of the two saved rates counts. not_said when the person did not say it for this job; the app then tells you what to ask.");
+const sellKind = z.enum(["retail", "wholesale", "not_said"]).describe("Which of the two saved rates counts. not_said when the person did not say it for this job; the app then tells you what to ask, and asks nothing when the goods have only one rate.");
 
 const DELIVERY = /(?<!\p{L})(?:del[ie]?v\p{L}*|de diya|maal de do|handed over|sent the goods)(?!\p{L})|ڈیلیور|پہنچا/iu;
 const SEPARATE = /(?<!\p{L})(?:separate|another|alag|alg|new sale|nayi|nai|doosri|dusri|dosri)(?!\p{L})|الگ/iu;
@@ -585,7 +585,7 @@ export const prepareGivenSold = defineTool({
   input: {
     items: z.array(z.object({
       given_id: givenId, qty: givenQty, unit: givenUnit,
-      price: maybeMoney("The price the person said, as it was said; null when none was said, then the app takes the saved price."),
+      price: maybeMoney("What the person said these goods cost, as it was said; null when nothing was said. The rate comes from the product: the app compares the two and refuses another one."),
       price_per: per("this price"),
       from_stock: fromStock,
     })).min(1).max(50).describe("One entry per row of list_given_goods that was sold. When a shop has the same product from two days, name one of them with the whole quantity; the app takes the rest from the other."),
@@ -900,7 +900,7 @@ export const prepareSpecialPrices = defineTool({
   description:
     `Prepares a card with special prices for one customer or a group. Every later sale, order and quotation to them takes these prices. ${NOTHING_SAVED}` +
     "Use it when somebody always gets another price. A list with this name that exists gets these prices and customers added; the others in it stay. " +
-    "Do not use it for a price of one sale (the field price of prepare_sale) or for the normal price (the stock specialist). To take a price, a customer or the whole list off use prepare_special_prices_off. " +
+    "Do not use it to take less for one sale (bill_discount of prepare_sale) or for the normal price (the stock specialist). To take a price, a customer or the whole list off use prepare_special_prices_off. " +
     "Call find_person and find_product first, and get_special_prices for a customer whose details show a price list already: use the name of that list. " +
     "It returns the special prices beside the normal ones and warns when one is below the purchase rate, or when a customer leaves another list.",
   input: {

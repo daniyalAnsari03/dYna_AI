@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import Icon from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
 import Switch from "@/components/ui/Switch";
@@ -34,7 +35,7 @@ export function AboutFields({
   return (
     <>
       <label className="block">
-        <span className={LABEL}>Business name</span>
+        <span className={LABEL}>{t("Business name")}</span>
         <input
           className={FIELD}
           value={form.name}
@@ -44,8 +45,8 @@ export function AboutFields({
         />
       </label>
       <div>
-        <span className={LABEL}>Type of business</span>
-        <div role="radiogroup" aria-label="Type of business" className={phone ? BOX : "grid grid-cols-3 gap-3"}>
+        <span className={LABEL}>{t("Type of business")}</span>
+        <div role="radiogroup" aria-label={t("Type of business")} className={phone ? BOX : "grid grid-cols-3 gap-3"}>
           {KINDS.map((item) => {
             const on = form.kind === item.kind;
             return phone ? (
@@ -83,7 +84,7 @@ export function AboutFields({
       </div>
       <div className="flex gap-3 max-lg:flex-col max-lg:gap-3.5">
         <label className="block min-w-0 flex-1">
-          <span className={LABEL}>City</span>
+          <span className={LABEL}>{t("City")}</span>
           <input
             className={FIELD}
             value={form.city ?? ""}
@@ -93,9 +94,9 @@ export function AboutFields({
           />
         </label>
         <div className="min-w-0 flex-1">
-          <span className={LABEL}>Currency</span>
+          <span className={LABEL}>{t("Currency")}</span>
           <PopMenu
-            label={`Currency: ${form.currency}`}
+            label={t`Currency: ${form.currency}`}
             align="start"
             width={260}
             triggerClassName={`${FIELD} flex items-center justify-between gap-2 !py-0 text-left`}
@@ -148,7 +149,7 @@ export function SectionSwitches({
                   className="flex w-full items-center gap-3 border-t border-row-line px-3.5 py-2 text-left outline-none first:border-t-0 focus-visible:bg-card-strip enabled:hover:bg-card-strip max-lg:px-4 max-lg:py-[13px]"
                 >
                   <span className="min-w-0 flex-1">{label}</span>
-                  {required && <span className="text-[12.5px] text-text-secondary">Required</span>}
+                  {required && <span className="text-[12.5px] text-text-secondary">{t("Required")}</span>}
                   <span className={required ? "opacity-55" : undefined}>
                     <Switch on={on} size="md" />
                   </span>

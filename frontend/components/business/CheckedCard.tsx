@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useState, type ReactNode } from "react";
 import { businessErrorCode, businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged } from "@/lib/businessChats";
@@ -63,16 +64,16 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
     work(async () => {
       if (card === null) return;
       const decision = await allowCard(card);
-      if (decision.outcome === "failed") return setError(decision.say);
+      if (decision.outcome === "failed") return setError(said(decision.say));
       if (decision.outcome === "renewed") {
         setCard(decision.card);
         setRenewed(true);
         return;
       }
       if (decision.outcome === "needs_ok" || decision.card.ok) return setCard(decision.card);
-      if (decision.card.state !== "saved") return setError("This card is closed. Go back and try again.");
+      if (decision.card.state !== "saved") return setError(t("This card is closed. Go back and try again."));
       stockChanged();
-      say(decision.card.saved ?? "Saved");
+      say(decision.card.saved === null ? t("Saved") : said(decision.card.saved));
       onSaved(decision.card);
     });
   const ask = () =>
@@ -92,13 +93,13 @@ export function useChecked(setBusy: (busy: boolean) => void, onSaved: (card: Sho
 export type Checked = ReturnType<typeof useChecked>;
 
 /** The card with Back and Save, in the place of the form. */
-export function CheckedCard({ checked, busy, saveLabel = "Save" }: { checked: Checked; busy: boolean; saveLabel?: string }) {
+export function CheckedCard({ checked, busy, saveLabel = t("Save") }: { checked: Checked; busy: boolean; saveLabel?: string }) {
   const { card, renewed, error, back, save, ask } = checked;
   if (card === null) return null;
   const { ok } = card;
   return (
     <>
-      {renewed && <p className="leading-[1.5] text-text-secondary">Some numbers changed. Please check and save again.</p>}
+      {renewed && <p className="leading-[1.5] text-text-secondary">{t("Some numbers changed. Please check and save again.")}</p>}
       <CardShell>
         <CardContent card={card.card} pickRate={checked.pickRate} busy={busy} />
       </CardShell>
@@ -106,16 +107,16 @@ export function CheckedCard({ checked, busy, saveLabel = "Save" }: { checked: Ch
       <ErrorLine>{error}</ErrorLine>
       <div className="flex shrink-0 justify-end gap-2.5">
         <button type="button" disabled={busy} onClick={back} className={`${GHOST_BTN} max-lg:flex-1`}>
-          {card.card.delivery ? "No" : "Back"}
+          {card.card.delivery ? t("No") : t("Back")}
         </button>
         {canAsk(ok) ? (
           <button type="button" data-autofocus disabled={busy} onClick={() => void ask()} className={`${MAIN_BTN} max-lg:flex-1`}>
-            {busy ? "Asking…" : ok?.state === "late" ? "Ask again" : "Ask for OK"}
+            {busy ? t("Asking…") : ok?.state === "late" ? t("Ask again") : t("Ask for OK")}
           </button>
         ) : (
           ok?.state !== "refused" && (
             <button type="button" data-autofocus disabled={busy || mustWait(ok)} onClick={() => void save()} className={`${MAIN_BTN} max-lg:flex-1`}>
-              {busy ? "Saving…" : mustWait(ok) ? "Waiting…" : card.card.delivery ? "Allow" : saveLabel}
+              {busy ? t("Saving…") : mustWait(ok) ? t("Waiting…") : card.card.delivery ? t("Allow") : saveLabel}
             </button>
           )
         )}
@@ -130,7 +131,7 @@ export function CheckedForm({
   busy,
   onCheck,
   saveLabel,
-  checkLabel = "Continue",
+  checkLabel = t("Continue"),
   children,
 }: {
   checked: Checked;
@@ -156,7 +157,7 @@ export function CheckedForm({
       {children}
       <ErrorLine>{checked.error}</ErrorLine>
       <button type="submit" disabled={busy} className={`${MAIN_BTN} w-full shrink-0`}>
-        {busy ? "Checking…" : checkLabel}
+        {busy ? t("Checking…") : checkLabel}
       </button>
     </form>
   );

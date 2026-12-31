@@ -1,5 +1,6 @@
 "use client";
 
+import { t, tAt } from "@/lib/businessWords";
 import { useEffect, useState } from "react";
 import Icon from "@/components/ui/icons";
 import type { MyBusiness } from "@/lib/business";
@@ -23,10 +24,10 @@ export const CustomersPage = () => (
 // ---------------------------------------------------------------- sales
 
 const STATES: readonly { key: SaleState; label: string }[] = [
-  { key: "all", label: "All sales" },
-  { key: "unpaid", label: "Not paid" },
-  { key: "paid", label: "Paid" },
-  { key: "cancelled", label: "Cancelled" },
+  { key: "all", get label() { return t("All sales"); } },
+  { key: "unpaid", get label() { return t("Not paid"); } },
+  { key: "paid", get label() { return t("Paid"); } },
+  { key: "cancelled", get label() { return t("Cancelled"); } },
 ];
 
 function Sales({ business }: { business: MyBusiness }) {
@@ -41,18 +42,18 @@ function Sales({ business }: { business: MyBusiness }) {
   );
   const add = () => openDialog({ kind: "new-sale", person: null });
   const open = (row: SaleRow) => openDialog({ kind: "sale", no: row.no });
-  const nameOf = (row: SaleRow) => row.person ?? "Without a name";
+  const nameOf = (row: SaleRow) => row.person ?? t("Without a name");
   const sum = (row: SaleRow) => amount(row.kind === "return" ? -row.total : row.total);
   return (
     <>
-      <Head title="Sales" button={seller ? "New sale" : null} onClick={add} />
+      <Head title={t("Sales")} button={seller ? t("New sale") : null} onClick={add} />
       <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-        <Filter label="Time" value={period} options={PERIODS} onPick={setPeriod} />
-        <Filter label="State" value={state} options={STATES} onPick={setState} />
+        <Filter label={t("Time")} value={period} options={PERIODS} onPick={setPeriod} />
+        <Filter label={t("State")} value={state} options={STATES} onPick={setState} />
         {list !== null && list.total > 0 && (
           <p className="ml-auto text-[13px] tabular-nums text-text-secondary max-lg:ml-0 max-lg:basis-full">
-            {state !== "cancelled" && `Total ${amount(list.sum)} ${business.shop.currency}`}
-            {list.open > 0 && `, not paid ${amount(list.open)}`}
+            {state !== "cancelled" && t`Total ${amount(list.sum)} ${business.shop.currency}`}
+            {list.open > 0 && t`, not paid ${amount(list.open)}`}
           </p>
         )}
       </div>
@@ -62,8 +63,8 @@ function Sales({ business }: { business: MyBusiness }) {
       ) : list.total === 0 ? (
         <Empty
           icon="sale"
-          text={shown === "29-all" || shown === "364-all" ? "No sales in these days. Write one here, or tell dYna in the chat." : "No sale found."}
-          button={seller ? "New sale" : null}
+          text={shown === "29-all" || shown === "364-all" ? t("No sales in these days. Write one here, or tell dYna in the chat.") : t("No sale found.")}
+          button={seller ? t("New sale") : null}
           onClick={add}
         />
       ) : (
@@ -88,7 +89,7 @@ function Sales({ business }: { business: MyBusiness }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Number" }, { label: "Day" }, { label: "Customer" }, { label: "By" }, { label: "Total", number: true }, { label: "Not paid", number: true }, { label: "State", number: true }]}
+              columns={[{ label: tAt("Number", "sales") }, { label: tAt("Day", "list") }, { label: t("Customer") }, { label: tAt("By", "sales") }, { label: tAt("Total", "sales"), number: true }, { label: tAt("Not paid", "sales"), number: true }, { label: tAt("State", "sales"), number: true }]}
               rows={list.rows.map((row) => ({
                 key: row.no,
                 open: () => open(row),
@@ -133,29 +134,29 @@ function Customers({ business }: { business: MyBusiness }) {
   const nothingYet = list !== null && list.total === 0 && shown === JSON.stringify(["", false]);
   return (
     <>
-      <Head title="Customers" button={seller ? "Add customer" : null} onClick={add} />
+      <Head title={t("Customers")} button={seller ? t("Add customer") : null} onClick={add} />
       {!nothingYet && (
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           <label className="relative min-w-[200px] flex-1 max-lg:basis-full">
-            <span className="sr-only">Search customers</span>
+            <span className="sr-only">{t("Search customers")}</span>
             <Icon name="search" size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={typed}
               maxLength={100}
               autoComplete="off"
-              placeholder="Search by name or phone"
+              placeholder={t("Search by name or phone")}
               onChange={(event) => setTyped(event.target.value)}
               className="ui-field h-[43px] !rounded-[11px] !py-0 !pl-[42px] !text-[14px] max-lg:!rounded-[22px] max-lg:!text-[16px] [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
           <button type="button" aria-pressed={owing} onClick={() => setOwing((now) => !now)} className={`${TOGGLE} ${owing ? "!bg-sel" : ""}`}>
             {owing && <Icon name="check" size={15} strokeWidth={2} />}
-            Has to pay
+            {t("Has to pay")}
           </button>
           {list !== null && list.owed > 0 && (
             <p className="text-[13px] tabular-nums text-text-secondary max-lg:basis-full">
-              Money to get {amount(list.owed)} {business.shop.currency}
+              {t("Money to get")}{" "}{amount(list.owed)} {business.shop.currency}
             </p>
           )}
         </div>
@@ -166,8 +167,8 @@ function Customers({ business }: { business: MyBusiness }) {
       ) : list.total === 0 ? (
         <Empty
           icon="users"
-          text={nothingYet ? "No customers yet. Add people who buy on credit or come often." : owing && query === "" ? "Nobody has to pay." : "No customer found."}
-          button={nothingYet && seller ? "Add customer" : null}
+          text={nothingYet ? t("No customers yet. Add people who buy on credit or come often.") : owing && query === "" ? t("Nobody has to pay.") : t("No customer found.")}
+          button={nothingYet && seller ? t("Add customer") : null}
           onClick={add}
         />
       ) : (
@@ -187,7 +188,7 @@ function Customers({ business }: { business: MyBusiness }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Name" }, { label: "Phone" }, { label: "Area" }, { label: "Credit limit", number: true }, { label: "Balance", number: true }]}
+              columns={[{ label: t("Name") }, { label: t("Phone") }, { label: t("Area") }, { label: t("Credit limit"), number: true }, { label: t("Balance"), number: true }]}
               rows={list.rows.map((row) => ({
                 key: row.id,
                 open: () => open(row),

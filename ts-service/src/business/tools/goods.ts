@@ -87,12 +87,12 @@ export const soldSets = z.array(z.object({
   set_id: z.string().uuid().describe("The set_id of an answer of find_product in this chat."),
   colour: colourWord.nullable().describe("The colour of the whole set, when can_sell_now names colours; null when it names none. Ask when it was not said."),
   qty: z.number().int().positive().max(10_000).describe("How many full sets."),
-  price: maybeMoney("Price of one full set, when the person said one; null takes the saved price of the set."),
+  price: maybeMoney("What the person said one full set costs; null when nothing was said. The rate comes from the set, and the app refuses another one."),
 })).max(30).nullable().describe("Full sets that go out, each for the price of a set; null without one. Never write the products of the set into items as well.");
 export const itemsBesideSets = (what: string, leaves = false) => z.array(z.object({
   ...(leaves ? { from_stock: fromStock } : {}) as { from_stock: typeof fromStock },
   product_id: productId, qty, unit,
-  price: maybeMoney("The price the person said, as it was said; null when none was said, then the app takes the saved price."),
+  price: maybeMoney("What the person said these goods cost, as it was said; null when nothing was said. The rate comes from the product: the app compares the two and refuses another one."),
   price_per: per("this price"),
   discount: maybeMoney("Discount on this line as an amount of money; null when none was said."),
 })).max(100).describe(`One entry per product, size and colour that ${what}; an empty list when only full sets are meant.`);

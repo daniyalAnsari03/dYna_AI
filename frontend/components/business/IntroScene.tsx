@@ -1,9 +1,10 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { t } from "@/lib/businessWords";
 import Icon, { type IconName } from "@/components/ui/icons";
 import {
-  brush, busyAt, cargoAt, dataLine, END, grownTo, logoAt, LOGO_Y, OPEN, part, saidAt, SAY, SEES, settle, spring, STILL, storyAt, SWAY, TALK, wirePoints, type IntroLayout,
+  brush, busyAt, cargoAt, dataLine, END, grownTo, logoAt, LOGO_Y, OPEN, part, said, saidAt, SEES, settle, spring, STILL, storyAt, SWAY, TALK, wirePoints, type IntroLayout,
 } from "./introWire";
 import { BusinessMark, LogoShape } from "./parts";
 
@@ -149,7 +150,7 @@ function paint(root: HTMLElement, layout: IntroLayout, now: number) {
   const write = (el: Element, text: string) => {
     if (el.textContent !== text) el.textContent = text;
   };
-  const [who, said, asks] = [all("who"), all("said"), all("ask")];
+  const [who, says, asks] = [all("who"), all("said"), all("ask")];
   all("card").forEach((el, i) => {
     const lines = layout.sees === null && i < 3 ? [...TALK[i], SEES[i].short] : TALK[i];
     const line = saidAt(story, lines);
@@ -161,8 +162,8 @@ function paint(root: HTMLElement, layout: IntroLayout, now: number) {
     const fresh = line.at === first ? 0.7 + 0.3 * spring(part(story, first, first + 0.6)) : line.ask === "Allow" ? 1 : 0.93 + 0.07 * spring(part(story, line.at, line.at + 0.5));
     el.style.transform = `translate(${cx}px, ${cy - 6 * layout.cardSize * Math.sin(now * 1.9 + i * 2)}px) translateX(-50%) scale(${fresh * layout.cardSize})`;
     write(who[i], line.who);
-    write(said[i], line.text === SAY ? SAY.slice(0, Math.ceil(SAY.length * part(story, 3.1, 4))) : line.text);
-    write(asks[i], line.ask ?? "");
+    write(says[i], line.text === said() ? said().slice(0, Math.ceil(said().length * part(story, 3.1, 4))) : line.text);
+    write(asks[i], line.ask ? t(line.ask) : "");
     asks[i].dataset.ask = line.ask ?? "";
     asks[i].style.transform = line.ask === "Allow" ? `scale(${1 - 0.12 * part(story, 4.7, 4.85)})` : "";
   });

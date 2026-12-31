@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState, type ReactNode } from "react";
 import { openDialog } from "@/lib/businessDialogs";
 import { awayText, givenText, givesGoods, listGiven, moveText, type Given, type GivenList } from "@/lib/businessGiven";
@@ -15,8 +16,8 @@ import { Leave, WithBusiness } from "./WithBusiness";
 export const GivenPage = () => <WithBusiness>{(business) => (givesGoods(business) ? <GivenGoods /> : <Leave />)}</WithBusiness>;
 
 const STATES = [
-  { key: "open", label: "With other shops" },
-  { key: "done", label: "Finished" },
+  { key: "open", get label() { return t("With other shops"); } },
+  { key: "done", get label() { return t("Finished"); } },
 ] as const;
 const SMALL = `${GHOST_BTN} !h-9 !px-3.5 max-lg:!h-11`;
 
@@ -38,8 +39,8 @@ function Ends({ row, wide = false }: { row: Given; wide?: boolean }) {
   );
   return (
     <span className={`flex gap-2 ${wide ? "" : "justify-end"}`}>
-      {button("Sold", "given-sold")}
-      {button("Came back", "given-back")}
+      {button(t("Sold"), "given-sold")}
+      {button(t("Came back"), "given-back")}
     </span>
   );
 }
@@ -60,9 +61,9 @@ function GivenGoods() {
   const end = (row: Given): ReactNode => (row.left > 0 ? <Ends row={row} /> : <span className="whitespace-normal">{row.moves.map((move) => moveText(row, move)).join("; ")}</span>);
   return (
     <>
-      <Head title="Goods given to show" button="Give goods" onClick={give} />
+      <Head title={t("Goods given to show")} button={t("Give goods")} onClick={give} />
       <Bar>
-        <Filter label="Show" value={state} options={STATES} onPick={setState} />
+        <Filter label={t("Show")} value={state} options={STATES} onPick={setState} />
       </Bar>
       <ErrorLine>{error}</ErrorLine>
       {list === null || shown !== state ? (
@@ -70,17 +71,17 @@ function GivenGoods() {
       ) : list.total === 0 ? (
         <Empty
           icon="share"
-          text={state === "open" ? "No other shop has your goods now. When a shop takes goods to show a customer, write it here." : "Nothing is finished yet."}
-          button={state === "open" ? "Give goods" : null}
+          text={state === "open" ? t("No other shop has your goods now. When a shop takes goods to show a customer, write it here.") : t("Nothing is finished yet.")}
+          button={state === "open" ? t("Give goods") : null}
           onClick={give}
         />
       ) : (
         <>
           {state === "open" && (
             <div className={`${BOX} shrink-0 px-[17px] py-3.5`}>
-              <p className="text-[13px] text-text-secondary">Still with {list.shops === 1 ? "1 shop" : `${list.shops} shops`}</p>
+              <p className="text-[13px] text-text-secondary">{t("Still with")}{" "}{list.shops === 1 ? "1 shop" : t`${list.shops} shops`}</p>
               <p className="mt-0.5 text-[18px] font-semibold tabular-nums [overflow-wrap:anywhere]">{awayText(list.away)}</p>
-              <p className="mt-1 text-[12.5px] leading-[1.45] text-text-secondary">These goods are still yours. You cannot sell them to somebody else until they come back.</p>
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-text-secondary">{t("These goods are still yours. You cannot sell them to somebody else until they come back.")}</p>
             </div>
           )}
           {phone ? (
@@ -106,7 +107,7 @@ function GivenGoods() {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Shop" }, { label: "Product" }, { label: "Quantity", number: true }, { label: "Given on" }, state === "open" ? { label: "State", number: true } : { label: "What happened" }]}
+              columns={[{ label: t("Shop") }, { label: t("Product") }, { label: t("Quantity"), number: true }, { label: t("Given on") }, state === "open" ? { label: t("State"), number: true } : { label: t("What happened") }]}
               rows={list.rows.map((row) => ({
                 key: row.id,
                 open: () => open(row),

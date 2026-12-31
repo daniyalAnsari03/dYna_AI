@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/businessWords";
 import { useState } from "react";
 import { leads, whenText, type MyBusiness } from "@/lib/business";
 import { useStockVersion } from "@/lib/businessChats";
@@ -51,22 +52,22 @@ function Places({ business }: { business: MyBusiness }) {
   return (
     <>
       <Head
-        title="Godown / branches"
-        button={leader && data !== null ? (several ? "Move goods" : "New place") : null}
+        title={t("Godown / branches")}
+        button={leader && data !== null ? (several ? t("Move goods") : t("New place")) : null}
         onClick={() => openDialog(several ? { kind: "move-goods", product: null, from: moves ? null : (place?.id ?? null) } : { kind: "place-form", place: null })}
       />
       <Bar>
         {several && places.map((item) => tab(item.id, item.name, !moves && item.id === place?.id))}
-        {several && leader && tab(MOVES, "Moves", moves)}
+        {several && leader && tab(MOVES, t("Moves"), moves)}
         {leader && several && (
           <span className="ml-auto flex gap-2.5 max-lg:ml-0">
             {!moves && place !== undefined && (
               <button type="button" onClick={() => openDialog({ kind: "place-form", place })} className={TOGGLE}>
-                Change place
+                {t("Change place")}
               </button>
             )}
             <button type="button" onClick={() => openDialog({ kind: "place-form", place: null })} className={`${TOGGLE} max-lg:hidden`}>
-              New place
+              {t("New place")}
             </button>
           </span>
         )}
@@ -77,8 +78,8 @@ function Places({ business }: { business: MyBusiness }) {
       ) : !several ? (
         <Empty
           icon="shop"
-          text={leader ? "All goods are in your shop. Add a godown or branch to move goods there." : "All goods are in your shop. The owner or a manager can add a godown."}
-          button={leader ? "New place" : null}
+          text={leader ? t("All goods are in your shop. Add a godown or branch to move goods there.") : t("All goods are in your shop. The owner or a manager can add a godown.")}
+          button={leader ? t("New place") : null}
           onClick={() => openDialog({ kind: "place-form", place: null })}
         />
       ) : moves ? (
@@ -97,12 +98,12 @@ function Goods({ place }: { place: Place }) {
   const text = (value: number, unit: string) => `${amount(value)} ${unit}`;
   return (
     <>
-      {place.main && <p className="text-[13px] leading-[1.45] text-text-secondary">You buy, sell and count goods here. Other places only keep them.</p>}
+      {place.main && <p className="text-[13px] leading-[1.45] text-text-secondary">{t("You buy, sell and count goods here. Other places only keep them.")}</p>}
       <ErrorLine>{error}</ErrorLine>
       {list === null ? (
         error === null && <Lines />
       ) : list.total === 0 ? (
-        <Empty icon="box" text={`Nothing is in ${place.name}.`} button={null} onClick={() => undefined} />
+        <Empty icon="box" text={t`Nothing is in ${place.name}.`} button={null} onClick={() => undefined} />
       ) : (
         <>
           {phone ? (
@@ -112,7 +113,7 @@ function Goods({ place }: { place: Place }) {
                   key={row.product_id}
                   left={<IconBox name="box" />}
                   title={<Named name={row.name} />}
-                  sub={`${text(row.stock, row.base_unit)} in all`}
+                  sub={t`${text(row.stock, row.base_unit)} in all`}
                   right={<span className="shrink-0 tabular-nums">{text(row.qty, row.base_unit)}</span>}
                   onClick={() => open(row)}
                 />
@@ -120,7 +121,7 @@ function Goods({ place }: { place: Place }) {
             </div>
           ) : (
             <PressTable
-              columns={[{ label: "Product" }, { label: `In ${place.name}`, number: true }, { label: "Stock in all", number: true }]}
+              columns={[{ label: t("Product") }, { label: t`In ${place.name}`, number: true }, { label: t("Stock in all"), number: true }]}
               rows={list.rows.map((row) => ({ key: row.product_id, open: () => open(row), cells: [<Named key="name" name={row.name} />, text(row.qty, row.base_unit), text(row.stock, row.base_unit)] }))}
             />
           )}
@@ -140,18 +141,18 @@ function Moves() {
       {list === null ? (
         error === null && <Lines />
       ) : list.total === 0 ? (
-        <Empty icon="truck" text="No goods were moved yet." button={null} onClick={() => undefined} />
+        <Empty icon="truck" text={t("No goods were moved yet.")} button={null} onClick={() => undefined} />
       ) : (
         <>
           <div className={`${BOX} shrink-0`}>
             {phone ? (
               list.rows.map((row, index) => (
-                <Row key={index} title={<Named name={row.name} />} sub={`${row.from} to ${row.to}, ${whenText(row.at)}, ${row.by}`} right={<span className="shrink-0 tabular-nums">{amount(row.qty)} {row.unit}</span>} />
+                <Row key={index} title={<Named name={row.name} />} sub={t`${row.from} to ${row.to}, ${whenText(row.at)}, ${row.by}`} right={<span className="shrink-0 tabular-nums">{amount(row.qty)} {row.unit}</span>} />
               ))
             ) : (
               <DataTable
-                label="Moves"
-                columns={[{ label: "Product", number: false }, { label: "Quantity", number: true }, { label: "From", number: false }, { label: "To", number: false }, { label: "When", number: false }, { label: "By", number: false }]}
+                label={t("Moves")}
+                columns={[{ label: t("Product"), number: false }, { label: t("Quantity"), number: true }, { label: t("From"), number: false }, { label: t("To"), number: false }, { label: t("When"), number: false }, { label: t("By"), number: false }]}
                 rows={list.rows.map((row) => [row.name, `${amount(row.qty)} ${row.unit}`, row.from, row.to, whenText(row.at), row.by])}
               />
             )}
@@ -168,10 +169,10 @@ function Moves() {
 export const ExpiryPage = () => <WithBusiness>{(business) => (hasExpiry(business) ? <Expiry business={business} /> : <Leave />)}</WithBusiness>;
 
 const SPANS = [
-  { key: "0", label: "Expired now" },
-  { key: "30", label: "Next 30 days" },
-  { key: "90", label: "Next 90 days" },
-  { key: "365", label: "Next 12 months" },
+  { key: "0", get label() { return t("Expired now"); } },
+  { key: "30", get label() { return t("Next 30 days"); } },
+  { key: "90", get label() { return t("Next 90 days"); } },
+  { key: "365", get label() { return t("Next 12 months"); } },
 ] as const;
 
 function Expiry({ business }: { business: MyBusiness }) {
@@ -179,15 +180,15 @@ function Expiry({ business }: { business: MyBusiness }) {
   const leader = leads(business);
   const [span, setSpan] = useState<(typeof SPANS)[number]["key"]>("30");
   const { list, error, more } = usePages<ExpiryRow, ExpiryList>(span, (offset) => listExpiry(Number(span), offset), (row) => `${row.product_id}-${row.expiry}-${row.purchase_no ?? row.qty}`);
-  const state = (row: ExpiryRow) => (row.days_left < 0 ? <Pill tone="bad">Expired</Pill> : null);
+  const state = (row: ExpiryRow) => (row.days_left < 0 ? <Pill tone="bad">{t("Expired")}</Pill> : null);
   const quantity = (row: ExpiryRow) => `${amount(row.qty)} ${row.base_unit}`;
   const open = (row: ExpiryRow) => (row.purchase_no === undefined ? undefined : () => openDialog({ kind: "purchase", no: row.purchase_no! }));
   return (
     <>
-      <Head title="Expiry dates" button={null} onClick={() => undefined} />
+      <Head title={t("Expiry dates")} button={null} onClick={() => undefined} />
       <Bar>
-        <Filter label="Time" value={span} options={SPANS} onPick={setSpan} />
-        {list !== null && list.expired > 0 && <p className="text-[13px] text-text-secondary">{list.expired === 1 ? "1 is expired" : `${list.expired} are expired`}</p>}
+        <Filter label={t("Time")} value={span} options={SPANS} onPick={setSpan} />
+        {list !== null && list.expired > 0 && <p className="text-[13px] text-text-secondary">{list.expired === 1 ? t("1 is expired") : t`${list.expired} are expired`}</p>}
       </Bar>
       <ErrorLine>{error}</ErrorLine>
       {list === null ? (
@@ -195,7 +196,7 @@ function Expiry({ business }: { business: MyBusiness }) {
       ) : list.total === 0 ? (
         <Empty
           icon="clock"
-          text={span === "0" ? "Nothing is expired." : `Nothing expires in these days. The date comes from the supplier bill${leader ? ": write it there next to the product" : ""}.`}
+          text={span === "0" ? t("Nothing is expired.") : t`Nothing expires in these days. The date comes from the supplier bill${leader ? t(": write it there next to the product") : ""}.`}
           button={null}
           onClick={() => undefined}
         />
@@ -221,7 +222,7 @@ function Expiry({ business }: { business: MyBusiness }) {
             </div>
           ) : leader ? (
             <PressTable
-              columns={[{ label: "Product" }, { label: "Good until" }, { label: "Left" }, { label: "Quantity", number: true }, { label: "Purchase cost", number: true }, { label: "Supplier" }, { label: "State", number: true }]}
+              columns={[{ label: t("Product") }, { label: t("Good until") }, { label: t("Left") }, { label: t("Quantity"), number: true }, { label: t("Purchase cost"), number: true }, { label: t("Supplier") }, { label: t("State"), number: true }]}
               rows={list.rows.map((row, index) => ({
                 key: index,
                 open: open(row) ?? (() => undefined),
@@ -231,8 +232,8 @@ function Expiry({ business }: { business: MyBusiness }) {
           ) : (
             <div className={`${BOX} shrink-0`}>
               <DataTable
-                label="Goods that expire"
-                columns={[{ label: "Product", number: false }, { label: "Good until", number: false }, { label: "Left", number: false }, { label: "Quantity", number: true }]}
+                label={t("Goods that expire")}
+                columns={[{ label: t("Product"), number: false }, { label: t("Good until"), number: false }, { label: t("Left"), number: false }, { label: t("Quantity"), number: true }]}
                 rows={list.rows.map((row) => [row.name, dayLabel(row.expiry), leftText(row.days_left), quantity(row)])}
               />
             </div>
@@ -240,7 +241,7 @@ function Expiry({ business }: { business: MyBusiness }) {
           {list.rows.length < list.total && <More onClick={() => void more()} />}
           {leader && (
             <p className="text-[12.5px] leading-[1.45] text-text-secondary">
-              Did you throw goods away? Open the product, press Add stock, choose Expired.
+              {t("Did you throw goods away? Open the product, press Add stock, choose Expired.")}
             </p>
           )}
         </>

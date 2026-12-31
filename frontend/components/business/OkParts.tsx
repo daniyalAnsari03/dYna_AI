@@ -1,5 +1,6 @@
 "use client";
 
+import { said, t } from "@/lib/businessWords";
 import { useEffect, useRef, useState } from "react";
 import { clock, readAsk, type NeedsOk } from "@/lib/businessWatch";
 import type { ShownCard } from "@/lib/businessWork";
@@ -59,8 +60,8 @@ export function OkLine({ ok }: { ok: NeedsOk }) {
   const counting = ok.state === "waiting" || ok.state === "allowed";
   return (
     <div role="status" className="flex items-start gap-2.5 text-[13px] leading-[1.45] max-lg:text-[14px]">
-      {ok.state === "allowed" ? <Icon name="check" size={17} strokeWidth={2} /> : ok.state === "waiting" ? <Icon name="clock" size={17} /> : <Pill tone="bad">Needs OK</Pill>}
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{ok.say}</span>
+      {ok.state === "allowed" ? <Icon name="check" size={17} strokeWidth={2} /> : ok.state === "waiting" ? <Icon name="clock" size={17} /> : <Pill tone="bad">{t("Needs OK")}</Pill>}
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{said(ok.say)}</span>
       {counting && <TimeLeft key={`${ok.state}-${ok.until}`} seconds={ok.left} />}
     </div>
   );

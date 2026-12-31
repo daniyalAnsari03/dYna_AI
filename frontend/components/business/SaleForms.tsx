@@ -1,5 +1,6 @@
 "use client";
 
+import { t, tAt } from "@/lib/businessWords";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Icon from "@/components/ui/icons";
 import type { Kind } from "@/lib/business";
@@ -20,33 +21,41 @@ import {
   type Sale,
   type SaleForm as SaleBody,
 } from "@/lib/businessSales";
+import { canChoose, noRate, rateFor, type Rates } from "@/lib/businessRates";
 import { baseUnit, cellKey, coloursOf, inOrder, isStyle, listGoods, type Goods, type Style } from "@/lib/businessStyles";
 import { pickOf, readSets, setsTotal, type SetPick } from "@/lib/businessSets";
 import { amount, cash, listProducts, typedNumber, unitsOf, type Product } from "@/lib/businessWork";
 import { CheckedForm, useChecked } from "./CheckedCard";
 import { Named } from "./DataView";
-import { ChoiceField, NumberField, TextField } from "./forms";
+import { ChoiceField, NumberField, SegField, TextField } from "./forms";
 import { BOX, GHOST_BTN, ErrorLine, IconBox, Row } from "./parts";
 import { FIELD, LABEL } from "./SetupFields";
 import { AddSet, SetLines, useSets } from "./SetForms";
-import { AddMore, BackRows, ColourLine, goodsRow, SizedLine } from "./StyleLines";
+import { AddMore, BackRows, ColourLine, goodsRow, RateText, SizedLine } from "./StyleLines";
 
 type Busy = { busy: boolean; setBusy: (busy: boolean) => void };
 
 /** "Rs 500 to pay", "Rs 200 in advance" without the currency, which stands once below a list */
-export const balanceLabel = (balance: number) => (balance < 0 ? `${amount(-balance)} paid early` : balance === 0 ? "Nothing to pay" : `${amount(balance)} to get`);
+export const balanceLabel = (balance: number) => (balance < 0 ? t`${amount(-balance)} paid early` : balance === 0 ? t("Nothing to pay") : t`${amount(balance)} to get`);
 export const personLine = ({ phone, area }: Pick<Customer, "phone" | "area">) => [area, phone].filter((part) => part !== null).join(", ");
 
-export function DayField({ label, value, onChange, max }: { label: string; value: string; onChange: (value: string) => void; max?: string }) {
+export function DayField({ label, value, onChange, max, word }: {
+  label: string; value: string; onChange: (value: string) => void; max?: string;
+  /** said instead of the date until the field is used: "Today" */
+  word?: string;
+}) {
   return (
     <label className="block min-w-0 flex-1">
       <span className={LABEL}>{label}</span>
-      <input type="date" className={`${FIELD} [color-scheme:light_dark]`} value={value} max={max} onChange={(event) => onChange(event.target.value)} />
+      <span className="relative block">
+        <input type="date" className={`${FIELD} [color-scheme:light_dark] ${word === undefined ? "" : "peer [&:not(:focus)::-webkit-datetime-edit]:opacity-0"}`} value={value} max={max} onChange={(event) => onChange(event.target.value)} />
+        {word !== undefined && <span aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 peer-focus:hidden max-lg:text-[16px]">{word}</span>}
+      </span>
     </label>
   );
 }
 
-export function MethodField({ value, onPick, label = "Paid by" }: { value: Method; onPick: (method: Method) => void; label?: string }) {
+export function MethodField({ value, onPick, label = t("Paid by") }: { value: Method; onPick: (method: Method) => void; label?: string }) {
   return (
     <ChoiceField
       label={label}
@@ -114,7 +123,7 @@ export function Finder<T>({
           maxLength={100}
           autoComplete="off"
           autoFocus={autoFocus}
-          placeholder="Search by name"
+          placeholder={t("Search by name")}
           onChange={(event) => setTyped(event.target.value)}
           // Enter picks the first row and does not send the form
           onKeyDown={(event) => {
@@ -149,8 +158,8 @@ export function Finder<T>({
           {onNew !== undefined && found?.query === query && (
             <Row
               left={<IconBox name="plus" />}
-              title={`Add "${query}"`}
-              sub="Add as new"
+              title={t`Add "${query}"`}
+              sub={t("Add as new")}
               onClick={() => {
                 onNew(query);
                 setTyped("");
@@ -165,7 +174,9 @@ export function Finder<T>({
 
 /** discount: only on a line that was opened from a quotation */
 export type Line = {
-  product: Product; qty: string; unit: string; price: string; discount?: number | null;
+  product: Product; qty: string; unit: string; discount?: number | null;
+  /** its price in an offer that the customer accepted, for one of that unit */
+  agreed?: { unit: string; price: number };
   /** a product in sizes or colours. With sizes: how many of each, by cellKey. Without: product is the row of the chosen colour. */
   style?: Style; cells?: Record<string, string>; colour?: string | null;
 };
@@ -173,9 +184,10 @@ export type PriceKind = SaleBody["price_kind"];
 /** The special prices of a customer: product id to the price of one base unit. */
 export type Special = ReadonlyMap<string, number>;
 const NO_SPECIAL: Special = new Map();
-/** What the server takes when no price is typed: the special price of the customer, then the saved one. */
+/** What the server takes: the price of the offer, the special price of the customer, then the rate of the product. */
 const savedPrice = (line: Line, kind: PriceKind, special: Special) => {
-  const price = special.get(line.product.id) ?? line.product[kind];
+  if (line.agreed?.unit === line.unit) return line.agreed.price;
+  const price = special.get(line.product.id) ?? rateFor(line.product, kind)?.rate ?? null;
   const size = unitsOf(line.product).find((item) => item.name === line.unit)?.contains ?? 1;
   return price === null ? null : Math.round(price * size * 100) / 100;
 };
@@ -198,8 +210,8 @@ export type SaleDraft = {
 const sized = (line: Line): line is Line & { style: Style } => line.style !== undefined && line.style.sizes.length > 0;
 /** A new line of a product; one colour is taken by itself, of more the person picks one. */
 export function lineOf(item: Goods): Line {
-  if (!isStyle(item)) return { product: item, qty: "", unit: item.base_unit, price: "" };
-  const start = { product: item.rows[0]!, style: item, qty: "", unit: baseUnit(item), price: "" };
+  if (!isStyle(item)) return { product: item, qty: "", unit: item.base_unit };
+  const start = { product: item.rows[0]!, style: item, qty: "", unit: baseUnit(item) };
   if (item.sizes.length > 0) return { ...start, cells: {} };
   return { ...start, colour: item.rows.length === 1 ? item.rows[0]!.colour : null };
 }
@@ -209,7 +221,7 @@ export function flatLines(lines: readonly Line[]): Line[] {
     sized(line)
       ? inOrder(line.style).flatMap((row): Line[] => {
           const qty = line.cells?.[cellKey(row.colour, row.size)] ?? "";
-          return qty.trim() === "" || typedNumber(qty) === 0 ? [] : [{ product: row, qty, unit: line.unit, price: line.price }];
+          return qty.trim() === "" || typedNumber(qty) === 0 ? [] : [{ product: row, qty, unit: line.unit }];
         })
       : [line],
   );
@@ -219,8 +231,8 @@ export function linesTotal(lines: readonly Line[], kind: PriceKind, special: Spe
   let sum = 0;
   for (const line of flatLines(lines)) {
     const qty = typedNumber(line.qty);
-    const price = typedNumber(line.price) ?? savedPrice(line, kind, special);
-    if (line.colour === null || price === null || !(qty !== null && qty > 0) || Number.isNaN(price)) return null;
+    const price = savedPrice(line, kind, special);
+    if (line.colour === null || price === null || !(qty !== null && qty > 0)) return null;
     sum += Math.round(qty * price * 100) / 100 - (line.discount ?? 0);
   }
   return Math.round(sum * 100) / 100;
@@ -239,21 +251,19 @@ export function goodsTotal(lines: readonly Line[], picks: readonly SetPick[], ki
 }
 
 export function readLines(lines: readonly Line[], kind: PriceKind, special: Special = NO_SPECIAL): { items: SaleBody["items"] } | { mistake: string } {
-  if (lines.length === 0) return { mistake: "Add at least one product." };
+  if (lines.length === 0) return { mistake: t("Add at least one product.") };
   const items: SaleBody["items"] = [];
   for (const line of lines) {
-    if (line.style !== undefined && line.colour === null) return { mistake: `${line.style.name}: choose the colour.` };
-    if (sized(line) && flatLines([line]).length === 0) return { mistake: `${line.style.name}: write how many of each size.` };
+    if (line.style !== undefined && line.colour === null) return { mistake: t`${line.style.name}: choose the colour.` };
+    if (sized(line) && flatLines([line]).length === 0) return { mistake: t`${line.style.name}: write how many of each size.` };
   }
   for (const line of flatLines(lines)) {
     const qty = typedNumber(line.qty);
-    const price = typedNumber(line.price);
-    if (qty === null || !(qty > 0)) return { mistake: `${line.product.name}: write how many, as a number.` };
-    if (Number.isNaN(price)) return { mistake: `${line.product.name}: write the price as a number.` };
-    if (price === null && savedPrice(line, kind, special) === null) return { mistake: `${line.product.name} has no ${kind} rate. Write one.` };
-    items.push({ product_id: line.product.id, qty, unit: line.unit, price, discount: line.discount ?? null });
+    if (qty === null || !(qty > 0)) return { mistake: t`${line.product.name}: write how many, as a number.` };
+    if (savedPrice(line, kind, special) === null) return { mistake: noRate(line.product.name) };
+    items.push({ product_id: line.product.id, qty, unit: line.unit, price: null, discount: line.discount ?? null });
   }
-  if (items.length > 200) return { mistake: "This is too much for one bill. Make two." };
+  if (items.length > 200) return { mistake: t("This is too much for one bill. Make two.") };
   return { items };
 }
 
@@ -262,11 +272,11 @@ export function readSale(draft: SaleDraft): { form: SaleBody } | { mistake: stri
   const read = readGoods(draft.lines, draft.sets ?? [], draft.kind, draft.special);
   if ("mistake" in read) return read;
   const discount = typedNumber(draft.discount);
-  if (Number.isNaN(discount)) return { mistake: "Discount: write only a number." };
+  if (Number.isNaN(discount)) return { mistake: t("Discount: write only a number.") };
   const paid = draft.part ? (typedNumber(draft.paid) ?? 0) : null;
-  if (Number.isNaN(paid)) return { mistake: "Paid now: write only a number." };
-  if (draft.part && draft.customer === null) return { mistake: "Choose the customer who will pay the rest." };
-  if (draft.date === "") return { mistake: "Choose the day of the sale." };
+  if (Number.isNaN(paid)) return { mistake: t("Paid now: write only a number.") };
+  if (draft.part && draft.customer === null) return { mistake: t("Choose the customer who will pay the rest.") };
+  if (draft.date === "") return { mistake: t("Choose the day of the sale.") };
   return {
     form: {
       person_id: draft.customer?.id ?? null, price_kind: draft.kind, items: read.items, ...(read.sets === undefined ? {} : { sets: read.sets }), bill_discount: discount, paid,
@@ -287,7 +297,7 @@ export function CustomerField({ customer, label, onPick }: { customer: Customer 
         find={async (query) => (await listCustomers({ query, owing: false, offset: 0, limit: 6 })).rows}
         row={(item) => ({ key: item.id, title: item.name, sub: personLine(item), right: balanceLabel(item.balance) })}
         onPick={onPick}
-        none="No customer was found. Add the customer first."
+        none={t("No customer was found. Add the customer first.")}
       />
     );
   }
@@ -296,9 +306,9 @@ export function CustomerField({ customer, label, onPick }: { customer: Customer 
       <Row
         left={<IconBox name="users" />}
         title={customer.name}
-        sub={[balanceLabel(customer.balance), customer.rate_list ? `special prices ${customer.rate_list.name}` : ""].filter(Boolean).join(", ")}
+        sub={[balanceLabel(customer.balance), customer.rate_list ? t`special prices ${customer.rate_list.name}` : ""].filter(Boolean).join(", ")}
         right={
-          <button type="button" aria-label={`Remove ${customer.name}`} onClick={() => onPick(null)} className="ui-focus rounded p-1 text-text-secondary hover:text-text">
+          <button type="button" aria-label={t`Remove ${customer.name}`} onClick={() => onPick(null)} className="ui-focus rounded p-1 text-text-secondary hover:text-text">
             <Icon name="close" size={17} />
           </button>
         }
@@ -324,6 +334,10 @@ export function useSpecials(customer: Pick<Customer, "rate_list"> | null): Speci
   }, [id]);
   return id !== null && found?.id === id ? found.prices : NO_SPECIAL;
 }
+
+/** What stands on the bill, for the question whether there is a rate to choose. */
+export const chosenGoods = (lines: readonly Line[], picks: readonly SetPick[]): Rates[] => [
+  ...lines.flatMap((line): readonly Rates[] => (line.style === undefined || line.colour ? [line.product] : line.style.rows)), ...picks.map((pick) => pick.set)];
 
 /** The products of a sale, an order or a quotation, and the search for the next one. */
 export function LinesField({
@@ -369,7 +383,7 @@ export function LinesField({
     if (style === undefined) return null;
     if (sized(line)) {
       const prices = new Map(style.rows.map((row) => [row.id, savedPrice({ ...line, product: row }, kind, special)]));
-      return <SizedLine key={`${style.id}-${at}`} style={style} cells={line.cells ?? {}} price={line.price} prices={prices} currency={currency} onChange={(next) => change(at, next)} onRemove={() => remove(at)} />;
+      return <SizedLine key={`${style.id}-${at}`} style={style} cells={line.cells ?? {}} prices={prices} currency={currency} onChange={(next) => change(at, next)} onRemove={() => remove(at)} />;
     }
     return (
       <ColourLine
@@ -379,7 +393,6 @@ export function LinesField({
         qty={line.qty}
         unit={line.unit}
         units={unitsOf(line.product)}
-        price={line.price}
         saved={savedPrice(line, kind, special)}
         currency={currency}
         onChange={({ colour, ...next }) => change(at, colour === undefined ? next : { ...next, colour, product: style.rows.find((row) => row.colour === colour) ?? line.product })}
@@ -403,24 +416,24 @@ export function LinesField({
                   <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
                     <Named name={line.product.name} colours={coloursOf(line.product)} />
                     <span className="mt-0.5 block text-[12.5px] font-normal text-text-secondary">
-                      {amount(line.product.stock)} {line.product.base_unit} in stock
-                      {line.discount ? `, discount ${amount(line.discount)}` : ""}
+                      {amount(line.product.stock)} {line.product.base_unit}{" "}{t("in stock")}
+                      {line.discount ? t`, discount ${amount(line.discount)}` : ""}
                     </span>
                   </p>
                   <button
                     type="button"
-                    aria-label={`Remove ${line.product.name}`}
+                    aria-label={t`Remove ${line.product.name}`}
                     onClick={() => remove(at)}
                     className="ui-focus shrink-0 rounded p-1 text-text-secondary hover:text-text"
                   >
                     <Icon name="close" size={17} />
                   </button>
                 </div>
-                <div className={`grid gap-3 max-lg:grid-cols-2 ${units.length > 1 ? "grid-cols-3" : "grid-cols-2"}`}>
-                  <NumberField label="How many" value={line.qty} autoFocus after={units.length === 1 ? line.unit : undefined} onChange={(qty) => change(at, { qty })} />
+                <div className="grid grid-cols-2 gap-3">
+                  <NumberField label={t("How many")} value={line.qty} autoFocus after={units.length === 1 ? line.unit : undefined} onChange={(qty) => change(at, { qty })} />
                   {units.length > 1 && (
                     <ChoiceField
-                      label="Unit"
+                      label={t("Unit")}
                       value={line.unit}
                       width={220}
                       choices={units.map(({ name, contains }) => ({
@@ -431,9 +444,7 @@ export function LinesField({
                       }))}
                     />
                   )}
-                  <div className={units.length > 1 ? "max-lg:col-span-2" : ""}>
-                    <NumberField label={`Price per ${line.unit}`} value={line.price} placeholder={saved === null ? "0" : amount(saved)} onChange={(price) => change(at, { price })} />
-                  </div>
+                  <RateText rate={saved} unit={line.unit} currency={currency} className={units.length > 1 ? "col-span-2 !min-h-0" : "mt-[26px] !min-h-11"} />
                 </div>
               </fieldset>
             );
@@ -445,10 +456,10 @@ export function LinesField({
         <AddMore first={nothing} beside={addSet}>
           {(close) => (
             <Finder<Goods>
-              label={nothing ? "Product" : "Another product"}
+              label={nothing ? t("Product") : t("Another product")}
               autoFocus={!nothing}
               find={async (query) => (await listGoods({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
-              row={(item) => goodsRow(item, isStyle(item) ? item[kind] : (special.get(item.id) ?? item[kind]))}
+              row={(item) => goodsRow(item, (isStyle(item) ? undefined : special.get(item.id)) ?? rateFor(item, kind)?.rate ?? null)}
               onPick={(item) => {
                 onPick();
                 close();
@@ -456,21 +467,21 @@ export function LinesField({
                 const once = (line: Line) => (isStyle(item) ? item.sizes.length > 0 && line.style?.id === item.id : line.product.id === item.id);
                 setLines((now) => (now.some(once) ? now : [...now, lineOf(item)]));
               }}
-              none="No product was found."
+              none={t("No product was found.")}
             />
           )}
         </AddMore>
       ) : (
       <Finder<Product>
-        label={lines.length === 0 ? "Product" : "Another product"}
+        label={lines.length === 0 ? t("Product") : t("Another product")}
         find={async (query) => (await listProducts({ filter: "all", query, category: null, offset: 0 })).rows.slice(0, 6)}
-        row={(item) => ({ key: item.id, title: item.name, colours: coloursOf(item), sub: `${amount(item.stock)} ${item.base_unit} in stock`, right: amount(special.get(item.id) ?? item[kind]) })}
+        row={(item) => ({ key: item.id, title: item.name, colours: coloursOf(item), sub: t`${amount(item.stock)} ${item.base_unit} in stock`, right: amount(special.get(item.id) ?? rateFor(item, kind)?.rate ?? null) })}
         onPick={(product) => {
           onPick();
           // the same product twice would be two lines of one thing
-          setLines((now) => (now.some((line) => line.product.id === product.id) ? now : [...now, { product, qty: "", unit: product.base_unit, price: "" }]));
+          setLines((now) => (now.some((line) => line.product.id === product.id) ? now : [...now, { product, qty: "", unit: product.base_unit }]));
         }}
-        none="No product was found."
+        none={t("No product was found.")}
       />
       )}
       {variants && nothing && addSet !== null && <div className="flex shrink-0 empty:hidden">{addSet}</div>}
@@ -483,7 +494,7 @@ export function LiveTotal({ total, currency }: { total: number | null; currency:
   if (total === null || total < 0) return null;
   return (
     <p aria-live="polite" className="flex shrink-0 justify-between gap-5 px-0.5 text-[16px] font-semibold">
-      <span>Total</span>
+      <span>{t("Total")}</span>
       <span className="tabular-nums">{cash(total, currency)}</span>
     </p>
   );
@@ -508,8 +519,9 @@ export function SaleForm({ person, shopKind, customers, variants = false, curren
     else openDialog({ kind: "sale", no });
   });
 
-  const sum = variants ? goodsTotal(lines, picks, kind, special) : null;
+  const sum = goodsTotal(lines, picks, kind, special);
   const off = typedNumber(discount) ?? 0;
+  const total = sum === null || Number.isNaN(off) ? null : Math.round((sum - off) * 100) / 100;
   const submit = (separate = false) => {
     const read = readSale({ customer, kind, lines, sets: picks, discount, part, paid, method, due, date, note, special });
     if ("mistake" in read) checked.setError(read.mistake);
@@ -517,44 +529,38 @@ export function SaleForm({ person, shopKind, customers, variants = false, curren
   };
 
   return (
-    <CheckedForm checked={checked} busy={busy} checkLabel={variants ? "Check the sale" : undefined} onCheck={() => submit()}>
-      {customers && <CustomerField customer={customer} label="Customer (empty if no name)" onPick={setCustomer} />}
+    <CheckedForm checked={checked} busy={busy} checkLabel={t("Check the sale")} onCheck={() => submit()}>
+      {customers && <CustomerField customer={customer} label={t("Customer (empty if no name)")} onPick={setCustomer} />}
       <LinesField lines={lines} setLines={setLines} kind={kind} special={special} onPick={() => checked.setError(null)} variants={variants} currency={currency} picks={picks} setPicks={setPicks} />
-      {shopKind === "both" && (
-        <ChoiceField
-          label="Prices"
-          value={kind === "retail" ? "Retail" : "Wholesale"}
-          choices={(["retail", "wholesale"] as const).map((item) => ({ label: item === "retail" ? "Retail" : "Wholesale", on: item === kind, pick: () => setKind(item) }))}
-        />
+      {canChoose(shopKind, chosenGoods(lines, picks)) && (
+        <SegField label={tAt("Prices", "choice")} value={kind} choices={[{ value: "retail", label: t("Retail") }, { value: "wholesale", label: t("Wholesale") }]} onPick={setKind} />
       )}
       <div className="flex gap-3">
-        <NumberField label="Discount on the bill" value={discount} after={currency} onChange={setDiscount} />
-        <DayField label="Day" value={date} max={today()} onChange={setDate} />
+        <NumberField label={t("Discount on the bill")} value={discount} after={currency} onChange={setDiscount} />
+        <DayField label={t("Day")} value={date} max={today()} onChange={setDate} word={date === today() ? t("Today") : undefined} />
       </div>
-      <div className="flex gap-3">
-        {customers && (
-          <ChoiceField
-            label="Payment"
-            value={part ? "Pay later" : "All paid"}
-            choices={[
-              { label: "All paid", on: !part, pick: () => setPart(false) },
-              { label: "Pay later", hint: "Pays later or pays some now", on: part, pick: () => setPart(true) },
-            ]}
-          />
-        )}
-        <MethodField value={method} onPick={setMethod} />
-      </div>
+      {customers && (
+        <SegField label={t("Payment")} value={part ? "later" : "all"} choices={[{ value: "all", label: t("All paid") }, { value: "later", label: t("Pay later") }]} onPick={(value) => setPart(value === "later")} />
+      )}
       {part && (
         <div className="flex gap-3">
-          <NumberField label="Paid now" value={paid} after={currency} onChange={setPaid} />
-          <DayField label="Pays the rest on" value={due} onChange={setDue} />
+          <NumberField label={t("Paid now")} value={paid} after={currency} onChange={setPaid} />
+          <DayField label={t("Pays the rest on")} value={due} onChange={setDue} />
         </div>
       )}
-      <TextField label="Note on the bill" value={note} maxLength={300} onChange={setNote} />
-      <LiveTotal total={sum === null || Number.isNaN(off) ? null : sum - off} currency={currency} />
+      <div className="flex">
+        <MethodField value={method} onPick={setMethod} />
+      </div>
+      <TextField label={t("Note on the bill")} value={note} maxLength={300} onChange={setNote} />
+      <div className="shrink-0 border-t border-row-line pt-4">
+        <p aria-live="polite" className="flex justify-between gap-5 text-[16px] font-semibold">
+          <span>{t("Total")}</span>
+          <span className="tabular-nums">{total === null || total < 0 ? "—" : cash(total, currency)}</span>
+        </p>
+      </div>
       {checked.conflict === "check_order" && (
         <button type="button" disabled={busy} className={GHOST_BTN} onClick={() => submit(true)}>
-          Check as a separate sale
+          {t("Check as a separate sale")}
         </button>
       )}
     </CheckedForm>
@@ -562,9 +568,9 @@ export function SaleForm({ person, shopKind, customers, variants = false, curren
 }
 
 const REFUNDS = [
-  { refund: "credit", label: "Take off the balance", hint: "The customer has to pay less" },
-  { refund: "cash", label: "Cash back", hint: undefined },
-  { refund: "bank", label: "Money back by bank", hint: undefined },
+  { refund: "credit", get label() { return t("Take off the balance"); }, get hint() { return t("The customer has to pay less"); } },
+  { refund: "cash", get label() { return t("Cash back"); }, hint: undefined },
+  { refund: "bank", get label() { return t("Money back by bank"); }, hint: undefined },
 ] as const;
 
 /** The price of one, when every line of this product has the same. */
@@ -586,10 +592,10 @@ export function ReturnForm({ sale, variants = false, currency = "", busy, setBus
     for (const { product_id, name, unit } of items) {
       const qty = typedNumber(typed[product_id] ?? "");
       if (qty === null || qty === 0) continue;
-      if (Number.isNaN(qty)) return checked.setError(`${name}: write how many, as a number.`);
+      if (Number.isNaN(qty)) return checked.setError(t`${name}: write how many, as a number.`);
       back.push({ product_id, qty, unit });
     }
-    if (back.length === 0) return checked.setError("Write how many came back.");
+    if (back.length === 0) return checked.setError(t("Write how many came back."));
     void checked.check((id) => checkReturn(id, sale.no, { items: back, refund, note: note.trim() || null, date: today() }));
   };
   const choices = REFUNDS.filter((item) => item.refund !== "credit" || sale.person !== null);
@@ -602,19 +608,19 @@ export function ReturnForm({ sale, variants = false, currency = "", busy, setBus
       {!variants && items.map(({ product_id, name, unit, left }) => (
         <NumberField
           key={product_id}
-          label={`${name} (up to ${amount(left)})`}
+          label={t`${name} (up to ${amount(left)})`}
           value={typed[product_id] ?? ""}
           after={unit}
           onChange={(value) => setTyped((now) => ({ ...now, [product_id]: value }))}
         />
       ))}
       <ChoiceField
-        label="The customer gets"
+        label={t("The customer gets")}
         value={choices.find((item) => item.refund === refund)!.label}
         width={300}
         choices={choices.map((item) => ({ label: item.label, hint: item.hint, on: item.refund === refund, pick: () => setRefund(item.refund) }))}
       />
-      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+      <TextField label={t("Note")} value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }
@@ -626,14 +632,14 @@ export function CancelForm({ sale, busy, setBusy }: Busy & { sale: Sale }) {
     <CheckedForm
       checked={checked}
       busy={busy}
-      saveLabel="Cancel this sale"
+      saveLabel={t("Cancel this sale")}
       onCheck={() => {
-        if (reason.trim() === "") checked.setError("Write why you cancel the sale.");
+        if (reason.trim() === "") checked.setError(t("Write why you cancel the sale."));
         else void checked.check((id) => checkCancel(id, sale.no, { reason: reason.trim(), date: today() }));
       }}
     >
-      <p className="leading-[1.5] text-text-secondary">The goods come back into stock. The sale stays in the list as cancelled.</p>
-      <TextField label="Why" value={reason} maxLength={200} onChange={setReason} />
+      <p className="leading-[1.5] text-text-secondary">{t("The goods come back into stock. The sale stays in the list as cancelled.")}</p>
+      <TextField label={t("Why")} value={reason} maxLength={200} onChange={setReason} />
     </CheckedForm>
   );
 }
@@ -650,20 +656,20 @@ export function PaymentForm({ person, currency, busy, setBusy }: Busy & { person
       busy={busy}
       onCheck={() => {
         const value = typedNumber(sum);
-        if (value === null || !(value > 0)) checked.setError("Write how much was received, as a number.");
-        else if (date === "") checked.setError("Choose the day of the payment.");
+        if (value === null || !(value > 0)) checked.setError(t("Write how much was received, as a number."));
+        else if (date === "") checked.setError(t("Choose the day of the payment."));
         else void checked.check((id) => checkPayment(id, person.id, { amount: value, method, date, note: note.trim() || null }));
       }}
     >
       <p className="leading-[1.5] text-text-secondary">
-        In dYna: <span className="font-medium text-text">{balanceLabel(person.balance)}</span>
+        {t("In dYna:")}{" "}<span className="font-medium text-text">{balanceLabel(person.balance)}</span>
       </p>
-      <NumberField label="Received" value={sum} after={currency} autoFocus onChange={setSum} />
+      <NumberField label={t("Received")} value={sum} after={currency} autoFocus onChange={setSum} />
       <div className="flex gap-3">
         <MethodField value={method} onPick={setMethod} />
-        <DayField label="Day" value={date} max={today()} onChange={setDate} />
+        <DayField label={t("Day")} value={date} max={today()} onChange={setDate} />
       </div>
-      <TextField label="Note" value={note} maxLength={300} onChange={setNote} />
+      <TextField label={t("Note")} value={note} maxLength={300} onChange={setNote} />
     </CheckedForm>
   );
 }
