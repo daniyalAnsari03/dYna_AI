@@ -7,12 +7,12 @@ import { useShell } from "@/components/shell/AppShell";
 import MobileNav from "@/components/shell/MobileNav";
 import { RoundButton } from "@/components/shell/MobilePage";
 import Icon from "@/components/ui/icons";
-import { LogoText } from "@/components/ui/Logo";
 import { EASE_OUT } from "@/components/ui/Modal";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import { openPanel } from "@/lib/panels";
 import type { DisplayTask } from "@/lib/taskPreferences";
 import { CHAT_COPY } from "./constants";
+import Greeting from "./Greeting";
 import TaskMenu from "./TaskMenu";
 
 type PhoneChatProps = {
@@ -70,7 +70,7 @@ export default function PhoneChat({
             <div className="-my-1">
               <DynaMark size={62} intro />
             </div>
-            <LogoText size={42} ai={22} className="mt-3.5 block" />
+            <Greeting className="mt-3.5 flex min-h-[51px] items-center px-5 text-[34px]" />
           </div>
           </div>
         </div>

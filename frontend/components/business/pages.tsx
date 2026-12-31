@@ -4,6 +4,7 @@ import { said, t } from "@/lib/businessWords";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
+import DynaWords from "@/components/ui/DynaWords";
 import Icon, { type IconName } from "@/components/ui/icons";
 import PopMenu from "@/components/ui/PopMenu";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
@@ -11,7 +12,6 @@ import {
   buys,
   changeText,
   dayText,
-  firstName,
   leads,
   namesText,
   ROLE_LABEL,
@@ -30,6 +30,7 @@ import { hasExpenses } from "@/lib/businessMoney";
 import { coloursIn, joined } from "@/lib/businessStyles";
 import { limitText } from "@/lib/businessWatch";
 import { getOverview } from "@/lib/businessWork";
+import { businessName, homeLine, useHalfHour } from "@/lib/greeting";
 import { useIsPhone } from "@/lib/useIsPhone";
 import BusinessInput, { addsOf } from "./BusinessInput";
 import { CHIP, useNewChat } from "./chatPages";
@@ -64,6 +65,7 @@ function Overview({ business }: { business: MyBusiness }) {
   const start = useNewChat();
   const scan = useScan(start);
   const version = useStockVersion();
+  const half = useHalfHour();
   const { data, error } = useLoaded(`overview-${version}`, getOverview);
   const leader = leads(business);
   const stock = data !== null && data.products !== null;
@@ -100,7 +102,7 @@ function Overview({ business }: { business: MyBusiness }) {
       }
     >
       <div>
-        <h1 className={TITLE}>{t("Welcome,")}{" "}{firstName(me.name)}</h1>
+        <h1 className={TITLE}>{half === null ? " " : <DynaWords>{homeLine(half, businessName(business))}</DynaWords>}</h1>
         <p className="mt-1 text-text-secondary">{dayText(new Date())}</p>
       </div>
       <ErrorLine>{error}</ErrorLine>

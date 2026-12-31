@@ -1,7 +1,7 @@
 import { DynaMark } from "@/components/dyna-brand";
-import { LogoText } from "@/components/ui/Logo";
+import Greeting from "./Greeting";
 
-/** Logo and name of the empty chat. */
+/** Logo and greeting of the empty chat. */
 export default function EmptyState() {
   return (
     <div className="flex flex-col items-center">
@@ -9,7 +9,7 @@ export default function EmptyState() {
       <div className="-my-[9px]">
         <DynaMark size={130} intro />
       </div>
-      <LogoText size={66} ai={34} className="mt-6 block leading-none" />
+      <Greeting className="mt-6 flex min-h-[66px] items-center text-[48px]" />
     </div>
   );
 }

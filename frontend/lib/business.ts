@@ -211,8 +211,6 @@ export const leads = ({ me }: { me: { role: Role } }) => me.role === "owner" || 
 export const buys = ({ shop, me }: MyBusiness) =>
   me.role !== "salesman" && (shop.sections.includes("purchases") || shop.sections.includes("suppliers"));
 
-export const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? name;
-
 /** "Thursday, 24 December" */
 export function dayText(date: Date): string {
   const part = (options: Intl.DateTimeFormatOptions) => date.toLocaleDateString("en-GB", options);

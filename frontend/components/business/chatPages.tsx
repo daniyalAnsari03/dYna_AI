@@ -5,7 +5,6 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import PromptBubble from "@/components/chat/PromptBubble";
 import StreamedText from "@/components/chat/StreamedText";
-import { ThinkingMark } from "@/components/chat/Thinking";
 import { useFollowReply } from "@/components/chat/useFollowReply";
 import { type ConfirmState } from "@/components/ui/ConfirmDialog";
 import Icon from "@/components/ui/icons";
@@ -28,13 +27,16 @@ import {
   useChatList,
   type Turn,
 } from "@/lib/businessChats";
+import { businessName } from "@/lib/greeting";
 import { isPhoto, type ChatRow, type SentFile } from "@/lib/businessWork";
 import BusinessCard from "./BusinessCard";
 import BusinessInput, { addsOf } from "./BusinessInput";
 import { DataView } from "./DataView";
 import SentPhoto from "./SentPhoto";
-import InputPage from "./InputPage";
-import { ErrorLine, GHOST_BTN, MAIN_BTN, TITLE } from "./parts";
+import BusinessGreeting from "./BusinessGreeting";
+import InputPage, { leaveMiddle, NewChatFrame } from "./InputPage";
+import { ErrorLine, GHOST_BTN, MAIN_BTN } from "./parts";
+import { ThinkingPetals } from "./PetalMark";
 import { WithBusiness } from "./WithBusiness";
 
 /** Asks in a new chat and opens it. */
@@ -75,25 +77,27 @@ export function firstQuestions(business: MyBusiness): string[] {
 }
 
 function NewChat({ business }: { business: MyBusiness }) {
-  const start = useNewChat();
+  const open = useNewChat();
+  const start = (text: string, files?: SentFile[]) => {
+    leaveMiddle();
+    open(text, files);
+  };
   return (
-    <InputPage
-      footer={<BusinessInput autoFocus placeholder={t("Ask about your shop")} adds={addsOf(business)} onSend={start} />}
+    <NewChatFrame
+      greeting={<BusinessGreeting name={businessName(business)} />}
+      input={<BusinessInput autoFocus placeholder={t("Ask about your shop")} adds={addsOf(business)} onSend={start} />}
     >
-      <div>
-        <h1 className={TITLE}>{t("What do you need?")}</h1>
-        <p className="mt-1.5 leading-[1.5] text-text-secondary">
-          {t("Write in your own words. Nothing is saved until you press Allow.")}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2.5">
+      <div className="flex flex-wrap justify-center gap-2.5">
         {firstQuestions(business).map((question) => (
           <button key={question} type="button" onClick={() => start(question)} className={CHIP}>
             {question}
           </button>
         ))}
       </div>
-    </InputPage>
+      <p className="text-balance text-center leading-[1.5] text-text-secondary">
+        {t("Write in your own words. Nothing is saved until you press Allow.")}
+      </p>
+    </NewChatFrame>
   );
 }
 
@@ -276,7 +280,7 @@ function Answer({ chatId, turn }: { chatId: string; turn: Turn }) {
         </div>
       ) : waiting ? (
         <p role="status" className="flex min-h-[25px] items-center gap-[9px] text-[15px] text-step max-lg:text-[16px]">
-          <ThinkingMark />
+          <ThinkingPetals />
           <span key={turn.step ?? ""} className="ui-fade-in min-w-0 truncate">
             {turn.step === null ? t("Thinking") : said(turn.step)}
           </span>
