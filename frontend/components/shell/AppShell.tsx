@@ -2,10 +2,8 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  createContext,
   Suspense,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   type ReactNode,
@@ -26,6 +24,7 @@ import type { TaskListItem } from "@/lib/types";
 import MobileSidebar from "./MobileSidebar";
 import PanelHost from "./PanelHost";
 import PhoneDrawer from "./PhoneDrawer";
+import { ShellContext, type Shell } from "./shellContext";
 
 export type ShellData = {
   tasks: TaskListItem[];
@@ -65,10 +64,6 @@ export function useShellData(onDeleted?: (rows: DisplayTask[]) => void): ShellDa
   const actions = useTaskActions({ refresh, onDeleted });
   return { tasks, displayTasks, lockedTasks, lockedCount: locks.count, loading, error, refresh, actions };
 }
-
-type Shell = { openDrawer: () => void };
-const ShellContext = createContext<Shell>({ openDrawer: () => {} });
-export const useShell = () => useContext(ShellContext);
 
 /** A popup, or the drawer, never stays open over another page. */
 function CloseOnNavigation() {

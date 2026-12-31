@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@/lib/businessWords";
-import Link from "next/link";
+import Link from "@/components/ui/PageLink";
 import { useState, type ReactNode } from "react";
 import { Handle, TITLE_ICON, TITLE_ROW } from "@/components/chat/StepsSheet";
 import Icon, { type IconName } from "@/components/ui/icons";

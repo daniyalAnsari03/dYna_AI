@@ -2,13 +2,16 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect } from "react";
-import AnalyticsPanel from "@/components/analytics/AnalyticsPanel";
-import ApprovalsPanel from "@/components/approvals/ApprovalsPanel";
-import CostsPanel from "@/components/costs/CostsPanel";
-import EmployeesPanel from "@/components/employees/EmployeesPanel";
-import SettingsPanel from "@/components/settings/SettingsPanel";
+import { later } from "@/components/ui/later";
 import Modal from "@/components/ui/Modal";
 import { closePanel, openPanel, panelNamed, usePanel, wentBackInside, type OpenPanel } from "@/lib/panels";
+
+// each is loaded when it is opened
+const AnalyticsPanel = later(() => import("@/components/analytics/AnalyticsPanel").then((file) => file.default));
+const ApprovalsPanel = later(() => import("@/components/approvals/ApprovalsPanel").then((file) => file.default));
+const CostsPanel = later(() => import("@/components/costs/CostsPanel").then((file) => file.default));
+const EmployeesPanel = later(() => import("@/components/employees/EmployeesPanel").then((file) => file.default));
+const SettingsPanel = later(() => import("@/components/settings/SettingsPanel").then((file) => file.default));
 
 function PanelBody({ panel }: { panel: OpenPanel }) {
   switch (panel.name) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useReady } from "@/components/ui/PageLink";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { closePanel, openPanel } from "@/lib/panels";
@@ -69,13 +70,13 @@ export default function MobileNav({ active }: { active: MobilePage }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  // they are here before somebody presses
+  const ready = useReady();
+  const address: Partial<Record<MobilePage, string>> = { chat: "/new", connectors: "/connectors" };
+
+  // the list of connectors is here before somebody presses; its own page asks for it itself
   useEffect(() => {
-    router.prefetch("/new");
-    router.prefetch("/connectors");
-    // so does the list of connectors; its own page asks for it itself
     if (active !== "connectors" && knownConnectors() === null) void refreshConnectors();
-  }, [router, active]);
+  }, [active]);
 
   const go = (page: MobilePage) => {
     if (page === active) return;
@@ -101,6 +102,7 @@ export default function MobileNav({ active }: { active: MobilePage }) {
             type="button"
             aria-label={label}
             aria-current={on ? "page" : undefined}
+            {...(page !== active && address[page] !== undefined ? ready(address[page]) : {})}
             onClick={() => go(page)}
             className="ui-focus grid flex-1 place-items-center rounded-[24px] transition-colors duration-150 ease-out"
             style={{

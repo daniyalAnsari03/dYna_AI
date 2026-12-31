@@ -3,7 +3,7 @@
 import { t, tAt } from "@/lib/businessWords";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { leads, type MyBusiness } from "@/lib/business";
+import { watches, type MyBusiness } from "@/lib/business";
 import { businessErrorMessage } from "@/lib/businessApi";
 import { stockChanged, useStockVersion } from "@/lib/businessChats";
 import { closeDialog, openDialog, say } from "@/lib/businessDialogs";
@@ -23,7 +23,6 @@ import { Leave, WithBusiness } from "./WithBusiness";
 /** "Please check": sales below the normal price, and who waits for an OK. */
 
 /** Also without the price check: a question about udhaar above the limit is answered here. */
-export const watches = (business: MyBusiness) => leads(business);
 export const ChecksPage = () => <WithBusiness>{(business) => (watches(business) ? <Checks business={business} /> : <Leave />)}</WithBusiness>;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/PageLink";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import UserRow from "@/components/auth/UserRow";

@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useReady } from "@/components/ui/PageLink";
+import { later } from "@/components/ui/later";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
@@ -18,11 +19,13 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import AccountMenu from "./AccountMenu";
 import { Bell, BellWork } from "./Bell";
 import BusinessDialogs from "./BusinessDialogs";
-import { deleteState, SidebarChats } from "./chatPages";
-import Intro from "./Intro";
+import { deleteState, SidebarChats } from "./chatList";
 import { BusinessSidebar, ChatSearch } from "./PhoneMenu";
 import PillIcon from "./PillIcon";
 import { BOX, BusinessDialog, BusinessLogo, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
+
+/** only for a person without a shop */
+const Intro = later(() => import("./Intro").then((file) => file.default));
 
 const HOME = "/business";
 const SETUP = "/business/setup";
@@ -193,6 +196,7 @@ function PhoneShell({
     setDrawerOn(null);
     setSearchOn(null);
   }
+  const ready = useReady();
   const row = phoneNav(items);
   const rest = items.filter((item) => !row.includes(item));
   const more = moreOn === pathname;
@@ -210,12 +214,6 @@ function PhoneShell({
   const list = LISTS[pathname];
   const mainRef = useRef<HTMLElement>(null);
   const before = useRef(pathname);
-
-  // the pages of the shop are ready before somebody presses, so a press opens the right page at once
-  const hrefs = [CHAT, ...items.map((item) => item.href)].join(" ");
-  useEffect(() => {
-    for (const href of hrefs.split(" ")) router.prefetch(href);
-  }, [router, hrefs]);
 
   // the new page comes in lightly; a chat asked just now grows by itself
   useLayoutEffect(() => {
@@ -248,7 +246,7 @@ function PhoneShell({
             {list?.roles.includes(business.me.role) ? (
               <RoundButton icon="plus" label={t("Add")} onClick={() => openDialog(list.add)} />
             ) : (
-              pathname !== CHAT && <RoundButton icon="compose" label={t("New chat")} size={19} onClick={() => router.push(CHAT)} />
+              pathname !== CHAT && <RoundButton icon="compose" label={t("New chat")} size={19} {...ready(CHAT)} onClick={() => router.push(CHAT)} />
             )}
           </>
         )}

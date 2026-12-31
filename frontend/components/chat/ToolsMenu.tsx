@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import Link from "next/link";
+import Link from "@/components/ui/PageLink";
 import { useEffect, useRef, useState } from "react";
 import ConnectorLogo from "@/components/connectors/ConnectorLogo";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";

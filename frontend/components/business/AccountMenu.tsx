@@ -2,7 +2,7 @@
 
 import { t } from "@/lib/businessWords";
 import { AnimatePresence, motion } from "framer-motion";
-import Link from "next/link";
+import Link from "@/components/ui/PageLink";
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/ui/icons";
 import { useMenuMotion } from "@/components/ui/PopMenu";

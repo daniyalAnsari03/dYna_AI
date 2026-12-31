@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/PageLink";
 import { useState } from "react";
-import { useShell } from "@/components/shell/AppShell";
+import { useShell } from "@/components/shell/shellContext";
 import MobilePage, { RoundButton, SearchBar } from "@/components/shell/MobilePage";
 import BrandLogo from "@/components/ui/BrandLogo";
 import Icon from "@/components/ui/icons";

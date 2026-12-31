@@ -12,8 +12,11 @@ import {
 } from "@/lib/sidePanel";
 import { useSidebarVisibility } from "@/lib/sidebarVisibility";
 import { useIsPhone } from "@/lib/useIsPhone";
-import FilePanel from "./FilePanel";
-import ImagePanel from "./ImagePanel";
+import { later } from "@/components/ui/later";
+
+// each is loaded when it is opened
+const FilePanel = later(() => import("./FilePanel").then((file) => file.default));
+const ImagePanel = later(() => import("./ImagePanel").then((file) => file.default));
 
 function subscribeSize(listener: () => void): () => void {
   window.addEventListener("resize", listener);

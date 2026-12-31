@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@/lib/businessWords";
-import Link from "next/link";
+import Link, { useReady } from "@/components/ui/PageLink";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import LogoutDialog from "@/components/auth/LogoutDialog";
@@ -23,7 +23,7 @@ import { leavesPage } from "@/lib/phoneGo";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { DarkLightSwitch } from "@/components/ui/TwoWaySwitch";
 import LanguageSwitch from "./LanguageSwitch";
-import { deleteState } from "./chatPages";
+import { deleteState } from "./chatList";
 import { ErrorLine, GHOST_BTN } from "./parts";
 import { Leave, WithBusiness } from "./WithBusiness";
 
@@ -44,8 +44,7 @@ export function BusinessSidebar({
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   useEffect(() => void loadChats(), []);
   const [chosen, setChosen] = useState<string | null>(null);
-  // a chat has a new address each time, so its page is made ready before somebody presses
-  useEffect(() => void [CHAT, ACCOUNT, `${CHAT}/${crypto.randomUUID()}`].forEach((href) => router.prefetch(href)), [router]);
+  const ready = useReady();
   const go = (href: string) => {
     if (!leavesPage(href)) {
       onClose();
@@ -76,6 +75,7 @@ export function BusinessSidebar({
               <button
                 type="button"
                 aria-current={on ? "page" : undefined}
+                {...ready(`${CHAT}/${chat.id}`)}
                 onClick={() => go(`${CHAT}/${chat.id}`)}
                 className="ui-focus h-full min-w-0 flex-1 truncate rounded-[14px] pl-2.5 text-left leading-[48px]"
               >
@@ -97,6 +97,7 @@ export function BusinessSidebar({
         <button
           type="button"
           aria-label={t("Settings")}
+          {...ready(ACCOUNT)}
           onClick={() => go(ACCOUNT)}
           className="ui-focus m-round"
           style={{ background: "var(--m-side-round)" }}
@@ -111,7 +112,7 @@ export function BusinessSidebar({
         >
           {t("Search")}
         </button>
-        <button type="button" aria-label={t("New chat")} onClick={() => go(CHAT)} className="ui-focus m-round is-main">
+        <button type="button" aria-label={t("New chat")} {...ready(CHAT)} onClick={() => go(CHAT)} className="ui-focus m-round is-main">
           <Icon name="compose" size={20} />
         </button>
       </div>

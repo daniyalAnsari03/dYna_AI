@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, type ReactNode } from "react";
-import AppShell, { useShell, useShellData } from "@/components/shell/AppShell";
+import AppShell, { useShellData } from "@/components/shell/AppShell";
+import { useShell } from "@/components/shell/shellContext";
 import type { MobilePage as PageName } from "@/components/shell/MobileNav";
 import MobilePage, { RoundButton } from "@/components/shell/MobilePage";
 import { openPanel } from "@/lib/panels";

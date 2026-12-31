@@ -4,7 +4,7 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import Skeleton, { DelayedSkeleton } from "@/components/ui/Skeleton";
 import Modal from "@/components/ui/Modal";
-import { useShell } from "@/components/shell/AppShell";
+import { useShell } from "@/components/shell/shellContext";
 import MobilePage, { RoundButton, SearchBar } from "@/components/shell/MobilePage";
 import type { DisplayTask } from "@/lib/taskPreferences";
 import { useIsPhone } from "@/lib/useIsPhone";

@@ -420,3 +420,6 @@ export function changeText({ actor, action, details }: Change): { title: string;
       return { title: t`${actor} made a change`, sub: "" };
   }
 }
+
+/** Who sees the cheap sales to check. */
+export const watches = (business: MyBusiness) => leads(business);

@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
 import { DynaMark } from "@/components/dyna-brand";
-import { useShell } from "@/components/shell/AppShell";
+import { useShell } from "@/components/shell/shellContext";
 import MobileNav from "@/components/shell/MobileNav";
 import { RoundButton } from "@/components/shell/MobilePage";
 import Icon from "@/components/ui/icons";

@@ -33,7 +33,7 @@ import { getOverview } from "@/lib/businessWork";
 import { businessName, homeLine, useHalfHour } from "@/lib/greeting";
 import { useIsPhone } from "@/lib/useIsPhone";
 import BusinessInput, { addsOf } from "./BusinessInput";
-import { CHIP, useNewChat } from "./chatPages";
+import { CHIP, useNewChat } from "./chatList";
 import { Named, Tiles } from "./DataView";
 import InputPage from "./InputPage";
 import { Avatar, BOX, BusinessDialog, Chevron, ErrorLine, GHOST_BTN, IconBox, MAIN_BTN, Pill, Row, TITLE } from "./parts";

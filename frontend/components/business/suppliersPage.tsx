@@ -9,7 +9,7 @@ import { listPurchases, listSuppliers, type PurchaseRow, type Supplier } from "@
 import { dayLabel, daysAgo, today, type SaleState } from "@/lib/businessSales";
 import { amount } from "@/lib/businessWork";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { useNewChat } from "./chatPages";
+import { useNewChat } from "./chatList";
 import { Empty, Filter, Head, Lines, More, PERIODS, PressTable, TOGGLE, usePages } from "./listParts";
 import { BOX, ErrorLine, IconBox, Row } from "./parts";
 import { PurchasePill } from "./PurchaseDetails";

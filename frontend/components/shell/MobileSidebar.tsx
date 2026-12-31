@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/PageLink";
 import RecentTasks, { type RecentTasksProps } from "@/components/chat/RecentTasks";
 import { CHAT_COPY } from "@/components/chat/constants";
 import Icon from "@/components/ui/icons";

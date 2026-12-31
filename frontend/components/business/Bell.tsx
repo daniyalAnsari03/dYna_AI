@@ -1,16 +1,15 @@
 "use client";
 
 import { t } from "@/lib/businessWords";
-import Link from "next/link";
+import Link from "@/components/ui/PageLink";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import Icon from "@/components/ui/icons";
-import type { MyBusiness } from "@/lib/business";
+import { watches, type MyBusiness } from "@/lib/business";
 import { useStockVersion } from "@/lib/businessChats";
 import { openDialog } from "@/lib/businessDialogs";
 import { countUnread, isOwnLink, keepDevice, useUnread } from "@/lib/businessNotices";
 import { listChecks } from "@/lib/businessWatch";
-import { watches } from "./checksPage";
 
 const EVERY_MS = 45_000;
 export const NOTICES = "/business/notices";

@@ -5,7 +5,7 @@ import Icon from "@/components/ui/icons";
 import { useModalClose } from "@/components/ui/Modal";
 import { setInnerBack } from "@/lib/panels";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { useShell } from "./AppShell";
+import { useShell } from "./shellContext";
 import type { MobilePage as PageName } from "./MobileNav";
 import MobilePage, { RoundButton } from "./MobilePage";
 

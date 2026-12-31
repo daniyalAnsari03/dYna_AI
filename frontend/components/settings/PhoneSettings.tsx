@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import LogoutDialog from "@/components/auth/LogoutDialog";
 import { useAccount } from "@/components/auth/UserRow";
 import { ACCOUNT_MENU } from "@/components/chat/constants";
-import { useShell } from "@/components/shell/AppShell";
+import { useShell } from "@/components/shell/shellContext";
 import MobilePage, { RoundButton } from "@/components/shell/MobilePage";
 import Icon, { type IconName } from "@/components/ui/icons";
 import {
