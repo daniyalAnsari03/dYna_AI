@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { backToApp, belongsToApp, goOn, needsPage } from "@/lib/appReturn";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+const HTML = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" };
 
 /**
  * OAuth / email-confirmation return path: exchanges the `code` for a session
@@ -21,11 +24,18 @@ export async function GET(request: NextRequest) {
     ? `${forwardedProto}://${forwardedHost}`
     : origin;
 
+  const userAgent = request.headers.get("user-agent");
+  if (code && belongsToApp(userAgent, request.cookies.getAll().map(({ name }) => name))) {
+    return new NextResponse(backToApp(baseUrl, code), { headers: HTML });
+  }
+
   if (code) {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error) {
+        // "//" would be another site
+        if (needsPage(userAgent)) return new NextResponse(goOn(next.replace(/^\/+/, "/")), { headers: HTML });
         return NextResponse.redirect(`${baseUrl}${next}`);
       }
     }

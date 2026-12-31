@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { transform as lowerCss } from "lightningcss";
 import postcss, { type AtRule, type ChildNode, type Container, type Declaration, type Root, type Rule } from "postcss";
+import { FOLDER, LAST_OLD, LOWEST } from "./versions";
 
 /**
  * The same pages for phones whose browser part (Android System WebView) is old.
@@ -10,9 +12,7 @@ import postcss, { type AtRule, type ChildNode, type Container, type Declaration,
  * hands it out under the same address, only to browsers of these versions. Newer ones keep getting the first files,
  * and neither the pages nor those files change by one byte.
  */
-export const LOWEST = 84; // flex gap: the whole design stands on it
-export const LAST_OLD = 107; // from 108 on the browser knows all that the design needs
-export const FOLDER = "old-browsers";
+export { FOLDER, LAST_OLD, LOWEST };
 
 const upTo = (last: number, first = 0) => Array.from({ length: last - first + 1 }, (_, i) => first + i).join("|");
 const browser = (versions: string) => [{ type: "header" as const, key: "user-agent", value: `.*Chrome/(?:${versions})\\..*` }];
@@ -312,7 +312,12 @@ export async function writeOldBrowsers({ projectDir, distDir }: { projectDir: st
   const from = join(distDir, "static"), to = join(projectDir, "public", FOLDER);
   rmSync(to, { recursive: true, force: true });
   const names = readdirSync(from, { recursive: true, encoding: "utf8" });
-  const save = (name: string, text: string) => {
+  // each file starts with its own mark, so that a page can tell whether the phone keeps the right one (keep.ts)
+  const marks: Record<string, string> = {};
+  const save = (name: string, made: string) => {
+    const mark = `/*dyna ${createHash("sha256").update(made).digest("hex").slice(0, 16)}*/`;
+    const text = mark + made;
+    marks[name.replaceAll("\\", "/")] = mark;
     mkdirSync(dirname(join(to, "static", name)), { recursive: true });
     writeFileSync(join(to, "static", name), text);
   };
@@ -334,4 +339,5 @@ export async function writeOldBrowsers({ projectDir, distDir }: { projectDir: st
   if (starts === 0) throw new Error("old browsers: the first script of the pages was not found");
   if (!existsSync(to)) throw new Error("old browsers: nothing was written");
   writeFileSync(join(to, "please-update.js"), PLEASE_UPDATE);
+  writeFileSync(join(to, "list.json"), JSON.stringify({ id: createHash("sha256").update(JSON.stringify(marks)).digest("hex").slice(0, 16), files: marks }));
 }

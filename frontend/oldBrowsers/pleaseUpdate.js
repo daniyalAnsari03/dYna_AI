@@ -23,8 +23,11 @@
     return;
   }
   var android = /Android/i.test(w.navigator.userAgent), app = /; wv\)/.test(w.navigator.userAgent) || !!w.Capacitor;
-  var part = app ? "Android System WebView" : "Chrome";
-  var link = "https://play.google.com/store/apps/details?id=" + (app ? "com.google.android.webview" : "com.android.chrome");
+  var phone = (/Android (\d+)[\d.]*/.exec(w.navigator.userAgent) || []), browser = (/Chrome\/([\d.]+)/.exec(w.navigator.userAgent) || [])[1] || "?";
+  // Android 7, 8 and 9 show the pages of an app with Chrome, all others with the System WebView
+  var chrome = !app || (phone[1] >= 7 && phone[1] <= 9);
+  var part = chrome ? "Google Chrome" : "Android System WebView";
+  var link = "https://play.google.com/store/apps/details?id=" + (chrome ? "com.android.chrome" : "com.google.android.webview");
   var light = false;
   try { light = w.localStorage.getItem("taskforce-theme") === "light"; } catch (e) { /* dark then */ }
   var ink = light ? "#191919" : "#f0efec", soft = light ? "#5f5e5a" : "#a3a29d", page = light ? "#ffffff" : "#0b0b0b";
@@ -39,7 +42,8 @@
       line(part + " purana hai. Isay update karen, phir dYna dobara kholen.", "color:" + soft) +
       (android ? '<p style="margin:26px 0"><a href="' + link + '" style="display:inline-block;padding:13px 34px;border-radius:25px;background:' + ink + ";color:" + page + ';font-weight:bold;text-decoration:none">Update</a></p>' : "") +
       (app ? line("No button? Open Play Store, write \"" + part + "\" and press Update.", "font-size:14px;color:" + soft) +
-        line("Button na chale to Play Store kholen, \"" + part + "\" likhen aur Update dabayen.", "font-size:14px;color:" + soft) : "") + "</div>";
+        line("Button na chale to Play Store kholen, \"" + part + "\" likhen aur Update dabayen.", "font-size:14px;color:" + soft) : "") +
+      line((phone[0] ? phone[0] + ", " : "") + "browser " + browser, "margin-top:26px;font-size:13px;color:" + soft) + "</div>";
     d.body.appendChild(box);
   };
   if (d.body && d.readyState !== "loading") show();

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Tinos } from "next/font/google";
+import { KEPT } from "@/oldBrowsers/keep";
 import "./globals.css";
 
 const inter = Inter({
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: KEPT }} />
       </head>
       <body className="min-h-dvh">{children}</body>
     </html>
