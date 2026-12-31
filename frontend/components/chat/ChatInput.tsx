@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import AiPicker from "@/components/ui/AiPicker";
 import Icon from "@/components/ui/icons";
 import { CHAT_COPY, TOOL_OPTIONS, type ToolName } from "./constants";
 import PhotoViewer from "./PhotoViewer";
@@ -26,6 +27,8 @@ type ChatInputProps = {
   /** not given: photos cannot be added */
   onAddPhotos?: (files: readonly File[]) => void;
   onRemovePhoto?: (index: number) => void;
+  /** the person can choose the AI here */
+  chooseAi?: boolean;
 };
 
 export default function ChatInput({
@@ -44,6 +47,7 @@ export default function ChatInput({
   photos = [],
   onAddPhotos,
   onRemovePhoto,
+  chooseAi = false,
 }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -82,7 +86,7 @@ export default function ChatInput({
       aria-label={chatMode ? CHAT_COPY.placeholderReply : CHAT_COPY.placeholder}
       rows={1}
       disabled={busy || locked}
-      className={`chat-scrollbar block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-[normal] text-text outline-none placeholder:text-text-secondary placeholder:opacity-100 ${
+      className={`chat-scrollbar block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-[normal] text-text outline-none placeholder:text-text-secondary placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:opacity-100 ${
         phone ? "min-w-0 flex-1" : chatMode ? "min-w-0 flex-1 !py-[5px]" : "min-h-10"
       }`}
     />
@@ -100,6 +104,8 @@ export default function ChatInput({
       <Icon name="arrowUp" size={phone ? 19 : 18} />
     </button>
   );
+
+  const picker = chooseAi && <AiPicker chat="chat" phone={phone} className={!phone && chatMode ? "mr-2" : ""} />;
 
   const chips = TOOL_OPTIONS.filter((tool) => tools.includes(tool.name)).map((tool) => (
     <span key={tool.name} className="ui-chip">
@@ -185,12 +191,14 @@ export default function ChatInput({
             onOpenChange={onMenuOpenChange}
           />
           <div className="flex min-h-9 min-w-0 flex-1 items-center">{textarea}</div>
+          {picker}
           {send}
         </div>
       ) : chatMode ? (
         <>
           <div className="flex min-h-12 items-center rounded-[20px] border border-input-line bg-input py-[5px] pl-[18px] pr-3">
             {textarea}
+            {picker}
             {send}
           </div>
           <div className="mt-2.5 flex items-center gap-2">
@@ -206,6 +214,7 @@ export default function ChatInput({
             <ToolsMenu {...menuProps} placement="below" iconSize={20} triggerClassName="mr-1.5" />
             {chips}
             <span className="flex-1" />
+            {picker}
             {send}
           </div>
         </div>

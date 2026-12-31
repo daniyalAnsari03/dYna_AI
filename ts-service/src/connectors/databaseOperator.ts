@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ModelSettings } from "@openai/agents";
 import { stripHandoffBlock } from "../engine/handoff.js";
 import { takeLearned } from "../memory/agentNotes.js";
 import { readFile } from "node:fs/promises";
@@ -54,7 +55,7 @@ export function askDatabaseDescription(connectionName: string): string {
 
 export async function buildDatabaseOperatorAgent(
   ctx: DbToolContext,
-  options: { model?: Model | string; today: string; /** The agent's own memory about this database; "" without one. */ notes?: string },
+  options: { model?: Model | string; modelSettings?: ModelSettings; today: string; /** The agent's own memory about this database; "" without one. */ notes?: string },
 ): Promise<Agent> {
   await ensureSharedLanguageRule();
   const skill = await loadDatabaseOperatorSkill();
@@ -71,7 +72,7 @@ export async function buildDatabaseOperatorAgent(
     instructions: withSharedLanguageRule([skill, options.notes, map].filter(Boolean).join("\n\n")),
     tools,
     // One tool call at a time: one approval card at a time, in order.
-    modelSettings: { parallelToolCalls: false },
+    modelSettings: { ...options.modelSettings, parallelToolCalls: false },
     ...(options.model === undefined ? {} : { model: options.model }),
   });
 }
@@ -99,7 +100,7 @@ const askDatabaseSchema = z.object({
 
 export async function buildAskDatabaseTool(
   ctx: DbToolContext,
-  options: { model?: Model | string; today: string; notes?: string; /** Lasting facts the operator wants to keep. */ onLearned?: (lines: string[]) => void; onAnswer?: (text: string) => void; /** What the file step needs from this read; "" when no file is wanted. */ rowsForFile?: () => Promise<string> },
+  options: { model?: Model | string; modelSettings?: ModelSettings; today: string; notes?: string; /** Lasting facts the operator wants to keep. */ onLearned?: (lines: string[]) => void; onAnswer?: (text: string) => void; /** What the file step needs from this read; "" when no file is wanted. */ rowsForFile?: () => Promise<string> },
 ): Promise<Tool> {
   const cards = new Set<string>();
   const agent = await buildDatabaseOperatorAgent(

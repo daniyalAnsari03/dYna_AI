@@ -9,6 +9,7 @@ import { openDialog } from "@/lib/businessDialogs";
 import { isPhoto, PHOTO_TYPES, uploadPhoto, uploadSheet, type SentFile } from "@/lib/businessWork";
 import { inApp } from "@/lib/nativeApp";
 import { useIsPhone } from "@/lib/useIsPhone";
+import AiPicker from "@/components/ui/AiPicker";
 import { BOX, BusinessDialog, ErrorLine, IconBox, Row } from "./parts";
 
 const MOST_FILES = 3;
@@ -230,9 +231,10 @@ export default function BusinessInput({
               event.preventDefault();
               void attach(dropped);
             }}
-            className="chat-scrollbar block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-[1.35] text-text outline-none placeholder:text-text-secondary placeholder:opacity-100"
+            className="chat-scrollbar block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-[1.35] text-text outline-none placeholder:text-text-secondary placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:opacity-100"
           />
         </div>
+        <AiPicker chat="business" phone={phone} className={phone ? "" : "ml-2"} />
         <button
           type="submit"
           aria-label="Send"

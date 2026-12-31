@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppShell, { useShellData } from "@/components/shell/AppShell";
 import { EASE_OUT } from "@/components/ui/Modal";
+import { aiSent } from "@/lib/aiChoice";
 import { createTask, decideApproval } from "@/lib/api";
 import { loadChatLocks, openLockedChats, useChatLocks } from "@/lib/chatLocks";
 import { getDisabledConnectors } from "@/lib/connectorPrefs";
@@ -243,6 +244,7 @@ export default function ChatLayout() {
             : {}),
           tools,
           require_approval: requireApproval,
+          ...(getEngine() === "ts" ? aiSent("chat") : {}),
           ...(sent.length > 0 ? { images: sent.map((photo) => ({ name: photo.name, data: photoData(photo.url) })) } : {}),
         });
         void refresh();
@@ -398,7 +400,7 @@ export default function ChatLayout() {
       onToggleApproval={toggleApproval}
       onSubmit={() => handleStartGoal(goal.trim() || (photos.length > 0 ? CHAT_COPY.photoOnly : ""))}
       photos={photos}
-      {...(getEngine() === "ts" ? { onAddPhotos: addPhotos } : {})}
+      {...(getEngine() === "ts" ? { onAddPhotos: addPhotos, chooseAi: true } : {})}
       onRemovePhoto={(index) => setPhotos((all) => all.filter((_, at) => at !== index))}
       busy={busy}
       locked={pendingToolsGoal !== null || pendingApprovalGoal !== null}

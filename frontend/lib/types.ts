@@ -99,6 +99,9 @@ export type CreateTaskRequest = {
   disabled_connector_ids?: string[];
   /** Photos sent with the message, base64. */
   images?: { name: string; data: string }[];
+  /** the chosen AI and its thinking (TS engine only) */
+  ai?: "luna" | "terra";
+  thinking?: "low" | "medium" | "high";
 };
 
 export type CreateTaskResponse = {

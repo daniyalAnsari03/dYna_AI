@@ -1,4 +1,5 @@
 import { assistant, MaxTurnsExceededError, run as runAgent, system, user, type AgentInputItem, type Model } from "@openai/agents";
+import type { Thinking } from "../aiChoice.js";
 import { buildAgents, factsParts, type Facts } from "./agents.js";
 import { buildOne, ONE, oneAgent, silent, type Opened } from "./one.js";
 import { Cards, type Files, type ShownCard } from "./drafts.js";
@@ -51,6 +52,8 @@ export type ChatWork = {
   shop: ShopDoor;
   files: Files;
   model: string | Model;
+  /** empty: low */
+  thinking?: Thinking | undefined;
   zone: string;
   chatId: string;
   answerId: string;
@@ -61,7 +64,6 @@ export type ChatWork = {
 };
 
 const MAX_TURNS = 12;
-const LIMIT_MS = 120_000;
 const FULL = 20;
 const OLDER = 40;
 const MAX_ANSWER = 8000;
@@ -172,6 +174,9 @@ export function cleanText(text: string, hasView: boolean): string {
     .replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_ANSWER);
 }
 
+/** More thinking takes longer. The database gives an answer up after 4 minutes, so the longest stays below that. */
+export const LIMIT_MS: Record<Thinking, number> = { low: 120_000, medium: 150_000, high: 210_000 };
+
 type Spent = { state: { usage: { requests: number; inputTokens: number; outputTokens: number } }; lastAgent?: { name: string } | undefined };
 
 export async function answerMessage(work: ChatWork): Promise<void> {
@@ -205,7 +210,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     emit({ type: "done", status });
   };
 
-  const signal = AbortSignal.timeout(work.limitMs ?? LIMIT_MS);
+  const signal = AbortSignal.timeout(work.limitMs ?? LIMIT_MS[work.thinking ?? "low"]);
   try {
     const cards = new Cards(shop, mine, work.files);
     const chat = await shop.chat(chatId, FULL + OLDER, null);
@@ -293,7 +298,7 @@ export async function answerMessage(work: ChatWork): Promise<void> {
     const one = oneAgent();
     const opened: Opened = new Map();
     const parts = factsParts(run, facts);
-    const first = one ? await buildOne(run, parts.lasting.join("\n"), work.model, opened) : buildAgents(run, facts, work.model);
+    const first = one ? await buildOne(run, parts.lasting.join("\n"), work.model, opened, work.thinking) : buildAgents(run, facts, work.model, work.thinking);
     const history = recent.map((message) => toItem(message, photos));
     // what changes with every message stands at the end, so that everything before it stays cached
     let result = await runAgent(first, one ? [...history, system(`# What the app knows now, beside the facts above\n${parts.now.join("\n")}`)] : history, { maxTurns: MAX_TURNS, signal });

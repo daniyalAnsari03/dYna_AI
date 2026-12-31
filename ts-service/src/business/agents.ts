@@ -1,5 +1,6 @@
 import { readShort } from "./rules/shortWords.js";
-import { Agent, getDefaultModelSettings, handoff, type Model } from "@openai/agents";
+import { Agent, handoff, type Model } from "@openai/agents";
+import { settingsFor, type Thinking } from "../aiChoice.js";
 import { AGENTS, allowed, BUILT_STEP, SPECIALISTS, skillOf, toolFor, usesSizes, type AgentId, type Run, type Step } from "./registry.js";
 import { longDay } from "./rules/dates.js";
 import { weekText } from "./rules/sayDays.js";
@@ -32,12 +33,9 @@ const SECTION_STEP: Record<Section, Step> = {
 /**
  * With no reasoning at all the model answered most list questions without
  * reading the shop (6 of 10 in a measured test); with low it read it every time.
+ * So "low" is the least a person can choose.
  */
-export function settingsFor(model: string | Model) {
-  const usual = getDefaultModelSettings(typeof model === "string" ? model : undefined);
-  // the SDK does not know the effort of every newer model (gpt-6-luna); all of them get its text setting
-  return usual.text === undefined ? usual : { ...usual, reasoning: { ...usual.reasoning, effort: "low" as const } };
-}
+export { settingsFor };
 
 const ROLE_NAMES: Record<Role, string> = { owner: "Owner", manager: "Manager", accounts: "Accounts", salesman: "Salesman" };
 
@@ -162,14 +160,14 @@ function withMessage<T extends { rawItem: unknown }>(item: T, id: AgentId, run: 
 }
 
 /** The front desk with every specialist behind it who can do more than look things up. */
-export function buildAgents(run: Run, facts: Facts, model: string | Model): Agent {
+export function buildAgents(run: Run, facts: Facts, model: string | Model, thinking: Thinking = "low"): Agent {
   const tail = factsText(run, facts);
   const ids = (["front_desk", ...SPECIALISTS] as const).filter((id) => active(id, run) && (id === "front_desk" || toolsOf(id, run).some((item) => item.agents[0] === id)));
   const agents = new Map<AgentId, Agent>(ids.map((id) => [id, new Agent({
     name: id,
     instructions: `${skillOf(id, usesSizes(run.mine))}\n\n---\n\n${tail}`,
     model,
-    modelSettings: settingsFor(model),
+    modelSettings: settingsFor(model, thinking),
     tools: toolsOf(id, run).map((item) => toolFor(item, run)),
   })]));
   for (const [id, agent] of agents) {

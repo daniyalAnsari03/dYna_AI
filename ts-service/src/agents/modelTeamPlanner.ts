@@ -8,6 +8,7 @@ import {
   ensureSharedLanguageRule,
   withSharedLanguageRule,
 } from "./instructions.js";
+import { AIS, settingsFor } from "../aiChoice.js";
 import { MAX_MARKETPLACE_MEMBERS } from "../marketplace/rules.js";
 import { agentTemplates } from "./templates.js";
 import { MAX_SUBTASKS, type TeamPlanner } from "./teamPlan.js";
@@ -182,10 +183,19 @@ export async function createModelTeamPlanner(
     const marketplaceBlock = marketplaceAgentData(input.marketplaceAgents ?? []);
     const webSearchOffLine =
       webSearchEnabled === false ? `\n${WEB_SEARCH_OFF_RULE}` : "";
+    const { ai, thinking } = input.choice ?? {};
+    const model = options.model ?? (ai === undefined ? options.modelName : AIS[ai]);
+    const planner =
+      ai === undefined && thinking === undefined
+        ? agent
+        : agent.clone({
+            ...(model === undefined ? {} : { model }),
+            ...(thinking === undefined ? {} : { modelSettings: settingsFor(model, thinking) }),
+          });
     let result;
     try {
       result = await run(
-        agent,
+        planner,
         `Goal: ${goal}\nEnabled tools: ${enabledTools.join(", ") || "none"}\n` +
           `Planning attempt ${attempt} of 2. Return the strict plan object.` +
           webSearchOffLine +

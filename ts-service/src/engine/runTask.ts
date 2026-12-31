@@ -1,3 +1,5 @@
+import { settingsFor, type Thinking } from "../aiChoice.js";
+import type { ModelSettings } from "@openai/agents";
 import { chatMessages, databaseText, filesText, MAX_FILES_CHARS } from "./chatMemory.js";
 import {
   Agent,
@@ -558,6 +560,8 @@ export type RunTaskDeps = {
   model?: Model;
   /** Model name from the config (OPENAI_MODEL), used when no test model. */
   modelName?: string;
+  /** How much every agent of this run thinks; omitted leaves it to the model. */
+  thinking?: Thinking;
   /** ENGINE_MAX_TURNS; bounded loop protection like the Python engine. */
   maxTurns?: number;
   /** TAVILY_API_KEY; live web search when "Web search" is enabled. */
@@ -818,14 +822,17 @@ function mergeSubtaskOutcomes(
   };
 }
 
-function modelOption(deps: RunTaskDeps): { model?: Model | string } {
-  if (deps.model !== undefined) {
-    return { model: deps.model };
-  }
-  if (deps.modelName !== undefined) {
-    return { model: deps.modelName };
-  }
-  return {};
+function modelOption(
+  deps: RunTaskDeps,
+  extra?: ModelSettings,
+): { model?: Model | string; modelSettings?: ModelSettings } {
+  const model = deps.model ?? deps.modelName;
+  const modelSettings =
+    deps.thinking === undefined ? extra : { ...settingsFor(model, deps.thinking), ...extra };
+  return {
+    ...(model === undefined ? {} : { model }),
+    ...(modelSettings === undefined ? {} : { modelSettings }),
+  };
 }
 
 async function loadMemberInstructions(
@@ -996,11 +1003,10 @@ async function buildManagerAgent(
           ? ""
           : `\n\n${MANAGER_MEMORY_SCOPE_RULE}\n\n${memoryBlock}`),
     ),
-    ...modelOption(deps),
-    // only the first step: the SDK takes the choice back after the tool ran
-    ...(options.databaseName !== undefined && options.teamFinal !== true && options.inConnector !== true && asksWhatDatabaseHolds(input.goal)
-      ? { modelSettings: { toolChoice: ASK_DATABASE_TOOL_NAME } }
-      : {}),
+    // the tool choice counts only for the first step: the SDK takes it back after the tool ran
+    ...modelOption(deps, options.databaseName !== undefined && options.teamFinal !== true && options.inConnector !== true && asksWhatDatabaseHolds(input.goal)
+      ? { toolChoice: ASK_DATABASE_TOOL_NAME }
+      : undefined),
     tools,
     ...(options.canStartTeam === true
       ? { toolUseBehavior: { stopAtToolNames: [START_TEAM_TOOL_NAME] } }
@@ -2238,11 +2244,10 @@ class TaskRun {
           (member.template !== "writer" || this.writerMemoryBlock.length === 0
             ? ""
             : `\n\n${this.writerMemoryBlock}`),
-        ...modelOption(this.deps),
         // The SDK resets this choice after the first call. Each owner can
         // then finish the chat answer without having to generate another file.
-        ...(member.requiredDocumentTool && !this.fileResultsByOwner.has(member.id) && this.deps.fileStorage
-          ? { modelSettings: { toolChoice: member.requiredDocumentTool } } : {}),
+        ...modelOption(this.deps, member.requiredDocumentTool && !this.fileResultsByOwner.has(member.id) && this.deps.fileStorage
+          ? { toolChoice: member.requiredDocumentTool } : undefined),
         tools: this.teamTools(member, {
           ...ctx,
           onFileCreated: async (file) => {

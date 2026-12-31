@@ -1,3 +1,4 @@
+import { AIS, aiChoiceShape, type AiChoice } from "../aiChoice.js";
 import { MAX_IMAGES, MAX_IMAGE_BYTES, readUploads, saveUploads } from "../files/uploads.js";
 import { chatText } from "../engine/chatMemory.js";
 import { mentionsFile, requestedFiles, type RequestedFiles } from "../memory/taskKind.js";
@@ -89,6 +90,8 @@ const createBodySchema = z.object({
   disabled_connector_ids: z.array(z.string().uuid()).max(50).default([]),
   /** Photos sent with the message (specs/chat-images.md). */
   images: z.array(z.object({ name: z.string().max(200).optional(), data: z.string().min(1).max(MAX_IMAGE_TEXT) })).max(MAX_IMAGES).default([]),
+  /** The AI and how much it thinks, chosen in the input; missing: as set for the app. */
+  ...aiChoiceShape,
 });
 
 const taskIdParamsSchema = z.object({ id: z.string().min(1) });
@@ -464,6 +467,9 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
         }
       }
 
+      // Every agent of this answer follows the choice; the name of the chat is always made by the usual AI.
+      const choice: AiChoice = { ai: parsed.data.ai, thinking: parsed.data.thinking };
+      const planner = deps.teamPlanner;
       // Background run: not awaited; errors are caught inside runTask and
       // this extra guard only covers wiring bugs (logged, never surfaced).
       const work = runTask(
@@ -490,14 +496,15 @@ export const tasksRoutes: FastifyPluginAsync<TasksRouteOptions> = async (
           repo: deps.repo,
           bus: deps.bus,
           model: deps.model,
-          modelName: deps.modelName,
+          modelName: choice.ai === undefined ? deps.modelName : AIS[choice.ai],
+          ...(choice.thinking === undefined ? {} : { thinking: choice.thinking }),
           maxTurns: deps.maxTurns,
           tavilyApiKey: deps.tavilyApiKey,
           fileStorage: deps.fileStorage,
           emailSender: deps.emailSender,
           approvalRegistry: deps.approvalRegistry,
           approvalTimeoutMs: deps.approvalTimeoutMs,
-          teamPlanner: deps.teamPlanner,
+          teamPlanner: planner === undefined ? undefined : (input) => planner({ ...input, choice }),
           marketplace: deps.marketplace,
           marketplaceEnabled: deps.marketplaceEnabled,
           enableTeamEngine: deps.enableTeamEngine,

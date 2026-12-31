@@ -43,6 +43,8 @@ export type PopMenuItem = {
   checked?: boolean;
   /** a line above this item */
   separated?: boolean;
+  /** small text above this item, for a second group */
+  title?: string;
   /** red, for deleting */
   danger?: boolean;
   /** the menu stays open; its items change to the next step */
@@ -91,7 +93,7 @@ export default function PopMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const [finished, setFinished] = useState<string | null>(null);
   const whole =
-    items.reduce((sum, item) => sum + (item.hint ? 58 : 38) + (item.separated ? LINE : 0), 14) + (heading ? 28 : 0);
+    items.reduce((sum, item) => sum + (item.hint ? 58 : 38) + (item.separated ? LINE : 0) + (item.title ? 28 : 0), 14) + (heading ? 28 : 0);
   const height = Math.min(whole, maxHeight ?? whole);
   const menuMotion = useMenuMotion(position?.up ? "bottom" : "top");
 
@@ -230,6 +232,9 @@ export default function PopMenu({
                   <Fragment key={item.label}>
                   {item.separated && (
                     <div role="separator" className="mx-2.5 my-1.5 border-t border-outline opacity-70" />
+                  )}
+                  {item.title && (
+                    <p className="px-2.5 pb-1.5 pt-2 text-[12px] text-text-secondary">{item.title}</p>
                   )}
                   <button
                     type="button"

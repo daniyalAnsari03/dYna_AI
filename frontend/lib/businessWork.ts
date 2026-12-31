@@ -1,6 +1,7 @@
 import { saveFile } from "./nativeApp";
 import { authHeaders, refreshSessionToken, tsRequest } from "./api";
 import { ApiError, NetworkError } from "./errors";
+import type { Ai, Level } from "./aiChoice";
 import type { NeedsOk } from "./businessWatch";
 
 /** Chats, cards, products and stock of dYna Business: the shapes and the calls. */
@@ -150,13 +151,13 @@ export function eventReader(): (piece: string) => ChatEvent[] {
 /** Sends one message and hands over every event of the answer. */
 export async function ask(
   chatId: string,
-  message: { id: string; text: string; files: readonly string[] },
+  message: { id: string; text: string; files: readonly string[]; ai?: Ai; thinking?: Level },
   onEvent: (event: ChatEvent) => void,
 ): Promise<void> {
   const response = await open(`/business/chats/${chatId}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message_id: message.id, text: message.text, timezone: zone(), files: message.files }),
+    body: JSON.stringify({ message_id: message.id, text: message.text, timezone: zone(), files: message.files, ai: message.ai, thinking: message.thinking }),
   });
   const reader = response.body?.getReader();
   if (reader === undefined) return;

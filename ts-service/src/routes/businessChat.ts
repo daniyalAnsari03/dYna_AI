@@ -4,6 +4,7 @@ import { z } from "zod";
 import { answerMessage, type ChatEvent, type Parts } from "../business/chat.js";
 import { Cards, shownCard, type Reader } from "../business/drafts.js";
 import { zoneOf } from "../business/rules/dates.js";
+import { AIS, aiChoiceShape } from "../aiChoice.js";
 import { ROLES, type Role } from "../business/rules/roles.js";
 import type { ChatMessage } from "../business/store.js";
 import { FileProblem, guessColumns, MAX_FILE_BYTES, readWorkbook } from "../business/workbook.js";
@@ -20,6 +21,7 @@ const messageSchema = z.strictObject({
   text: z.string().max(8000).transform((text) => text.replace(/\u0000/g, "").trim()),
   timezone: z.string().max(60).optional(),
   files: z.array(z.string().uuid()).max(3).default([]),
+  ...aiChoiceShape,
 }).refine((body) => body.text !== "" || body.files.length > 0);
 const hashSchema = z.strictObject({ hash: z.string().regex(/^[0-9a-f]{64}$/) });
 const readSchema = z.strictObject({ before: z.coerce.number().int().positive().optional() });
@@ -88,7 +90,7 @@ export function chatRoutes(app: FastifyInstance, door: Door): void {
     const beat = setInterval(() => { if (open) raw.write(": wait\n\n"); }, 10_000);
     emit({ type: "started", answer_id: answerId });
     const work = answerMessage({
-      mine, shop, files: deps.files(), model: deps.model, zone: zoneOf(body.timezone, mine.shop.currency), chatId, answerId, emit,
+      mine, shop, files: deps.files(), model: body.ai === undefined || typeof deps.model !== "string" ? deps.model : AIS[body.ai], thinking: body.thinking, zone: zoneOf(body.timezone, mine.shop.currency), chatId, answerId, emit,
       log: (reason) => request.log.error({ reason, answerId }, "business answer failed"),
     }).finally(() => {
       clearInterval(beat);

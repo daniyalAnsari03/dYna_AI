@@ -5,6 +5,7 @@ import {
   marketplaceInstructions,
   type MarketplacePlanAgent,
 } from "../marketplace/rules.js";
+import type { AiChoice } from "../aiChoice.js";
 import { withSharedLanguageRule } from "./instructions.js";
 import { requestedFiles, wantsFile, type RequestedFiles, type WantsFile } from "../memory/taskKind.js";
 import {
@@ -129,6 +130,8 @@ export type TeamPlannerInput = {
   attempt: 1 | 2;
   memoryBlock?: string;
   marketplaceAgents?: readonly MarketplacePlanAgent[];
+  /** The AI chosen for this message. */
+  choice?: AiChoice;
   /** Additive best-effort usage observation for the model-backed planner. */
   usageSink?: (usage: Usage | null) => void;
 };

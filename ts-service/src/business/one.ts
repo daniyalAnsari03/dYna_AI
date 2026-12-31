@@ -1,6 +1,7 @@
 import { Agent, OpenAIProvider, toolNamespace, toolSearchTool, type AgentInputItem, type FunctionTool, type Model, type ModelRequest } from "@openai/agents";
 import { settingsFor } from "./agents.js";
 import { allowed, groupSkill, oneSkill, toolFor, usesSizes, type Run, type Tool } from "./registry.js";
+import type { Thinking } from "../aiChoice.js";
 import { TOOLS } from "./tools/index.js";
 
 /**
@@ -78,7 +79,7 @@ export function modelOf(model: string | Model): Promise<Model> {
 export type Opened = Map<string, FunctionTool[]>;
 
 /** `facts` is the part of the facts that stays the same through a chat; what changes stands at the end of the messages. */
-export async function buildOne(run: Run, facts: string, model: string | Model, opened: Opened): Promise<Agent> {
+export async function buildOne(run: Run, facts: string, model: string | Model, opened: Opened, thinking: Thinking = "low"): Promise<Agent> {
   const { open, groups } = reachable(run);
   const sizes = usesSizes(run.mine);
   // the descriptions speak of specialists; here they are groups
@@ -101,7 +102,7 @@ export async function buildOne(run: Run, facts: string, model: string | Model, o
     },
   });
   return new Agent({
-    name: ONE, instructions: `${oneSkill(sizes)}\n\n---\n\n${facts}`, model: await modelOf(model), modelSettings: settingsFor(model),
+    name: ONE, instructions: `${oneSkill(sizes)}\n\n---\n\n${facts}`, model: await modelOf(model), modelSettings: settingsFor(model, thinking),
     tools: [...open.map(make), ...(groups.length === 0 ? [] : [search])],
   });
 }

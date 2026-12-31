@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { businessErrorCode, businessErrorMessage } from "./businessApi";
+import { aiSent } from "./aiChoice";
 import { askFor } from "./businessWatch";
 import {
   allowCard,
@@ -283,7 +284,7 @@ async function run(id: string, question: string, text: string, files: readonly S
   const key = answerKey(question);
   let finished = false;
   try {
-    await ask(id, { id: question, text, files: files.map((file) => file.id) }, (event) => {
+    await ask(id, { id: question, text, files: files.map((file) => file.id), ...aiSent("business") }, (event) => {
       if (mine !== era) return;
       if (event.type === "done") finished = true;
       if (event.type === "started") void loadChats();
