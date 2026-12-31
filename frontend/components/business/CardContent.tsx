@@ -164,7 +164,7 @@ export function ShortSide({ card }: { card: Card }) {
     <>
       {colours.length > 0 && (
         <span aria-hidden="true" className="biz-dots">
-          {colours.slice(0, 5).map((colour) => (
+          {colours.map((colour) => (
             <Swatch key={colour} colour={colour} dot />
           ))}
         </span>
@@ -214,7 +214,7 @@ export function CardContent({ card, headed = false, pickRate, busy = false }: { 
       {colours !== null && <ColourBoxes boxes={colours} what={table!.columns[1]!.label} unit={wordOf(card, "Unit")} />}
       {one === null && colours === null && table !== null && (
         <div className="biz-frame">
-          {card.delivery ? <DeliveryTable card={card} table={table} /> : <DataTable columns={table.columns} rows={table.rows} colours={card.colours?.map((colour) => (colour === null ? [] : [colour]))} label={card.title} />}
+          {card.delivery ? <DeliveryTable card={card} table={table} /> : <DataTable columns={table.columns} rows={table.rows} colours={card.colours?.map((colour) => (colour === null ? [] : [colour]))} label={card.title} allColours />}
           {table.more > 0 && <p className="biz-sub border-t border-input-line px-[17px] py-2.5">and {table.more} more</p>}
         </div>
       )}

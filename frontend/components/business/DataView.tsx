@@ -33,11 +33,11 @@ export function CellText({ value }: { value: Cell }) {
   );
 }
 
-/** The colours of the goods in a row; a name without a known shade shows its first letter. */
-export function Shades({ colours }: { colours: readonly string[] }) {
-  const few = colours.slice(0, 4);
+/** The colours of the goods in a row; a name without a known shade shows its first letter. all: every colour, on a phone four beside each other as before, so that no column is pushed out. */
+export function Shades({ colours, all = false }: { colours: readonly string[]; all?: boolean }) {
+  const few = all ? colours : colours.slice(0, 4);
   return (
-    <span aria-hidden="true" className={`flex shrink-0 ${colours.length > 1 ? "-space-x-1" : ""}`}>
+    <span aria-hidden="true" className={`flex shrink-0 ${colours.length > 1 ? "-space-x-1" : ""} ${few.length > 4 ? "min-w-[44px] max-w-[44px] flex-wrap gap-y-0.5 sm:max-w-[84px]" : ""}`}>
       {few.map((colour) => {
         const hue = hueOf(colour);
         return (
@@ -71,7 +71,7 @@ const GOODS: ReadonlySet<string> = new Set(["Product", "Goods", "In 1 set", "Rem
 const COLOUR: ReadonlySet<string> = new Set(["Colour", "Which"]);
 
 /** The rows slide sideways where the screen is too narrow for all columns. */
-export function DataTable({ columns, rows, marks, colours, label }: { columns: Column[]; rows: Cell[][]; marks?: Mark[]; colours?: readonly (readonly string[])[]; label: string }) {
+export function DataTable({ columns, rows, marks, colours, label, allColours = false }: { columns: Column[]; rows: Cell[][]; marks?: Mark[]; colours?: readonly (readonly string[])[]; label: string; allColours?: boolean }) {
   // every list of products shows the small boxes of its colours, also where the server sent only names
   const goods = columns.findIndex((column) => GOODS.has(column.label) || COLOUR.has(column.label));
   const shades = (row: Cell[], at: number): readonly string[] => {
@@ -107,7 +107,7 @@ export function DataTable({ columns, rows, marks, colours, label }: { columns: C
                 <td key={index} className={`py-2 ${cell(index)} ${columns[index]?.label === "Goods" ? "min-w-[200px]" : ""} ${index === 0 ? "min-w-[110px] font-medium [overflow-wrap:break-word]" : typeof value === "string" && /^\d{1,2} \p{L}{3} \d{4}$/u.test(value) ? "whitespace-nowrap" : typeof value === "string" && / per | \(/.test(value) ? "max-sm:whitespace-normal" : ""}`}>
                   {index === at0 && shades(row, at).length > 0 ? (
                     <span className="flex items-center gap-2">
-                      <Shades colours={shades(row, at)} />
+                      <Shades colours={shades(row, at)} all={allColours} />
                       <span className="min-w-0"><CellText value={value} /></span>
                     </span>
                   ) : (
