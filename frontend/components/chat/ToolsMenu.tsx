@@ -19,18 +19,19 @@ type ToolsMenuProps = {
   onToggleApproval: () => void;
   /**
    * "below": under the whole input (empty chat); "above": over the button;
-   * "phone": over the whole input, the connectors open in the same box.
+   * "phone": over the button, as the menu of the models; the connectors open in the same box.
    * The nearest positioned parent is the anchor.
    */
   placement: "below" | "above" | "phone";
   iconSize: number;
   triggerClassName?: string;
-  onOpenChange?: (open: boolean) => void;
   /** opens the file window of the device; not given: no photos */
   onAddPhotos?: () => void;
 };
 
 const MENU_HEIGHT = 312;
+/** between the button and the menu on a phone, and to the edge of the screen: as the menu of the models */
+const PHONE_GAP = 8;
 
 function PhoneCheck({
   icon,
@@ -66,23 +67,18 @@ export default function ToolsMenu({
   placement,
   iconSize,
   triggerClassName = "",
-  onOpenChange,
   onAddPhotos,
 }: ToolsMenuProps) {
   const [open, setOpen] = useState(false);
   const [showConnectors, setShowConnectors] = useState(false);
   const [up, setUp] = useState(placement !== "below");
   const phone = placement === "phone";
+  const [room, setRoom] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuMotion = useMenuMotion(up ? "bottom" : "top", phone);
   const subMotion = useMenuMotion("bottom");
   const connectors = useConnectorSwitches(open);
-
-  useEffect(() => {
-    onOpenChange?.(open);
-    return () => onOpenChange?.(false);
-  }, [open, onOpenChange]);
 
   useEffect(() => {
     if (!open) return;
@@ -105,8 +101,18 @@ export default function ToolsMenu({
     };
   }, [open]);
 
+  // the keyboard comes and goes under an open menu
+  useEffect(() => {
+    if (!open || !phone) return;
+    const fit = () => setRoom((triggerRef.current?.getBoundingClientRect().top ?? 0) - 2 * PHONE_GAP);
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open, phone]);
+
   const toggleOpen = () => {
     if (!open) {
+      setRoom((triggerRef.current?.getBoundingClientRect().top ?? 0) - 2 * PHONE_GAP);
       setShowConnectors(false);
       if (placement === "below") {
         const rect = triggerRef.current?.getBoundingClientRect();
@@ -117,7 +123,7 @@ export default function ToolsMenu({
   };
 
   return (
-    <div className={placement === "above" ? "relative shrink-0" : "shrink-0"}>
+    <div className={placement === "below" ? "shrink-0" : "relative shrink-0"}>
       <button
         ref={triggerRef}
         type="button"
@@ -135,8 +141,8 @@ export default function ToolsMenu({
             ref={menuRef}
             role="menu"
             {...menuMotion}
-            style={{ transformOrigin: "bottom left" }}
-            className="m-pop chat-scrollbar absolute bottom-[calc(100%+9px)] left-[9px] z-50 max-h-[calc(var(--m-visible,100dvh)-130px)] w-56 overflow-y-auto text-[16px]"
+            style={{ transformOrigin: "bottom left", bottom: `calc(100% + ${PHONE_GAP}px)`, maxHeight: room }}
+            className="m-pop chat-scrollbar absolute left-0 z-50 w-56 overflow-y-auto overscroll-contain text-[16px]"
           >
             {showConnectors ? (
               <div key="connectors" className="ui-fade-in">

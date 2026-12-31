@@ -24,7 +24,6 @@ type ChatInputProps = {
   mode?: "home" | "chat";
   /** the round one-line input of the phone design */
   phone?: boolean;
-  onMenuOpenChange?: (open: boolean) => void;
   /** photos that go with the next message */
   photos?: readonly Photo[];
   /** not given: photos cannot be added */
@@ -46,7 +45,6 @@ export default function ChatInput({
   locked = false,
   mode = "home",
   phone = false,
-  onMenuOpenChange,
   photos = [],
   onAddPhotos,
   onRemovePhoto,
@@ -132,7 +130,6 @@ export default function ChatInput({
       placement="phone"
       iconSize={20}
       triggerClassName="grid size-9 place-items-center bg-[var(--m-plus)]"
-      onOpenChange={onMenuOpenChange}
     />
   );
 

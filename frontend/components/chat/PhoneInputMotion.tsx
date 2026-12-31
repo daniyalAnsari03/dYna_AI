@@ -16,7 +16,6 @@ export default function RowBelow({ shown, inBox = false, children }: { shown: bo
   const reducedMotion = useReducedMotion();
   const slide = reducedMotion ? 0 : SLIDE;
   return (
-    // the menu of "+" takes this box as its anchor, so it opens above the input
     <div className={`pointer-events-none absolute ${inBox ? "-inset-px" : "inset-0"}`}>
       <div className="h-full" />
       <AnimatePresence initial={false}>

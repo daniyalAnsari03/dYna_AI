@@ -4,7 +4,7 @@ import { t } from "@/lib/businessWords";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { BackRow, MobileBar } from "@/components/shell/MobilePage";
+import { MobileBar } from "@/components/shell/MobilePage";
 import Icon from "@/components/ui/icons";
 import Switch from "@/components/ui/Switch";
 import { businessNav, firstSections, kindName, toggleSection, type Kind, type Section, type ShopForm } from "@/lib/business";
@@ -95,6 +95,17 @@ export default function Setup() {
     }
   };
   const back = () => (step === 1 ? router.push("/business") : go(step === 2 ? 1 : 2));
+  // the back button of a phone goes one step back first (components/shell/PhoneBack.tsx)
+  useEffect(() => {
+    if (!phone || (step === 1 && !busy)) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      if (!busy) back();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   const title = [t("Tell us about your business"), t("Choose what you need"), t("Invite your team")][step - 1];
   const sub = [
@@ -162,7 +173,6 @@ export default function Setup() {
             ref={bodyRef}
             className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-[18px] pb-6 pt-[22px]"
           >
-            <BackRow label={t("Back")} disabled={busy} className="-mb-1.5 -mt-3" onClick={back} />
             <div role="img" className="flex shrink-0 gap-1.5" aria-label={t`Step ${step} of 3`}>
               {STEPS.map(({ name }, index) => (
                 <span key={name} className={`h-1 flex-1 rounded ${index < step ? "bg-btn" : "bg-card-line"}`} />

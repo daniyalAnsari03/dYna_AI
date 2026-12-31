@@ -2553,7 +2553,7 @@ html {
   }
 }
 
-/* A phone: a new page comes in lightly, and a sheet from below opens at half the screen at most. */
+/* A phone: a new page comes in lightly, and a sheet from below opens as high as its content. */
 @media (width < 64rem) {
   .m-enter {
     animation: m-enter 0.2s cubic-bezier(0.215, 0.61, 0.355, 1);
@@ -2569,11 +2569,16 @@ html {
     opacity: 0.75;
   }
 
-  /* a sheet is as high as its content, up to half the screen; the finger pulls it higher (useSheetDrag.ts) */
+  /* a sheet is as high as its content, up to the top; the finger slides it (useSheetDrag.ts) */
   .m-sheet-box {
-    --m-high: min(var(--m-limit, var(--m-half, 50dvh)), calc(100dvh - var(--m-top) - 8px));
+    --m-high: calc(100dvh - var(--m-top) - 8px);
     height: auto;
     max-height: var(--m-high);
+    contain: layout paint;
+  }
+
+  .m-sheet-box .chat-scrollbar {
+    overscroll-behavior: none;
   }
 
   .m-sheet-box.is-fill {

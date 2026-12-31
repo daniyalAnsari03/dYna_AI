@@ -23,7 +23,6 @@ type PhoneChatProps = {
   /** the connector this chat used */
   connector: { name: string; mcp: boolean } | null;
   task: DisplayTask | null;
-  menuOpen: boolean;
   onNewTask: () => void;
   onPin: () => void;
   onRename: () => void;
@@ -42,7 +41,6 @@ export default function PhoneChat({
   title,
   connector,
   task,
-  menuOpen,
   onNewTask,
   onPin,
   onRename,
@@ -65,18 +63,15 @@ export default function PhoneChat({
         </div>
         <div className="m-sheet [container-type:size]">
           <div className="m-enter absolute inset-0">
-          <motion.div
-            initial={false}
-            // the logo makes room for the open "+" menu
-            animate={{ y: menuOpen ? "calc(110px - (100cqh - 259px) * 0.4515)" : "0px" }}
-            transition={time(0.24)}
+          {/* the logo stands still behind every menu and popup */}
+          <div
             className="absolute inset-x-0 top-[max(24px,calc((100cqh-259px)*0.4515))] flex flex-col items-center"
           >
             <div className="-my-1">
               <DynaMark size={62} intro />
             </div>
             <LogoText size={42} ai={22} className="mt-3.5 block" />
-          </motion.div>
+          </div>
           </div>
         </div>
       </div>

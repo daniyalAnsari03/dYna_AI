@@ -54,7 +54,7 @@ type ModalProps = {
    * "sheet": slides up from the bottom (used on phones only)
    */
   mobile?: "popup" | "page" | "sheet";
-  /** a sheet with a photo or a file: as high as it may be, because that has no height of its own */
+  /** a sheet with a file: as high as it may be, because that has no height of its own */
   fill?: boolean;
   /** seconds a sheet takes to go down */
   sheetLeave?: number;
@@ -189,11 +189,12 @@ function ModalBox({
   const hidden = reducedMotion
     ? { opacity: 0 }
     : sheet
-      ? { y: "100%" }
+      ? // as one transform the phone moves it by itself, also while the content is still being made
+        { transform: "translateY(100%)" }
       : phonePage
         ? { opacity: 1 }
         : { opacity: 0, scale: 0.97, y: 10 };
-  const shown = reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 };
+  const shown = reducedMotion ? { opacity: 1 } : sheet ? { transform: "translateY(0%)" } : { opacity: 1, scale: 1, y: 0 };
   const enter = { duration: reducedMotion ? 0.01 : sheet ? 0.36 : 0.24, ease: EASE_OUT };
   const leave = { duration: reducedMotion || phonePage ? 0.01 : sheet ? sheetLeave : 0.18, ease: EASE_OUT };
 
@@ -243,7 +244,7 @@ function ModalBox({
       />
       {sheet ? (
         // the finger moves this one, opening and closing moves the sheet inside
-        <div ref={moveRef} className="relative z-10 w-full">
+        <div ref={moveRef} className="relative z-10 w-full will-change-transform">
           {box}
         </div>
       ) : (

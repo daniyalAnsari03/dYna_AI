@@ -145,8 +145,8 @@ export default function ImagePanel({
   return (
     <>
       {sheet ? <SheetHead {...head} /> : <DeskHead {...head} />}
-      <div className="chat-scrollbar flex min-h-0 flex-1 flex-col justify-center gap-5 overflow-y-auto p-5 [--big:min(560px,calc(100dvh-208px))] max-lg:justify-start max-lg:pt-3.5 max-lg:[--big:max(160px,min(536px,calc(var(--m-high)-196px)))]">
-        <div className="relative flex h-[var(--big)] min-h-[200px] shrink-0 items-center justify-center">
+      <div className="chat-scrollbar flex min-h-0 flex-1 flex-col justify-center gap-5 overflow-y-auto p-5 [--big:min(560px,calc(100dvh-208px))] max-lg:justify-start max-lg:pt-3.5 max-lg:[--big:min(536px,calc(var(--m-high)-196px))]">
+        <div className="relative flex h-[var(--big)] min-h-[200px] shrink-0 max-lg:h-auto items-center justify-center">
           <BigImage key={image.url} image={image} />
           {many && (
             <>

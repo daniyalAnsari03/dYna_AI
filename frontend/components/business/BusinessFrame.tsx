@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { BackRow, MobileBar, RoundButton } from "@/components/shell/MobilePage";
+import { MobileBar, RoundButton } from "@/components/shell/MobilePage";
 import PhoneDrawer from "@/components/shell/PhoneDrawer";
 import Icon from "@/components/ui/icons";
 import ConfirmDialog, { type ConfirmState } from "@/components/ui/ConfirmDialog";
@@ -27,7 +27,6 @@ import { BOX, BusinessDialog, BusinessLogo, GHOST_BTN, IconBox, MAIN_BTN, Row } 
 const HOME = "/business";
 const SETUP = "/business/setup";
 const CHAT = "/business/chat";
-const SHOP_SETTINGS = "/business/settings";
 /** Pages that name themselves on a phone, with what their "+" opens and for whom. */
 const LISTS: Record<string, { title: string; roles: readonly Role[]; add: BusinessDialogState }> = {
   "/business/products": { get title() { return t("Products & stock"); }, roles: ["owner", "manager"], add: { kind: "add" } },
@@ -265,7 +264,6 @@ function PhoneShell({
             style={{ maskImage: "linear-gradient(to top, transparent 70px, #000 84px)" }}
           >
             <div data-enter="" className="flex min-h-full flex-col gap-3.5 px-[18px] pb-[100px] pt-[22px]">
-              {pathname === SHOP_SETTINGS && <BackRow label={t("Back")} className="-mb-1.5 -mt-3" onClick={() => router.push(ACCOUNT)} />}
               {children}
             </div>
           </div>

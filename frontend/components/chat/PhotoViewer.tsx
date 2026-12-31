@@ -66,12 +66,11 @@ export default function PhotoViewer({
       onClose={onClose}
       label={image.name}
       mobile={phone ? "sheet" : "popup"}
-      fill
       className={phone ? "" : "flex w-full max-w-[880px] flex-col overflow-hidden rounded-[18px]"}
     >
       {phone ? <SheetHead {...head} /> : <DeskHead {...head} />}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center p-5 [--big:min(640px,calc(100dvh-176px))] max-lg:pb-8 max-lg:[--big:calc(var(--m-high)-140px)]">
-        <div className="relative flex h-[var(--big)] min-h-[200px] w-full items-center justify-center">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center p-5 max-lg:items-start [--big:min(640px,calc(100dvh-176px))] max-lg:pb-8 max-lg:[--big:calc(var(--m-high)-140px)]">
+        <div className="relative flex h-[var(--big)] min-h-[200px] w-full max-lg:h-auto items-center justify-center">
           <BigImage key={image.url} image={image} />
         </div>
         {count > 1 && (

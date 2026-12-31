@@ -19,21 +19,6 @@ export function RoundButton({
   );
 }
 
-/** The way back, on top of the content; the place on the left of the bar belongs to the menu. */
-export function BackRow({ label = "Back", disabled, className = "", onClick }: { label?: string; disabled?: boolean; className?: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`ui-focus flex h-10 w-fit shrink-0 items-center gap-2 rounded-lg pr-3 text-[15px] text-text-secondary active:opacity-75 disabled:opacity-50 ${className}`}
-    >
-      <Icon name="arrowLeft" size={17} />
-      {label}
-    </button>
-  );
-}
-
 /** The field of a search page, right of the menu button; its cross ends the search. */
 export function SearchBar({ closeLabel, onClose, ...rest }: { closeLabel: string; onClose: () => void } & ComponentProps<"input">) {
   return (

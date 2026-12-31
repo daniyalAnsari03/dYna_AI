@@ -1,13 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import Icon from "@/components/ui/icons";
 import { useModalClose } from "@/components/ui/Modal";
-import { usePanel } from "@/lib/panels";
+import { setInnerBack } from "@/lib/panels";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useShell } from "./AppShell";
 import type { MobilePage as PageName } from "./MobileNav";
-import MobilePage, { BackRow, RoundButton } from "./MobilePage";
+import MobilePage, { RoundButton } from "./MobilePage";
 
 export type PanelTab = { id: string; label: string };
 
@@ -23,7 +23,7 @@ type PanelFrameProps = {
   busy?: boolean;
   /** phones: the icon row, on the pages it leads to */
   nav?: PageName;
-  /** phones: where the back button leads when not out of the popup */
+  /** phones: where the back button of the phone leads when not out of the popup */
   onBack?: () => void;
   children: ReactNode;
 };
@@ -45,11 +45,13 @@ export default function PanelFrame({
   const close = useModalClose();
   const phone = useIsPhone();
   const { openDrawer } = useShell();
-  const panel = usePanel();
+  useEffect(() => {
+    if (!phone || onBack === undefined) return;
+    setInnerBack(onBack);
+    return () => setInnerBack(null);
+  }, [phone, onBack]);
 
   if (phone) {
-    // a page of the icon row has the row; every other one, and one opened from Settings, has a way back
-    const wayBack = nav === undefined || onBack !== undefined || (panel?.back ?? null) !== null;
     return (
       <MobilePage
         nav={nav}
@@ -63,7 +65,6 @@ export default function PanelFrame({
         }
       >
         <div aria-busy={busy} className="px-3 pt-0.5">
-          {wayBack && <BackRow className="-mt-2 mb-1.5 ml-1" onClick={onBack ?? close} />}
           {tabs && onTab && (
             <Pills
               label={title}

@@ -92,7 +92,8 @@ function Workbook({ file, first, phone }: { file: TaskFile; first: WorkbookPrevi
           : <SheetGrid key={index} sheet={book.sheet} phone={phone} />}
       <div
         role="tablist"
-        className="chat-scrollbar flex h-[31px] shrink-0 overflow-x-auto border-t border-[#cfcfcf] bg-[#f1f1f1] ps-[34px] font-[Calibri,Carlito,'Segoe_UI',sans-serif] text-[#555]"
+        data-sheet-foot=""
+        className="chat-scrollbar relative flex h-[31px] shrink-0 overflow-x-auto border-t border-[#cfcfcf] bg-[#f1f1f1] ps-[34px] font-[Calibri,Carlito,'Segoe_UI',sans-serif] text-[#555]"
       >
         {first.sheets.map((sheet, position) => (
           <button
@@ -174,7 +175,7 @@ export default function FilePanel({ file, sheet, onClose }: { file: TaskFile; sh
           </div>
         )}
       </div>
-      {sheet && <div className="shrink-0 px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">{button}</div>}
+      {sheet && <div data-sheet-foot="" className="relative shrink-0 bg-[var(--m-steps)] px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">{button}</div>}
     </>
   );
 }

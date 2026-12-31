@@ -60,7 +60,7 @@ export default function McpCallback() {
     <PageShell>
       <Link
         href="/connectors"
-        className="ui-focus flex w-fit items-center gap-2 rounded text-[13px] text-text-secondary transition-colors duration-150 hover:text-text"
+        className="ui-focus flex w-fit items-center gap-2 rounded text-[13px] text-text-secondary transition-colors duration-150 hover:text-text max-lg:hidden"
       >
         <Icon name="arrowLeft" size={15} />
         Your connectors

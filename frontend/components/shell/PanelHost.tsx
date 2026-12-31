@@ -8,7 +8,7 @@ import CostsPanel from "@/components/costs/CostsPanel";
 import EmployeesPanel from "@/components/employees/EmployeesPanel";
 import SettingsPanel from "@/components/settings/SettingsPanel";
 import Modal from "@/components/ui/Modal";
-import { closePanel, openPanel, panelNamed, usePanel, type OpenPanel } from "@/lib/panels";
+import { closePanel, openPanel, panelNamed, usePanel, wentBackInside, type OpenPanel } from "@/lib/panels";
 
 function PanelBody({ panel }: { panel: OpenPanel }) {
   switch (panel.name) {
@@ -48,7 +48,11 @@ export default function PanelHost() {
   return (
     <Modal
       open={panel !== null && panel.name !== "search"}
-      onClose={() => (panel?.back ? openPanel(panel.back) : close())}
+      onClose={() => {
+        if (wentBackInside()) return;
+        if (panel?.back) openPanel(panel.back);
+        else close();
+      }}
       labelledBy="panel-title"
       mobile="page"
       className="flex h-[min(740px,calc(100dvh-48px))] w-[min(1080px,calc(100vw-48px))] flex-col overflow-hidden rounded-[18px] max-lg:h-full max-lg:w-full max-lg:rounded-none max-lg:border-0"

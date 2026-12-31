@@ -67,7 +67,6 @@ export default function ChatLayout() {
   useEffect(() => void refreshConnectors(), []);
   const reducedMotion = useReducedMotion();
   const phone = useIsPhone();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [goal, setGoal] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -408,7 +407,6 @@ export default function ChatLayout() {
       locked={pendingToolsGoal !== null || pendingApprovalGoal !== null}
       mode={inChat ? "chat" : "home"}
       phone={phone}
-      onMenuOpenChange={setMenuOpen}
     />
   );
   const questionCards = (pendingToolsGoal || pendingApprovalGoal) && (
@@ -508,7 +506,6 @@ export default function ChatLayout() {
           title={activeTitle}
           connector={connector}
           task={activeTask}
-          menuOpen={menuOpen}
           onNewTask={handleNewTask}
           onPin={() => activeTask && shell.actions.pin(activeTask)}
           onRename={() => activeTask && shell.actions.rename(activeTask)}

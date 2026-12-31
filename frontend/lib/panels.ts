@@ -48,6 +48,18 @@ export function useDrawer(): boolean {
   );
 }
 
+/** Where the back button of a phone leads inside the open page, before it leaves that page. */
+let innerBack: (() => void) | null = null;
+export function setInnerBack(run: (() => void) | null): void {
+  innerBack = run;
+}
+/** True when the open page went one step back in itself. */
+export function wentBackInside(): boolean {
+  if (innerBack === null) return false;
+  innerBack();
+  return true;
+}
+
 /** `section` is the tab to start on, for example "pending-suggestions". */
 export function openPanel(
   name: PanelName,
