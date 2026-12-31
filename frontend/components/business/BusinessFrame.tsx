@@ -21,6 +21,7 @@ import BusinessDialogs from "./BusinessDialogs";
 import { deleteState, SidebarChats } from "./chatPages";
 import Intro from "./Intro";
 import { BusinessSidebar, ChatSearch } from "./PhoneMenu";
+import PillIcon from "./PillIcon";
 import { BOX, BusinessDialog, BusinessLogo, GHOST_BTN, IconBox, MAIN_BTN, Row } from "./parts";
 
 const HOME = "/business";
@@ -282,12 +283,12 @@ function PhoneShell({
               className={cell}
               style={pill(on)}
             >
-              <Icon name={item.icon} size={25} strokeWidth={1.5} />
+              <PillIcon page={item.href} on={on} />
             </Link>
           );
         })}
         <button type="button" aria-label={t("More")} aria-haspopup="dialog" onClick={openMore} className={cell} style={pill(elsewhere)}>
-          <Icon name="dots" size={26} strokeWidth={2} />
+          <PillIcon page="more" on={elsewhere} />
         </button>
       </nav>
       <BusinessDialog open={more} title={t("More")} onClose={() => setMoreOn(null)}>
