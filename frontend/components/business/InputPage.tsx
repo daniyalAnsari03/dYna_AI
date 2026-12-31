@@ -30,7 +30,7 @@ export default function InputPage({
           {children}
         </div>
       </div>
-      <div className={`max-lg:absolute max-lg:inset-x-4 max-lg:bottom-20 max-lg:z-[5] lg:shrink-0 lg:pb-[30px] lg:pt-1 ${CHAT_SIZE.inputSide}`}>
+      <div className={`m-input-place max-lg:absolute max-lg:inset-x-4 max-lg:bottom-20 max-lg:z-[5] lg:shrink-0 lg:pb-5 lg:pt-1 ${CHAT_SIZE.inputSide}`}>
         <div className={`mx-auto w-full ${CHAT_SIZE.input}`}>{footer}</div>
       </div>
     </div>

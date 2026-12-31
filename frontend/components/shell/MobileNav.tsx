@@ -82,7 +82,7 @@ export default function MobileNav({ active }: { active: MobilePage }) {
   };
 
   return (
-    <nav aria-label="Pages" className="absolute inset-x-7 bottom-6 z-[3] flex h-[46px]">
+    <nav aria-label="Pages" className="m-nav absolute inset-x-7 bottom-6 z-[3] flex h-[46px]">
       {PAGES.map(({ page, label }) => {
         const on = page === active;
         return (

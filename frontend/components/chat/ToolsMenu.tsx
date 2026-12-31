@@ -79,7 +79,10 @@ export default function ToolsMenu({
   const subMotion = useMenuMotion("bottom");
   const connectors = useConnectorSwitches(open);
 
-  useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
+  useEffect(() => {
+    onOpenChange?.(open);
+    return () => onOpenChange?.(false);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     if (!open) return;
@@ -133,7 +136,7 @@ export default function ToolsMenu({
             role="menu"
             {...menuMotion}
             style={{ transformOrigin: "bottom left" }}
-            className="m-pop absolute bottom-[calc(100%+9px)] left-[9px] z-50 w-56 text-[16px]"
+            className="m-pop chat-scrollbar absolute bottom-[calc(100%+9px)] left-[9px] z-50 max-h-[calc(var(--m-visible,100dvh)-130px)] w-56 overflow-y-auto text-[16px]"
           >
             {showConnectors ? (
               <div key="connectors" className="ui-fade-in">

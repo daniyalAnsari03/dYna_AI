@@ -201,7 +201,7 @@ function PhoneShell({
   const list = LISTS[pathname];
 
   return (
-    <div className="m-panel m-page absolute inset-0 overflow-hidden text-[15px]">
+    <div className="m-panel m-page m-above-keyboard absolute inset-0 overflow-hidden text-[15px]">
       <MobileBar>
         {openId !== null || pathname === SHOP_SETTINGS ? (
           <RoundButton icon="back" label={t("Back")} onClick={() => router.push(openId !== null ? CHAT : ACCOUNT)} />
@@ -245,7 +245,7 @@ function PhoneShell({
           </div>
         )}
       </main>
-      <nav aria-label={t("Pages")} className="absolute inset-x-7 bottom-6 z-[3] flex h-[46px]">
+      <nav aria-label={t("Pages")} className="m-nav absolute inset-x-7 bottom-6 z-[3] flex h-[46px]">
         {row.map((item) => {
           const on = pathname === item.href;
           return (

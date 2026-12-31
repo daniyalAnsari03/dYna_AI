@@ -11,6 +11,7 @@ import { openDialog } from "@/lib/businessDialogs";
 import { isPhoto, PHOTO_TYPES, uploadPhoto, uploadSheet, type SentFile } from "@/lib/businessWork";
 import { inApp } from "@/lib/nativeApp";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { useTyping } from "@/lib/useTyping";
 import AiPicker from "@/components/ui/AiPicker";
 import { BOX, BusinessDialog, ErrorLine, IconBox, Row } from "./parts";
 
@@ -33,12 +34,13 @@ export const addsOf = (business: MyBusiness): Action[] => [
 
 type Attached = { key: number; name: string; file: SentFile | null };
 
-/** The round input at the bottom of the overview and of every chat. */
+/** The input at the bottom of the overview and of every chat; its buttons stand as in the normal chat. */
 export default function BusinessInput({
   placeholder,
   adds,
   busy = false,
   autoFocus = false,
+  mode = "home",
   onSend,
 }: {
   placeholder: string;
@@ -46,9 +48,13 @@ export default function BusinessInput({
   /** an answer is being written: typing goes on, sending waits */
   busy?: boolean;
   autoFocus?: boolean;
+  /** "home": no message yet, all buttons are inside; "chat": only Send is */
+  mode?: "home" | "chat";
   onSend: (text: string, files: SentFile[]) => void;
 }) {
   const phone = useIsPhone();
+  const { typing, watch } = useTyping(phone);
+  const home = !phone && mode === "home";
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attached[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +76,7 @@ export default function BusinessInput({
     textarea.style.height = "auto";
     textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
     textarea.style.overflowY = textarea.scrollHeight > 200 ? "auto" : "hidden";
-  }, [text, phone]);
+  }, [text, phone, home]);
 
   const uploading = files.some((item) => item.file === null);
   const ready = (text.trim() !== "" || files.length > 0) && !busy && !uploading;
@@ -99,6 +105,8 @@ export default function BusinessInput({
     setText("");
     setFiles([]);
     setError(null);
+    // the answer needs the room of the keyboard
+    if (phone) box.current?.blur();
   };
 
   const act = (id: Action) => {
@@ -108,10 +116,48 @@ export default function BusinessInput({
     else if (id === "purchase") openDialog({ kind: "new-purchase", person: null });
     else openDialog(id === "import" ? { kind: "import" } : { kind: "form", product: null });
   };
-  const plus = <Icon name="plus" size={phone ? 20 : 18} />;
+  const plus = actions.length > 0 &&
+    (phone ? (
+      <button
+        type="button"
+        aria-label={t("Add")}
+        aria-haspopup="dialog"
+        onClick={() => setAdding(true)}
+        className="ui-focus relative grid size-9 shrink-0 place-items-center rounded-full bg-[var(--m-plus)] after:absolute after:-inset-1"
+      >
+        <Icon name="plus" size={20} />
+      </button>
+    ) : (
+      <PopMenu
+        label={t("Add")}
+        align="start"
+        width={230}
+        gap={12}
+        triggerClassName={`ui-focus relative block shrink-0 rounded-full after:absolute after:-inset-2 ${home ? "" : "ml-1"}`}
+        items={actions.map((action) => ({
+          label: action.label,
+          icon: <Icon name={action.icon} size={17} strokeWidth={1.5} />,
+          onSelect: () => act(action.id),
+        }))}
+      >
+        <Icon name="plus" size={home ? 20 : 18} />
+      </PopMenu>
+    ));
+  const model = <AiPicker chat="business" phone={phone} className={home ? "mr-2" : "mr-3"} />;
+  const sendButton = (
+    <button
+      type="submit"
+      aria-label={t("Send")}
+      disabled={!ready}
+      className="ui-focus relative grid size-9 shrink-0 place-items-center rounded-full bg-btn text-btn-text transition-[background-color,transform] duration-150 ease-out after:absolute after:-inset-1 enabled:hover:bg-btn-hover enabled:active:scale-95 max-lg:bg-m-btn max-lg:text-m-btn-text"
+    >
+      <Icon name="arrowUp" size={phone ? 19 : 18} />
+    </button>
+  );
 
   return (
     <form
+      {...watch}
       className="w-full"
       onSubmit={(event) => {
         event.preventDefault();
@@ -181,37 +227,13 @@ export default function BusinessInput({
         </ul>
       )}
       <div
-        className={`flex min-h-12 items-end border p-[5px] max-lg:gap-3.5 lg:border-input-line lg:bg-input lg:pr-3 ${INPUT_ROUND} ${actions.length > 0 ? "lg:pl-[13px]" : "lg:pl-[18px] max-lg:pl-[17px]"}`}
+        className={`border lg:border-input-line lg:bg-input ${INPUT_ROUND} ${
+          home ? "px-[18px] py-[13px]" : `flex min-h-12 items-center py-[5px] pr-3 max-lg:items-end max-lg:gap-3.5 max-lg:pr-[5px] ${phone && !typing && plus ? "pl-[5px]" : "pl-[18px] max-lg:pl-[17px]"}`
+        }`}
         style={phone ? { background: "var(--m-input)", borderColor: "var(--m-input-line)" } : undefined}
       >
-        {actions.length > 0 &&
-          (phone ? (
-            <button
-              type="button"
-              aria-label={t("Add")}
-              aria-haspopup="dialog"
-              onClick={() => setAdding(true)}
-              className="ui-focus relative grid size-9 shrink-0 place-items-center rounded-full bg-[var(--m-plus)] after:absolute after:-inset-1"
-            >
-              {plus}
-            </button>
-          ) : (
-            <PopMenu
-              label={t("Add")}
-              align="start"
-              width={230}
-              gap={12}
-              triggerClassName="ui-focus mr-2 grid size-9 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-sel"
-              items={actions.map((action) => ({
-                label: action.label,
-                icon: <Icon name={action.icon} size={17} strokeWidth={1.5} />,
-                onSelect: () => act(action.id),
-              }))}
-            >
-              {plus}
-            </PopMenu>
-          ))}
-        <div className="flex min-h-9 min-w-0 flex-1 items-center">
+        {phone && !typing && plus}
+        <div className={home ? "" : "flex min-h-9 min-w-0 flex-1 items-center"}>
           <textarea
             ref={box}
             value={text}
@@ -233,19 +255,27 @@ export default function BusinessInput({
               event.preventDefault();
               void attach(dropped);
             }}
-            className="chat-scrollbar block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-[normal] lg:py-[5px] text-text outline-none placeholder:text-text-secondary placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:opacity-100"
+            className={`chat-scrollbar block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-[normal] ${home ? "min-h-10" : "lg:py-[5px]"} text-text outline-none placeholder:text-text-secondary placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:opacity-100`}
           />
         </div>
-        <AiPicker chat="business" phone={phone} className={phone ? "" : "ml-2"} />
-        <button
-          type="submit"
-          aria-label={t("Send")}
-          disabled={!ready}
-          className="ui-focus relative ml-2 grid size-9 shrink-0 place-items-center rounded-full bg-btn text-btn-text transition-[background-color,transform] duration-150 ease-out after:absolute after:-inset-1 enabled:hover:bg-btn-hover enabled:active:scale-95 max-lg:ml-0 max-lg:bg-m-btn max-lg:text-m-btn-text"
-        >
-          <Icon name="arrowUp" size={phone ? 19 : 18} />
-        </button>
+        {home ? (
+          <div className="flex items-center gap-2">
+            {plus}
+            <span className="flex-1" />
+            {model}
+            {sendButton}
+          </div>
+        ) : (
+          sendButton
+        )}
       </div>
+      {!home && (!phone || typing) && (
+        <div className={`flex items-center gap-2 ${phone ? "ui-fade-in mt-2 min-h-9" : "mt-2.5 min-h-8"}`}>
+          {plus}
+          <span className="flex-1" />
+          {model}
+        </div>
+      )}
       <BusinessDialog open={adding} title={t("Add")} onClose={() => setAdding(false)}>
         <div className={`${BOX} shrink-0`}>
           {actions.map((action) => (

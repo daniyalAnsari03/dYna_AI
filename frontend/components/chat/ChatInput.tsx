@@ -8,6 +8,7 @@ import { INPUT_ROUND } from "./chatSize";
 import PhotoViewer from "./PhotoViewer";
 import ToolsMenu from "./ToolsMenu";
 import type { Photo } from "@/lib/photos";
+import { useTyping } from "@/lib/useTyping";
 
 type ChatInputProps = {
   goal: string;
@@ -60,6 +61,7 @@ export default function ChatInput({
     return true;
   };
   const chatMode = mode === "chat";
+  const { typing, watch } = useTyping(phone, busy || locked);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -106,10 +108,10 @@ export default function ChatInput({
     </button>
   );
 
-  const picker = chooseAi && <AiPicker chat="chat" phone={phone} className={!phone && chatMode ? "mr-2" : ""} />;
+  const picker = chooseAi && <AiPicker chat="chat" phone={phone} className={!phone && !chatMode ? "mr-2" : "mr-3"} />;
 
   const chips = TOOL_OPTIONS.filter((tool) => tools.includes(tool.name)).map((tool) => (
-    <span key={tool.name} className="ui-chip">
+    <span key={tool.name} className="ui-chip !text-[12.5px]">
       <Icon name={tool.icon} size={14} />
       {tool.name}
     </span>
@@ -122,6 +124,16 @@ export default function ChatInput({
     onToggleApproval,
     ...(onAddPhotos ? { onAddPhotos: () => fileRef.current?.click() } : {}),
   };
+
+  const phonePlus = phone && (
+    <ToolsMenu
+      {...menuProps}
+      placement="phone"
+      iconSize={20}
+      triggerClassName="grid size-9 place-items-center bg-[var(--m-plus)]"
+      onOpenChange={onMenuOpenChange}
+    />
+  );
 
   const strip = photos.length > 0 && (
     <div className={`flex flex-wrap gap-2 ${phone ? "mb-2 px-1" : chatMode ? "mb-2.5" : "mb-3"}`}>
@@ -161,6 +173,7 @@ export default function ChatInput({
       onDrop={(event) => {
         if (take(event.dataTransfer.files)) event.preventDefault();
       }}
+      {...watch}
       className="w-full"
     >
       {onAddPhotos && (
@@ -180,31 +193,33 @@ export default function ChatInput({
       <PhotoViewer images={photos} index={shownPhoto} onIndex={setShownPhoto} onClose={() => setShownPhoto(null)} />
       {(phone || chatMode) && strip}
       {phone ? (
-        <div
-          className={`relative flex min-h-12 items-end gap-3.5 border p-[5px] ${INPUT_ROUND}`}
-          style={{ background: "var(--m-input)", borderColor: "var(--m-input-line)" }}
-        >
-          <ToolsMenu
-            {...menuProps}
-            placement="phone"
-            iconSize={20}
-            triggerClassName="grid size-9 place-items-center bg-[var(--m-plus)]"
-            onOpenChange={onMenuOpenChange}
-          />
-          <div className="flex min-h-9 min-w-0 flex-1 items-center">{textarea}</div>
-          {picker}
-          {send}
+        <div className="relative">
+          <div
+            className={`flex min-h-12 items-end gap-3.5 border p-[5px] ${typing ? "pl-[17px]" : ""} ${INPUT_ROUND}`}
+            style={{ background: "var(--m-input)", borderColor: "var(--m-input-line)" }}
+          >
+            {!typing && phonePlus}
+            <div className="flex min-h-9 min-w-0 flex-1 items-center">{textarea}</div>
+            {send}
+          </div>
+          {typing && (
+            <div className="ui-fade-in mt-2 flex items-center justify-between">
+              {phonePlus}
+              {picker}
+            </div>
+          )}
         </div>
       ) : chatMode ? (
         <>
           <div className={`flex min-h-12 items-center border border-input-line bg-input py-[5px] pl-[18px] pr-3 ${INPUT_ROUND}`}>
             {textarea}
-            {picker}
             {send}
           </div>
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-2.5 flex min-h-8 items-center gap-2">
             <ToolsMenu {...menuProps} placement="above" iconSize={18} triggerClassName="mr-1.5 ml-1" />
             {chips}
+            <span className="flex-1" />
+            {picker}
           </div>
         </>
       ) : (

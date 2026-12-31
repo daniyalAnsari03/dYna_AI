@@ -35,7 +35,7 @@ type PhoneChatProps = {
   footer: ReactNode;
 };
 
-/** The empty chat and the open chat on a phone; input and icon row never move. */
+/** The empty chat and the open chat on a phone; the input moves only for the keyboard. */
 export default function PhoneChat({
   inChat,
   live,
@@ -59,7 +59,7 @@ export default function PhoneChat({
   const pair = "ui-focus grid h-11 w-[46px] place-items-center bg-m-round active:opacity-75";
 
   return (
-    <div className="m-page absolute inset-0 overflow-hidden text-[16px]">
+    <div className="m-page m-above-keyboard absolute inset-0 overflow-hidden text-[16px]">
       <div inert={inChat} className="absolute inset-0">
         <div className="absolute inset-x-4 top-[var(--m-top)] flex justify-between">
           <RoundButton icon="menu" label={CHAT_COPY.menu} onClick={openDrawer} />
@@ -157,7 +157,7 @@ export default function PhoneChat({
         )}
       </AnimatePresence>
 
-      <div className="absolute inset-x-4 bottom-20 z-[5]">{footer}</div>
+      <div className="m-input-place absolute inset-x-4 bottom-20 z-[5]">{footer}</div>
       <MobileNav active="chat" />
     </div>
   );

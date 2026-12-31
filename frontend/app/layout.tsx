@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Tinos } from "next/font/google";
 import { KEPT } from "@/oldBrowsers/keep";
 import "./globals.css";
@@ -15,6 +15,9 @@ const tinos = Tinos({
   weight: "400",
   variable: "--font-tinos",
 });
+
+/** The keyboard of a phone makes the page smaller, as in the Android app, so the input stands right above it. */
+export const viewport: Viewport = { width: "device-width", initialScale: 1, interactiveWidget: "resizes-content" };
 
 export const metadata: Metadata = {
   title: "dYna",

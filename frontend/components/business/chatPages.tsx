@@ -205,6 +205,7 @@ function Chat({ id, business }: { id: string; business: MyBusiness }) {
       footer={
         <BusinessInput
           autoFocus
+          mode="chat"
           placeholder={t("Reply")}
           adds={addsOf(business)}
           busy={chat.busy || chat.status === "loading"}

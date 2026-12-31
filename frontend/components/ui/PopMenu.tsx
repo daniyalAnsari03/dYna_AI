@@ -71,6 +71,8 @@ type PopMenuProps = {
   disabled?: boolean;
   /** right before the menu opens, for example to go back to its first step */
   onOpen?: () => void;
+  /** the cursor stays where it is, so the keyboard of a phone stays open */
+  keepFocus?: boolean;
 };
 
 /** A button (usually three dots) that opens a small menu of actions. */
@@ -86,9 +88,10 @@ export default function PopMenu({
   maxHeight,
   disabled = false,
   onOpen,
+  keepFocus = false,
 }: PopMenuProps) {
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{ top: number; left: number; up: boolean } | null>(null);
+  const [position, setPosition] = useState<{ top?: number; bottom?: number; room?: number; left: number; up: boolean } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [finished, setFinished] = useState<string | null>(null);
@@ -129,9 +132,11 @@ export default function PopMenu({
     if (!rect) return;
     const up = rect.bottom + gap + height > window.innerHeight - 8;
     const left = align === "end" ? rect.right - width : rect.left;
+    const room = rect.top - gap - 8;
     setPosition({
       up,
-      top: up ? Math.max(8, rect.top - gap - height) : rect.bottom + gap,
+      // upwards it stands on its button, however high it turns out
+      ...(!up ? { top: rect.bottom + gap } : room >= Math.min(height, 200) ? { bottom: window.innerHeight - rect.top + gap, room } : { top: 8 }),
       left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
     });
   }, [align, gap, height, width]);
@@ -156,7 +161,7 @@ export default function PopMenu({
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
-    const frame = requestAnimationFrame(() =>
+    const frame = requestAnimationFrame(() => keepFocus ||
       menuRef.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus({ preventScroll: true }),
     );
     return () => {
@@ -166,7 +171,7 @@ export default function PopMenu({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, place]);
+  }, [open, place, keepFocus]);
 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Tab") {
@@ -218,12 +223,13 @@ export default function PopMenu({
                 style={{
                   position: "fixed",
                   top: position.top,
+                  bottom: position.bottom,
                   left: position.left,
                   width,
-                  ...(maxHeight === undefined ? {} : { maxHeight }),
+                  ...(maxHeight === undefined && position.room === undefined ? {} : { maxHeight: Math.min(maxHeight ?? Infinity, position.room ?? Infinity) }),
                   transformOrigin: `${position.up ? "bottom" : "top"} ${align === "end" ? "right" : "left"}`,
                 }}
-                className={`ui ui-pop z-[90] ${maxHeight === undefined ? "" : "chat-scrollbar overflow-y-auto overscroll-contain"}`}
+                className={`ui ui-pop z-[90] ${maxHeight === undefined && (position.room === undefined || position.room >= height) ? "" : "chat-scrollbar overflow-y-auto overscroll-contain"}`}
               >
                 {heading && (
                   <p className="px-2.5 pb-1.5 pt-2 text-[12px] text-text-secondary">{heading}</p>

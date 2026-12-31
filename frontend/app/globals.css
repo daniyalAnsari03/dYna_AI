@@ -2553,6 +2553,21 @@ html {
   }
 }
 
+/* A phone while somebody types in a chat (lib/useTyping.ts): the page ends above the keyboard, the icon row is away. */
+@media (width < 64rem) {
+  html[data-typing] .m-above-keyboard {
+    bottom: var(--m-keyboard, 0px);
+  }
+
+  html[data-typing] .m-nav {
+    visibility: hidden;
+  }
+
+  html[data-typing] .m-input-place {
+    bottom: 8px;
+  }
+}
+
 .chat-scrollbar {
   scrollbar-color: var(--border) transparent;
   scrollbar-width: thin;

@@ -1,11 +1,10 @@
 "use client";
 
-import Icon from "./icons";
 import PopMenu from "./PopMenu";
 import { AIS, chooseAi, LEVELS, useAiChoice, type AiChat } from "@/lib/aiChoice";
 import { t, useLanguage } from "@/lib/businessWords";
 
-/** Which AI answers and how much it thinks, beside the send button of both chats. */
+/** Which AI answers and how much it thinks: small plain text in or under the input of both chats. */
 export default function AiPicker({ chat, phone = false, className = "" }: { chat: AiChat; phone?: boolean; className?: string }) {
   const { ai, level } = useAiChoice(chat);
   const language = useLanguage();
@@ -16,13 +15,12 @@ export default function AiPicker({ chat, phone = false, className = "" }: { chat
   return (
     <PopMenu
       label={`AI: ${aiName}, thinking: ${levelName}`}
-      heading="AI"
+      heading="OpenAI models"
       align="end"
       width={240}
-      gap={12}
-      triggerClassName={`ui-focus flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full text-text-secondary transition-colors duration-150 hover:bg-sel hover:text-text data-[open=true]:bg-sel data-[open=true]:text-text ${
-        phone ? "relative -ml-2 -mr-1.5 px-1.5 after:absolute after:-inset-y-1 after:inset-x-0" : "px-2.5 text-[14px]"
-      } ${className}`}
+      gap={8}
+      keepFocus={phone}
+      triggerClassName={`ui-focus relative flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded text-[12.5px] text-text-secondary transition-colors duration-150 after:absolute after:-inset-x-2 after:-inset-y-1.5 hover:text-text data-[open=true]:text-text ${className}`}
       items={[
         ...AIS.map(({ id, label, hint }) => ({
           label,
@@ -40,15 +38,8 @@ export default function AiPicker({ chat, phone = false, className = "" }: { chat
         })),
       ]}
     >
-      {/* on a phone one above the other: the text needs the width */}
-      <span className={phone ? "flex flex-col items-start text-[12px] leading-[15px]" : "contents"}>
-        <span className="text-text">{aiName}</span>
-        <span>{levelName}</span>
-      </span>
-      {/* the narrowest phones need the room for the text */}
-      <span className="max-[374px]:hidden">
-        <Icon name="chevronDown" size={14} />
-      </span>
+      <span className="text-text">{aiName}</span>
+      <span>{levelName}</span>
     </PopMenu>
   );
 }
