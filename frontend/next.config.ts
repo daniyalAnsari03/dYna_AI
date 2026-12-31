@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { oldBrowserRewrites, writeOldBrowsers } from "./oldBrowsers/make";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -15,6 +16,9 @@ const nextConfig: NextConfig = {
       ],
     },
   ],
+  // phones with an old browser part get a second version of the CSS and the scripts; see oldBrowsers/make.ts
+  rewrites: async () => ({ beforeFiles: oldBrowserRewrites, afterFiles: [], fallback: [] }),
+  compiler: { runAfterProductionCompile: writeOldBrowsers },
   turbopack: {
     rules: {
       "*.css": {
