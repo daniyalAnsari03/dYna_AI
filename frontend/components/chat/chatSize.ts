@@ -29,3 +29,6 @@ export const NEW_CHAT_SIZE: PageSize = {
   inputSide: "lg:px-6",
   input: "max-w-[800px]",
 };
+
+/** The small buttons in and under the input: the tools that are on, and the model while the mouse is on it. */
+export const SMALL_BUTTON = "!flex !h-6 !items-center !gap-[5px] !rounded-[9px] !px-2 !py-0 !text-[12.5px]";

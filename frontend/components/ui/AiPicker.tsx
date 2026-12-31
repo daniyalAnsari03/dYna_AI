@@ -1,6 +1,7 @@
 "use client";
 
 import PopMenu from "./PopMenu";
+import { SMALL_BUTTON } from "@/components/chat/chatSize";
 import { AIS, chooseAi, LEVELS, useAiChoice, type AiChat } from "@/lib/aiChoice";
 import { t, useLanguage } from "@/lib/businessWords";
 
@@ -20,7 +21,11 @@ export default function AiPicker({ chat, phone = false, className = "" }: { chat
       width={240}
       gap={8}
       keepFocus={phone}
-      triggerClassName={`ui-focus relative flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded text-[12.5px] text-text-secondary transition-colors duration-150 after:absolute after:-inset-x-2 after:-inset-y-1.5 hover:text-text data-[open=true]:text-text ${className}`}
+      triggerClassName={`ui-focus relative shrink-0 whitespace-nowrap text-text-secondary transition-colors duration-150 after:absolute after:-inset-y-1.5 ${
+        phone
+          ? "flex h-7 items-center gap-1.5 rounded text-[12.5px] after:-inset-x-2 hover:text-text data-[open=true]:text-text"
+          : `${SMALL_BUTTON} after:inset-x-0 hover:bg-sel data-[open=true]:bg-sel`
+      } ${className}`}
       items={[
         ...AIS.map(({ id, label, hint }) => ({
           label,

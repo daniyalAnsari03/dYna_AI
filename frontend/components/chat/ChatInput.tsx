@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import AiPicker from "@/components/ui/AiPicker";
 import Icon from "@/components/ui/icons";
 import { CHAT_COPY, TOOL_OPTIONS, type ToolName } from "./constants";
-import { INPUT_ROUND } from "./chatSize";
+import { INPUT_ROUND, SMALL_BUTTON } from "./chatSize";
 import PhotoViewer from "./PhotoViewer";
 import ToolsMenu from "./ToolsMenu";
 import type { Photo } from "@/lib/photos";
@@ -108,11 +108,11 @@ export default function ChatInput({
     </button>
   );
 
-  const picker = chooseAi && <AiPicker chat="chat" phone={phone} className={!phone && !chatMode ? "mr-2" : "mr-3"} />;
+  const picker = chooseAi && <AiPicker chat="chat" phone={phone} className={phone ? "mr-3" : chatMode ? "mr-1" : ""} />;
 
   const chips = TOOL_OPTIONS.filter((tool) => tools.includes(tool.name)).map((tool) => (
-    <span key={tool.name} className="ui-chip !text-[12.5px]">
-      <Icon name={tool.icon} size={14} />
+    <span key={tool.name} className={`ui-chip ${SMALL_BUTTON}`}>
+      <Icon name={tool.icon} size={12} />
       {tool.name}
     </span>
   ));

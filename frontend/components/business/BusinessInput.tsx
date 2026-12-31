@@ -143,7 +143,7 @@ export default function BusinessInput({
         <Icon name="plus" size={home ? 20 : 18} />
       </PopMenu>
     ));
-  const model = <AiPicker chat="business" phone={phone} className={home ? "mr-2" : "mr-3"} />;
+  const model = <AiPicker chat="business" phone={phone} className={phone ? "mr-3" : home ? "" : "mr-1"} />;
   const sendButton = (
     <button
       type="submit"
