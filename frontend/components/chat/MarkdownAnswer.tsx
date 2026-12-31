@@ -5,6 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { GalleryImage } from "@/lib/sidePanel";
 import { REPLY_SIZE } from "./constants";
+import rehypeBoldHeadings, { apart } from "./rehypeBoldHeadings";
 import rehypeStream from "./rehypeStream";
 import rehypeTableImages from "./rehypeTableImages";
 import rehypeUrduLines, { mostlyUrdu } from "./rehypeUrduLines";
@@ -41,6 +42,15 @@ const answerStyles = `min-w-0 space-y-3 font-sans ${REPLY_SIZE} leading-[1.65] t
       [&_tbody_tr]:border-t [&_tbody_tr]:border-row-line [&_td:first-child]:font-medium
       [&_td]:[overflow-wrap:break-word] [&_td_a]:[overflow-wrap:anywhere]`;
 
+/**
+ * The text replies of dYna Business: paragraphs 16 px apart, the lines of a list 9 px,
+ * and 26 px above a heading, so an answer with several parts is read at a glance.
+ * A line that is only bold is a small heading. Sizes and weights stay the ones above.
+ */
+const businessStyles = `[&>*+*]:mt-4! [&_:is(ul,ol)>li]:mb-0! [&_:is(ul,ol)>li+li]:mt-[9px]! [&_li_:is(ul,ol)]:mt-[9px]!
+      [&>*+:is(h1,h2,h3,h4,h5,h6,[data-heading])]:mt-[26px]! [&>:is(h1,h2,h3,h4,h5,h6)]:text-[16px]! [&>:is(h1,h2,h3,h4,h5,h6)]:font-bold!
+      [&>:is(h1,h2,h3,h4,h5,h6,[data-heading])+*]:mt-2.5! [&>:is(h1,h2,h3,h4,h5,h6,[data-heading])]:mb-0!`;
+
 /** A cell of images in a table of the reply (rehypeTableImages). */
 function TableImage({ images, index, count }: { images: string; index: number | string; count: number | string }) {
   const gallery = useMemo(
@@ -67,16 +77,17 @@ const webOnly = (url: string) => (/^https?:\/\//i.test(url) ? url : "");
 /**
  * A formatted reply. `stream` writes it softly, a few words at a time. `file`
  * shows a saved Markdown file: only web links, and no image loads by itself.
+ * `business` is the layout of the text replies in dYna Business.
  */
-function MarkdownAnswer({ content, stream = false, file = false }: { content: string; stream?: boolean; file?: boolean }) {
+function MarkdownAnswer({ content, stream = false, file = false, business = false }: { content: string; stream?: boolean; file?: boolean; business?: boolean }) {
   const right = file && mostlyUrdu(content);
   const images = useMemo(() => (file ? [] : imagesOf(content)), [content, file]);
   return (
     <AnswerImages.Provider value={images}>
-    <div dir={right ? "rtl" : undefined} className={`${answerStyles} ${right ? fromRight : ""} ${file ? "[&_:is(p,li,h1,h2,h3,h4,h5,h6,td,th)]:[unicode-bidi:plaintext]" : urduLines}`}>
+    <div dir={right ? "rtl" : undefined} className={`${answerStyles} ${business ? businessStyles : ""} ${right ? fromRight : ""} ${file ? "[&_:is(p,li,h1,h2,h3,h4,h5,h6,td,th)]:[unicode-bidi:plaintext]" : urduLines}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={file ? [rehypeTableImages] : stream ? [rehypeTableImages, rehypeUrduLines, rehypeStream] : [rehypeTableImages, rehypeUrduLines]}
+        rehypePlugins={file ? [rehypeTableImages] : [rehypeTableImages, rehypeUrduLines, ...(business ? [rehypeBoldHeadings] : []), ...(stream ? [rehypeStream] : [])]}
         {...(file ? { urlTransform: webOnly } : {})}
         components={{
           ...imageButton,
@@ -101,7 +112,7 @@ function MarkdownAnswer({ content, stream = false, file = false }: { content: st
           ),
         }}
       >
-        {content}
+        {business ? apart(content) : content}
       </ReactMarkdown>
     </div>
     </AnswerImages.Provider>

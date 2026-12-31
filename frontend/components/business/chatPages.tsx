@@ -238,7 +238,7 @@ export function Answer({ chatId, turn }: { chatId: string; turn: Turn }) {
           </span>
         </p>
       ) : (
-        turn.text !== "" && <StreamedText content={turn.text} animate={turn.fresh} />
+        turn.text !== "" && <StreamedText content={turn.text} animate={turn.fresh} business />
       )}
     </>
   );

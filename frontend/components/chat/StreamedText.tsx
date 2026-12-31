@@ -8,12 +8,14 @@ import { PIECE_FADE_SECONDS } from "./rehypeStream";
 type StreamedTextProps = {
   content: string;
   animate: boolean;
+  /** the layout of the text replies in dYna Business */
+  business?: boolean;
   /** called once, when the last words are fully visible */
   onSettled?: () => void;
 };
 
 /** One reply text; a live one is written softly, an old one is just there. */
-export default function StreamedText({ content, animate, onSettled }: StreamedTextProps) {
+export default function StreamedText({ content, animate, business, onSettled }: StreamedTextProps) {
   const reducedMotion = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const settledRef = useRef(onSettled);
@@ -46,7 +48,7 @@ export default function StreamedText({ content, animate, onSettled }: StreamedTe
 
   return (
     <div ref={rootRef} className="min-w-0" data-streaming={streaming ? "" : undefined}>
-      <MarkdownAnswer content={content} stream={streaming} />
+      <MarkdownAnswer content={content} stream={streaming} business={business} />
     </div>
   );
 }
