@@ -70,7 +70,7 @@ export default function PhoneChat({
             <div className="-my-1">
               <DynaMark size={62} intro />
             </div>
-            <Greeting className="mt-3.5 flex min-h-[51px] items-center px-5 text-[34px]" />
+            <Greeting className="mt-3.5 flex min-h-[51px] items-center px-5 text-[32px]" />
           </div>
           </div>
         </div>

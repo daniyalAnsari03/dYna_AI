@@ -9,7 +9,7 @@ export default function EmptyState() {
       <div className="-my-[9px]">
         <DynaMark size={130} intro />
       </div>
-      <Greeting className="mt-6 flex min-h-[66px] items-center text-[48px]" />
+      <Greeting className="mt-6 flex min-h-[66px] items-center text-[38px]" />
     </div>
   );
 }
