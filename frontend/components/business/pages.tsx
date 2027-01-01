@@ -102,7 +102,7 @@ function Overview({ business }: { business: MyBusiness }) {
       }
     >
       <div>
-        <h1 className={TITLE}>{half === null ? " " : <DynaWords>{homeLine(half, businessName(business))}</DynaWords>}</h1>
+        <h1 className={`${TITLE} font-serif-thin!`}>{half === null ? " " : <DynaWords>{homeLine(half, businessName(business))}</DynaWords>}</h1>
         <p className="mt-1 text-text-secondary">{dayText(new Date())}</p>
       </div>
       <ErrorLine>{error}</ErrorLine>

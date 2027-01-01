@@ -3,6 +3,14 @@
 @source not "../tests/oldBrowsers.test.ts";
 @import "./business-delivery.css";
 
+/* Tinos (Google Fonts, SIL Open Font License 1.1, openfontlicense.org) with thinner strokes; the same widths and places. Letters it does not have come from Tinos. */
+@font-face {
+  font-family: "dYna Thin";
+  src: url("./fonts/tinos-thin.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
 /*
  * Theme tokens of the approved dYna design (docs/ui-final). :root is the dark
  * theme; [data-theme="light"] overrides it. Dark is the default. Orange is
@@ -392,6 +400,8 @@
   --color-selected-row-text: var(--selected-row-text);
   --font-sans: var(--font-inter), Inter, system-ui, sans-serif;
   --font-serif: var(--font-tinos), "Liberation Serif", "Times New Roman", serif;
+  /* only the greeting of both chats and the line of the Business Home page */
+  --font-serif-thin: "dYna Thin", var(--font-tinos), "Liberation Serif", "Times New Roman", serif;
   --font-mono: ui-monospace, Menlo, Consolas, monospace;
 }
 

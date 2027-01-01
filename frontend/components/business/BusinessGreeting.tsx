@@ -29,7 +29,7 @@ export default function BusinessGreeting({ name }: { name: string }) {
   return (
     <div className="flex items-center justify-center gap-3 max-lg:gap-2">
       <PetalMark size={phone ? 48 : 58} motion={now} />
-      <h1 className="min-w-0 text-balance font-serif [overflow-wrap:anywhere] text-[40px] leading-[1.15] max-lg:text-[32px]">
+      <h1 className="min-w-0 text-balance font-serif-thin [overflow-wrap:anywhere] text-[40px] leading-[1.15] max-lg:text-[32px]">
         <span key={line} className="ui-fade-in inline-block">
           <DynaWords>{line === null ? " " : withName(line, name)}</DynaWords>
         </span>
