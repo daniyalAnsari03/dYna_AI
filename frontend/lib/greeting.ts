@@ -20,11 +20,15 @@ const SLOTS: readonly Slot[] = [
   { from: 22, lines: ["Night, {}", "Day well done", "Lights low"] },
 ];
 
+/** Every Friday from 1 to 7 pm, instead of the line of that time. */
+const FRIDAY = { day: 5, from: 13, to: 19, line: "Happy Friday, {}" };
+
 /** The number of this day on the clock of the device. */
 const dayOf = (now: Date) => Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
 
 /** The line of this moment, with {} where the name belongs. */
 export function chatLine(now: Date): string {
+  if (now.getDay() === FRIDAY.day && now.getHours() >= FRIDAY.from && now.getHours() < FRIDAY.to) return FRIDAY.line;
   const slot = SLOTS.filter(({ from }) => now.getHours() >= from).pop()!;
   return slot.lines[dayOf(now) % 3]!;
 }
