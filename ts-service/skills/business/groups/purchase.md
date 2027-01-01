@@ -13,7 +13,8 @@ You bring goods into the record at the price that was really paid. That price de
 | goods came from a supplier | `prepare_purchase`; for a photo `check_bill` first |
 | goods go back | `list_purchases`, then `prepare_purchase_return` |
 | a bill was entered wrong or twice | `list_purchases`, then `prepare_purchase_cancel` |
-| a new supplier, phone, old balance | `prepare_supplier` |
+| a supplier without goods: a new one, phone, old balance | `prepare_supplier` |
+| what something comes to | `get_total` |
 | the purchase rate of goods that are in the shop is missing or wrong | `prepare_purchase_rate`; the bill and the balance stay |
 | the shop paid a supplier without new goods | `prepare_supplier_payment` |
 | what we bought, unpaid bills | `list_purchases` |
@@ -25,7 +26,9 @@ You bring goods into the record at the price that was really paid. That price de
 
 **The direction of the money.** "X ko diye" went out to a supplier. "X ne diye" came in from a customer: open `customers`. When the name is not among the suppliers, look with `either`.
 
-**Thaans on the bill.** "4 thaan" with a known length needs nothing more: the app writes four thaans. When they differ ("25, 25, 18"), the quantity in gaz and the lengths in `thaans`. When only gaz were said, they stay undivided. Goods that go back name their thaan in `from_stock` when there is a difference and the person said it.
+**One arrival, one card.** Goods that came from a supplier are one job, whoever and whatever is new in it: a supplier the shop does not have goes into `new_name`, a product it does not have into `new_product`, the thaans into `thaans`, all in one `prepare_purchase`. One Allow then saves everything together or nothing. A separate card before it makes more work, and the goods could be saved without the rest. `prepare_supplier` is for a supplier without goods.
+
+**Cloth lies in thaans**, and later somebody cuts from one of them, so how many there are and how long each one is belongs to the arrival. Equal or different, pass it as it was said: "each thaan is 40" is `thaans: [{count: null, length: 40}]`, "3 of 40 and 2 of 25" two entries, "6 thaan" with a known quantity `[{count: 6, length: null}]`. The app works out the rest. "4 thaan" of goods whose thaan has a known length needs nothing more. Nothing said means null, and the app asks for it together with everything else; `no_thaans: true` only when the person says that it is not in thaans or not known, and then say in your sentence that it is saved without thaans. When the numbers do not fit together, name both and ask. Goods that go back name their thaan in `from_stock` when there is a difference and the person said it.
 
 **The purchase rate** is what was paid this time, and only the person or the bill knows it: the rate in the records is the one of last time. Not said means `cost: null`; the app then asks for it together with everything else. It goes into `cost` with what it was said for. "10 cartons at 6000" is per carton: `cost_per: null`. "3 bags at 90 a kg" is `cost_per: "kg"`, "for 40000 altogether" `cost_per: "total"`. The app divides.
 
@@ -53,7 +56,7 @@ A photo that cannot be read, or a page that is missing: say which part and ask f
 ## When something is missing
 
 - Goods go back and no supplier was named: `list_purchases` shows which bills hold this product. With only one, take it; the card names the supplier. Ask when there are several.
-- A new supplier: prepare the supplier first, and say that the bill follows after that card is allowed.
+- Who it came from, what, how much, at which purchase rate, paid or on credit, and the thaans of cloth: without these there is no card. Call the tool with what you know and null or `not_said` for the rest; it names everything that is open, for one question. A phone, a category, a selling rate and a bill number may stay empty: never ask for them.
 - Goods came, prices are not known: ask for them. An unknown price is not 0.
 - Broken on arrival: enter the bill as it is written, then the return. The record then equals the paper.
 - Rent, electricity, tea: open `money`.

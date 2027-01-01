@@ -1,6 +1,6 @@
 import { emptyCard, orDash, type Card, type Cell } from "./cards.js";
 import type { CustomerInput, CustomerPaymentInput, SaleCancelInput, SaleInput, SaleReturnInput } from "./inputs.js";
-import { problem, type Problem } from "./problems.js";
+import { isProblem, problem, type Problem } from "./problems.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundMoney, roundQty } from "./rules/money.js";
 import { countText, rateText, type RateKind } from "./rules/lineText.js";
 import { noRate, otherKind, rateFixed, rateFor, type Sold } from "./rules/rates.js";
@@ -40,6 +40,34 @@ export const customerOf = async (desk: Desk, id: string): Promise<Customer | nul
   const person = await orNull(desk.shop.person(id));
   return person?.kind === "customer" ? person : null;
 };
+
+/** Who the card is for; `fresh` is somebody who is added together with it and has no id yet. */
+export type Party = Customer & { fresh?: { name: string; phone: string | null } };
+/**
+ * The person of a card by id, or by the name of somebody new. A name that is there already is that person, so nobody is
+ * added twice; a similar one is a warning on the card.
+ */
+export async function partyOf(desk: Desk, kind: "customer" | "supplier", input: { person_id: string | null; new_name?: string | null; new_phone?: string | null }): Promise<{ party: Party | null; near: string[] } | Problem> {
+  if (input.person_id !== null) {
+    const person = await orNull(desk.shop.person(input.person_id));
+    return { party: person?.kind === kind ? person : null, near: [] };
+  }
+  const name = squash(input.new_name ?? "").slice(0, 80).trim();
+  if (name === "") return { party: null, near: [] };
+  const { rows } = await desk.shop.findPeople(kind, name, 5);
+  const same = rows.filter((row) => row.name.toLowerCase() === name.toLowerCase());
+  if (same.length > 1) return problem("which_person", `There are ${same.length} ${kind}s with the name ${name}.`, "Ask which one, with the area or the phone, and send the person_id.");
+  if (same[0] !== undefined) return { party: same[0], near: [] };
+  const phone = clean(input.new_phone ?? null, 30);
+  return {
+    party: { id: "", kind, name, phone, area: null, credit_limit: null, balance: 0, rev: 1, fresh: { name, phone } },
+    near: [...rows.filter((other) => other.match >= 0.8).map((other) => `A ${kind} with a similar name is already there: ${[other.name, other.area, other.phone].filter((part) => part !== null).join(", ")}.`), ...phoneWarning(phone)],
+  };
+}
+/** The line that says who is added with this card. */
+export const newPersonLine = (kind: "customer" | "supplier", { name, phone }: { name: string; phone: string | null }) => ({ label: `New ${kind}`, value: [name, phone].filter((part) => part !== null).join(", ") });
+/** What the card saves about its person. */
+export const partyPayload = (party: Party | null) => ({ person_id: party === null || party.fresh !== undefined ? null : party.id, ...(party?.fresh === undefined ? {} : { new_person: party.fresh }) });
 
 export const moved = (from: number, to: number, currency: string): Cell => {
   const [before, after] = [balanceText(from, currency), balanceText(to, currency)];
@@ -276,15 +304,18 @@ export async function priced(input: Pick<SaleInput, "of_order" | "items" | "sets
 export async function sale(input: SaleInput, desk: Desk, standalone = false): Promise<WorkedOut | Problem> {
   const { currency } = desk;
   if (!isDay(input.date) || (input.due_on !== null && !isDay(input.due_on))) return NO_DAY;
-  const buyer = input.person_id === null ? null : await customerOf(desk, input.person_id);
+  const who = await partyOf(desk, "customer", input);
+  if (isProblem(who)) return who;
+  const buyer = who.party;
   if (input.person_id !== null && buyer === null) return NO_PERSON;
   const card = emptyCard("Save this sale?", buyer?.name ?? null);
+  card.warnings.push(...who.near);
   const ready = await priced(input, buyer, desk, card, true);
   if ("problem" in ready) return ready;
   const { lines, leaving, rates, shelf, kind } = ready;
   // null says "compared, no order fits"; the database compares once more when it saves
   let separate: string | null | undefined;
-  if (standalone && buyer !== null) {
+  if (standalone && buyer !== null && buyer.fresh === undefined) {
     separate = null;
     const match = await desk.shop.deliveryMatch(null, buyer.id, leaving.map(({ product, base }) => ({ id: product.id, base_qty: base })), input.date);
     if (match.stamp) {
@@ -333,6 +364,7 @@ export async function sale(input: SaleInput, desk: Desk, standalone = false): Pr
 
   const shares = spread(billDiscount, lines.map((line) => line.total));
   if (buyer === null) card.lines.push({ label: "Customer", value: "Without a name" });
+  if (buyer?.fresh !== undefined) card.lines.push(newPersonLine("customer", buyer.fresh));
   card.lines.push({ label: "Day", value: shortDay(input.date) });
   if (rates !== null) card.lines.push({ label: "Special prices", value: rates });
   if (billDiscount > 0) card.lines.push({ label: "Before discount", value: money(subtotal, currency) }, { label: "Discount on the bill", value: money(billDiscount, currency) });
@@ -346,7 +378,7 @@ export async function sale(input: SaleInput, desk: Desk, standalone = false): Pr
       card.warnings.push(`${buyer.name} will have to pay ${money(after, currency)}. The credit limit is ${money(buyer.credit_limit, currency)}.`);
     }
   }
-  if (buyer !== null) {
+  if (buyer !== null && buyer.fresh === undefined) {
     // written twice by mistake: named customers rarely buy for the same amount twice on one day
     const { rows } = await desk.shop.sales({ from: input.date, to: input.date, person: buyer.id, state: "all", limit: 50, offset: 0 });
     const twice = rows.find((row) => row.kind === "sale" && !row.cancelled && row.total === total);
@@ -364,7 +396,7 @@ export async function sale(input: SaleInput, desk: Desk, standalone = false): Pr
 
   return {
     payload: {
-      person_id: buyer?.id ?? null, balance: buyer?.balance ?? null, person_rev: buyer?.rev ?? null,
+      ...partyPayload(buyer), balance: buyer?.balance ?? null, person_rev: buyer?.rev ?? null,
       date: input.date, price_kind: kind,
       ...(separate === undefined ? {} : { separate_from: separate }),
       items: lines.map((line, i) => ({

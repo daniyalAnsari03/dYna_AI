@@ -13,7 +13,7 @@ import type { Inputs } from "../inputs.js";
 import { choiceOf, kindsIn, lookAgain, thaansSaid } from "../said.js";
 import { orNull } from "../salesWork.js";
 import { customerDetails, orderDetails, saleDetails } from "../details.js";
-import { NOTHING_SAVED, ALL, BOOKS, fromStock, HEADS, maybeMoney, method, methodOrCash, money, note, page, payment, per, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
+import { newPersonFields, NOTHING_SAVED, ALL, BOOKS, fromStock, HEADS, maybeMoney, method, methodOrCash, money, note, page, payment, per, personId, productId, qty, range, SELLERS, unit } from "./fields.js";
 import { savedCount, savedRate } from "../rules/lineText.js";
 import { givenForModel, givenTable, awayText } from "../givenWork.js";
 import { eachSize, itemsBesideSets, SELL_SIZES, ALL_SIZES, soldSets, withSets } from "./goods.js";
@@ -217,11 +217,11 @@ export const prepareSale = defineTool({
     "Use it when goods leave the shop now, also when they were in a price offer that the customer accepted. " +
     "Do not use it when only a price for later is said and nothing left the shop (the stock specialist sets it), for an order that is delivered later (prepare_order) or for a price offer (prepare_quotation). " +
     "Call find_product for every product first, and find_person when a customer is named. " +
-    "Without a name and fully paid, person_id is null; on credit a customer is needed. " +
+    "Without a name and fully paid, person_id is null; on credit a customer is needed. A customer who is not in the shop yet goes on this same card with new_name. " +
     "Goods that came at two purchase rates or lie in different thaans need the choice of the person in from_stock; the app asks for it. " +
     "It returns the total, the balance of the customer after it, warnings about stock and credit limit, and needs_an_ok when the owner or a manager has to allow it: a low price, or credit above the limit of the customer when a salesman sells.",
   input: {
-    person_id: Id.nullable().describe("The customer from find_person; null only for a fully paid sale without a name."),
+    person_id: Id.nullable().describe("The customer from find_person; null for a new one, and for a fully paid sale without a name."), ...newPersonFields("customer"),
     separate_sale: z.boolean().nullable().describe("true only when the person said that this is a new sale beside their open order with the same goods; otherwise null."),
     from_quotation: fromQuotation, price_kind: sellKind,
     items: saleItems,
@@ -238,7 +238,7 @@ export const prepareSale = defineTool({
     say: "sold 5 blue mugs to Example Store wholesale, 1000 received, rest on credit",
     words: { customer: "Example Store", goods: "5 blue mugs", price_kind: "wholesale", payment: "1000 received, rest on credit" },
     input: {
-      person_id: C, separate_sale: null, from_quotation: null, price_kind: "wholesale", items: [{ product_id: P, qty: 5, unit: "piece", price: null, price_per: null, discount: null, from_stock: null }],
+      person_id: C, new_name: null, new_phone: null, separate_sale: null, from_quotation: null, price_kind: "wholesale", items: [{ product_id: P, qty: 5, unit: "piece", price: null, price_per: null, discount: null, from_stock: null }],
       bill_discount: null, payment: "part", paid: 1000, paid_percent: null, method: "cash", due_on: null, date: "2026-01-15", note: null,
     },
   },
@@ -255,7 +255,7 @@ export const prepareSale = defineTool({
     example: {
       say: "1 set of the black example suit sold, retail, paid", words: { goods: "black example suit", price_kind: "retail", payment: "paid" },
       input: {
-        person_id: null, separate_sale: null, from_quotation: null, price_kind: "retail", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 1, price: null }],
+        person_id: null, new_name: null, new_phone: null, separate_sale: null, from_quotation: null, price_kind: "retail", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 1, price: null }],
         bill_discount: null, payment: "in_full", paid: null, paid_percent: null, method: "cash", due_on: null, date: "2026-01-15", note: null,
       },
     },
@@ -684,10 +684,10 @@ export const prepareOrder = defineTool({
     `Prepares a card for an order that is delivered later. Stock and balance do not change yet. ${NOTHING_SAVED}` +
     "Use it whenever somebody says order: 'X ka 10 carton ka order hai' is a NEW order, not a question about old ones. Also when a customer wants goods on another day. " +
     "Do not use it when the goods leave now (prepare_sale), and not for a price in writing (prepare_quotation). " +
-    "Call find_person and find_product first. An order always needs a customer. " +
+    "Call find_person and find_product first. An order always needs a customer; one who is not in the shop yet goes on this same card with new_name. " +
     "It returns the total and warns when the stock, less what other open orders hold, would not be enough.",
   input: {
-    person_id: personId, from_quotation: fromQuotation, price_kind: priceKind, items: laterItems,
+    person_id: Id.nullable().describe("The customer from find_person; null for a new one, and when nobody named the customer."), ...newPersonFields("customer"), from_quotation: fromQuotation, price_kind: priceKind, items: laterItems,
     wanted, deliver_on: Day.nullable().describe("With wanted day: the day the goods are wanted as YYYY-MM-DD. Otherwise null."),
     note,
   },
@@ -695,7 +695,7 @@ export const prepareOrder = defineTool({
   example: {
     say: "Example Store wants 2 cartons of blue mugs on Friday, wholesale",
     words: { customer: "Example Store", goods: "2 cartons of blue mugs", price_kind: "wholesale", day: "on Friday" },
-    input: { person_id: C, from_quotation: null, price_kind: "wholesale", items: [{ product_id: P, qty: 2, unit: "carton", price: null, price_per: null, discount: null }], wanted: "day", deliver_on: "2026-01-16", note: null },
+    input: { person_id: C, new_name: null, new_phone: null, from_quotation: null, price_kind: "wholesale", items: [{ product_id: P, qty: 2, unit: "carton", price: null, price_per: null, discount: null }], wanted: "day", deliver_on: "2026-01-16", note: null },
   },
   busy: "Making the card",
   card: "order",
@@ -704,7 +704,7 @@ export const prepareOrder = defineTool({
     text: SELL_SIZES, input: { items: itemsBesideSets("is ordered"), sets: soldSets },
     example: {
       say: "Example Store wants 2 sets of the black example suit on Friday, wholesale", words: { customer: "Example Store", goods: "black example suit", price_kind: "wholesale", day: "on Friday" },
-      input: { person_id: C, from_quotation: null, price_kind: "wholesale", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 2, price: null }], wanted: "day", deliver_on: "2026-01-16", note: null },
+      input: { person_id: C, new_name: null, new_phone: null, from_quotation: null, price_kind: "wholesale", items: [], sets: [{ set_id: "00000000-0000-4000-8000-000000000008", colour: "Black", qty: 2, price: null }], wanted: "day", deliver_on: "2026-01-16", note: null },
     },
   },
 });
@@ -787,10 +787,10 @@ export const prepareQuotation = defineTool({
     `Prepares a card for a quotation, a price offer in writing. It does not touch stock or balance. ${NOTHING_SAVED}` +
     "Use it when a customer asks what something would cost and wants it in writing. " +
     "Do not use it for one price in the chat; find_product answers that. " +
-    "Call find_product first, and find_person when a customer is named. " +
+    "Call find_product first, and find_person when a customer is named; one who is not in the shop yet goes on this same card with new_name. " +
     "It returns the total of the offer; after Allow make_bill_pdf makes its paper.",
   input: {
-    person_id: Id.nullable().describe("The customer from find_person; null for an offer without a name."),
+    person_id: Id.nullable().describe("The customer from find_person; null for a new one, and for an offer without a name."), ...newPersonFields("customer"),
     price_kind: priceKind, items: laterItems,
     valid_until: Day.nullable().describe("The last day of the offer; null when none was said."),
     note,
@@ -798,7 +798,7 @@ export const prepareQuotation = defineTool({
   roles: SELLERS, sections: ["quotations"], step: 6,
   example: {
     say: "make a wholesale offer for 100 blue mugs", words: { goods: "100 blue mugs", price_kind: "wholesale" },
-    input: { person_id: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, price_per: null, discount: null }], valid_until: null, note: null },
+    input: { person_id: null, new_name: null, new_phone: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, price_per: null, discount: null }], valid_until: null, note: null },
   },
   busy: "Making the card",
   card: "quotation",
@@ -807,7 +807,7 @@ export const prepareQuotation = defineTool({
     text: SELL_SIZES, input: { items: itemsBesideSets("is offered"), sets: soldSets },
     example: {
       say: "make a wholesale offer for 100 blue mugs", words: { goods: "100 blue mugs", price_kind: "wholesale" },
-      input: { person_id: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, price_per: null, discount: null }], sets: null, valid_until: null, note: null },
+      input: { person_id: null, new_name: null, new_phone: null, price_kind: "wholesale", items: [{ product_id: P, qty: 100, unit: "piece", price: null, price_per: null, discount: null }], sets: null, valid_until: null, note: null },
     },
   },
 });

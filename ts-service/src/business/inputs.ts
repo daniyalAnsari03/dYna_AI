@@ -103,6 +103,8 @@ export type SaleInput = {
   /** A separate purchase, explicitly confirmed after seeing a matching order. */
   separate?: boolean;
   person_id: string | null;
+  /** somebody who is not in the shop yet, added with this card; used when person_id is null */
+  new_name?: string | null; new_phone?: string | null;
   price_kind: "retail" | "wholesale";
   items: {
     product_id: string; qty: number; unit: string; price: number | null; price_per?: Per; discount: number | null;
@@ -151,7 +153,9 @@ export type SaleCancelInput = { sale_no: number; reason: string; date: string };
 export type CustomerPaymentInput = { person_id: string; amount: number; method: Method; date: string; note: string | null };
 export type SupplierInput = { person_id: string | null; name: string; phone: string | null; opening_balance: number | null; date: string };
 export type PurchaseInput = {
-  person_id: string;
+  person_id: string | null;
+  /** a supplier who is not in the shop yet, added with this bill; used when person_id is null */
+  new_name?: string | null; new_phone?: string | null;
   /** the number on the supplier's paper */
   bill_no: string | null;
   date: string;
@@ -166,6 +170,10 @@ export type PurchaseInput = {
     qty: number; unit: string; cost: number; cost_per?: Per; discount: number | null; expiry: string | null;
     /** how long each thaan is; null when only the whole quantity was said */
     thaans?: number[] | null;
+    /** the thaans as they were said, several of one length together; what is null follows from the rest. Used in place of thaans */
+    rolls?: { count: number | null; length: number | null }[] | null;
+    /** with rolls: the rest of the goods lies in no thaan; without: none of it does */
+    loose?: boolean;
   }[];
   extra_cost: number | null;
   tax: number | null;
@@ -197,8 +205,8 @@ export type MoneyMoveInput = { from_id: string; to_id: string; amount: number; d
 export type OwnerMoneyInput = { kind: "in" | "out"; amount: number; method: Method; date: string; note: string | null };
 /** cash: the day closing; another method: the balance as the bank or the wallet shows it */
 export type DayClosingInput = { method: Method; date: string; counted: number; note: string | null };
-export type OrderInput = Pick<SaleInput, "price_kind" | "items" | "sets" | "date" | "note"> & { person_id: string; deliver_on: string | null };
-export type QuotationInput = Pick<SaleInput, "person_id" | "price_kind" | "items" | "sets" | "date" | "note"> & { valid_until: string | null };
+export type OrderInput = Pick<SaleInput, "person_id" | "new_name" | "new_phone" | "price_kind" | "items" | "sets" | "date" | "note"> & { deliver_on: string | null };
+export type QuotationInput = Pick<SaleInput, "person_id" | "new_name" | "new_phone" | "price_kind" | "items" | "sets" | "date" | "note"> & { valid_until: string | null };
 export type OrderStatusInput = {
   order_no: number; status: "delivered" | "cancelled";
   price_kind?: "retail" | "wholesale" | null;

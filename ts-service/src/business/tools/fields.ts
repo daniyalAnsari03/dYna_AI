@@ -12,6 +12,11 @@ export const SELLERS: readonly Role[] = ["owner", "manager", "salesman"];
 
 export const productId = Id.describe("The product_id of an answer of find_product or list_products in this chat. Never invent one.");
 export const personId = Id.describe("The person_id of an answer of find_person in this chat. Never invent one.");
+/** Somebody who is not in the shop yet: saved together with the card, not before it. */
+export const newPersonFields = (who: "customer" | "supplier") => ({
+  new_name: z.string().min(1).max(80).nullable().describe(`Only when person_id is null because find_person found nobody: the name of the new ${who} as it was said. The same card adds the ${who}, so no card of its own is needed. null when no name was said or the person is found.`),
+  new_phone: z.string().max(30).nullable().describe(`The phone of the new ${who} when it was said; otherwise null, and do not ask for it.`),
+});
 export const unit = z.string().min(1).max(30).describe("A unit of this product as find_product names it, for example piece, dozen or carton.");
 export const qty = Qty.describe("How many of the unit named beside it. Never convert to another unit yourself; the app does that.");
 export const note = z.string().max(300).nullable().describe("Only what the person asked to note down; null when nothing was.");

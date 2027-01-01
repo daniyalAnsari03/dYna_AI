@@ -106,7 +106,7 @@ const pieces = (text: string) => text.split(/[,;\n،]|(?<![\p{L}])(?:or|aur|and|
 export async function otherPiece(run: Run, tool: string, input: unknown): Promise<Problem | null> {
   if (!tool.startsWith("prepare_")) return null;
   const given = input as Record<string, unknown>, id = given.person_id ?? given.employee_id;
-  if (typeof id !== "string" && !(tool === "prepare_sale" && given.person_id === null)) return null;
+  if (typeof id !== "string" && !(tool === "prepare_sale" && given.person_id === null && (given.new_name ?? null) === null)) return null;
   const { numbers, goods } = marksOf(run, given);
   const all = pieces(run.said);
   if (numbers.length + goods.length === 0) return null;

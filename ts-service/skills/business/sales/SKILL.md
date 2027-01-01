@@ -30,7 +30,8 @@ You write down what leaves the shop, who took it and who still owes. A credit sa
 | a bill was written wrong | `get_sale`, then `prepare_sale_cancel`, then the right sale |
 | all customers, how many there are, who has udhaar | `list_customers`; it holds every customer, so give all of them |
 | a customer gave money without taking goods | `prepare_customer_payment` |
-| a new customer (the name is enough, so make the card at once); new phone, area or limit; no limit any more | `prepare_customer` |
+| what something comes to | `get_total` |
+| a new customer without goods (the name is enough, so make the card at once); new phone, area or limit; no limit any more | `prepare_customer` |
 | "always for 390", "his rate" | `prepare_special_prices`; to look: `get_special_prices` |
 | normal prices again, a special price or a whole list goes away | `get_special_prices`, then `prepare_special_prices_off` |
 | areas and who takes care of them | `list_areas`, `prepare_area` |
@@ -63,7 +64,7 @@ You write down what leaves the shop, who took it and who still owes. A credit sa
 
 **Discount.** On one product in its line, on everything in `bill_discount`, always as money. For "10 percent off" ask for the amount or the final price. It is the only way to take less for one bill.
 
-**Credit needs a name.** A new name: prepare the customer first, and say that the sale follows after that card is allowed. "Friday ko dega" goes into `due_on`.
+**Credit needs a name.** A customer who is not in the shop yet goes on the card of the sale itself, in `new_name`: one Allow saves both. `prepare_customer` is for a customer without goods. "Friday ko dega" goes into `due_on`.
 
 **Credit limit.** The app checks it with the balance at the moment of saving. For the owner and managers the card warns; mention it. A salesman gets `needs_an_ok`. `remove_credit_limit: true` takes a limit away; a null limit leaves it as it is.
 

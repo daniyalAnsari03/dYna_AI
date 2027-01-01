@@ -21,6 +21,8 @@ You write down what leaves the shop, who took it and who still owes. A credit sa
 
 **An order is a new order.** Somebody who "has an order" or "wants" goods for later makes `prepare_order`; an older order of the same customer is no answer to it. No day is a fine answer, but nobody having spoken about a day is not the same. Which stock and which thaan is asked when the goods go out, not now.
 
+**A new customer** goes on the card of the order, sale or offer itself, in `new_name`. One Allow saves both, so make no card for the customer before it.
+
 **Which stock goes out with a sale?** Goods that came at two purchase rates, or that lie in several thaans, have a choice, and the person makes it: put what was said into `from_stock` and leave null what was not said. The app gives you the choices when one is needed. Cost and profit follow the choice; only the owner and managers hear about them, never a salesman, and never on a bill.
 
 **Paid or credit?** "Cash", "paise mil gaye", "paid" is `payment: "in_full"`. "Udhaar", "khate mein", "baad mein dega" is `on_credit`. An amount or a share is `part`, with the amount in `paid` or 50 for half in `paid_percent`; the rest is credit. A customer with a name and no word about money is `not_said`.

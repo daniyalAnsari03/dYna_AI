@@ -309,6 +309,53 @@ export function thaansIn(count: number, unit: Units["units"][number], base: numb
   return isThaan(unit.name) && Number.isInteger(whole) && whole >= 1 && whole <= 500 ? Array<number>(whole).fill(unit.contains) : null;
 }
 
+const LENGTHS = new Set(["gaz", "metre"]);
+/** Goods that are measured by length, or counted in thaans: only these are asked for their thaans. */
+export const isCloth = (units: Units): boolean => LENGTHS.has(unitKey(units.base_unit)) || isThaan(units.base_unit) || thaanUnit(units) !== null;
+
+/** As it was said: "3 of 100 and 2 of 75", "all of 100", "5 altogether". */
+export type Rolls = readonly { count: number | null; length: number | null }[];
+/**
+ * The length of every thaan in base units, worked out from what was said. `total` is the quantity in base units, or null
+ * when the goods were counted in thaans; then `many` is that count. Nothing is guessed: what does not come out is asked.
+ */
+export function rollsOf(name: string, rolls: Rolls, { total, many, factor, units, loose }: { total: number | null; many: number | null; factor: number; units: Units; loose: boolean }): number[] | Problem {
+  const unit = units.base_unit;
+  const ask = (say: string) => problem("wrong_quantity", say, "Say this in one short line and ask how many thaans there are, how long each one is, and how much came in all together. Never choose yourself which number is right.");
+  const list = rolls.map(({ count, length }) => ({ count, length: length === null ? null : roundQty(length * factor) }));
+  const own = total === null ? thaanUnit(units)?.contains ?? null : null;
+  for (const one of list) if (one.length === null && own !== null) one.length = own;
+  const open = list.filter((one) => one.count === null || one.length === null);
+  if (open.length > 1 || open.some((one) => one.count === null && one.length === null)) return ask(`${name}: it is not clear how many thaans there are and how long each one is.`);
+  const [last] = open;
+  if (last !== undefined) {
+    const known = list.filter((one) => one !== last);
+    if (last.length === null) {
+      if (total === null) return ask(`${name}: nobody said how long the thaans are.`);
+      const rest = roundQty(total - sum(known.map((one) => one.count! * one.length!)));
+      if (rest <= 0) return ask(`${name}: the thaans are more than ${qty(total)} ${unit}.`);
+      last.length = roundQty(rest / last.count!);
+    } else {
+      const rest = total === null ? many! - known.reduce((all, one) => all + one.count!, 0) : roundQty(total - sum(known.map((one) => one.count! * one.length!))) / last.length;
+      const whole = Math.round(rest);
+      if (whole < 1 || Math.abs(rest - whole) * last.length > 0.01 * Math.max(whole, 1)) {
+        if (!(loose && rest >= 1)) return ask(total === null ? `${name}: the thaans do not come to ${qty(many!)}.` : `${name}: ${qty(total)} ${unit} do not divide evenly into thaans of ${qty(last.length)} ${unit}.`);
+        last.count = Math.floor(rest);
+      } else last.count = whole;
+    }
+  }
+  const count = list.reduce((all, one) => all + one.count!, 0);
+  if (count > 500 || list.some((one) => one.length! <= 0)) return ask(`${name}: a thaan is too short, or there are too many.`);
+  if (total === null && count !== many) return ask(`${name}: ${qty(many!)} thaan came in, but the lengths are for ${qty(count)}.`);
+  const thaans = list.flatMap((one) => Array<number>(one.count!).fill(one.length!));
+  if (total === null) return thaans;
+  const off = roundQty(total - sum(thaans));
+  // a metre in gaz, or a third of the whole, misses it by a hair
+  if (off !== 0 && Math.abs(off) <= 0.01 * thaans.length) thaans[thaans.length - 1] = roundQty(thaans.at(-1)! + off);
+  else if (off < 0 || (off > 0 && !loose)) return ask(`${name}: the thaans come to ${qty(sum(thaans))} ${unit}, but ${qty(total)} ${unit} came in.`);
+  return thaans;
+}
+
 export type Leaving = { product: Product; count: number; unit: Units["units"][number]; base: number; choice?: StockChoice | null; place?: string | null; given?: readonly string[] | null; item?: string };
 /** Goods that leave without a sale. The quantity is fixed; only goods with thaans need a choice. */
 export async function goesOut(goods: readonly Leaving[], shop: { parts: (ids: readonly string[]) => Promise<StockParts> }, currency: string, moves = false): Promise<(Taken | null)[] | Problem> {

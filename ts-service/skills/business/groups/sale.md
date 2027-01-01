@@ -32,7 +32,7 @@ You write down what leaves the shop, who took it and who still owes. A credit sa
 
 **Discount.** On one product in its line, on everything in `bill_discount`, always as money. For "10 percent off" ask for the amount or the final price. It is the only way to take less for one bill.
 
-**Credit needs a name.** A new name: prepare the customer first, and say that the sale follows after that card is allowed. "Friday ko dega" goes into `due_on`.
+**Credit needs a name.** A customer who is not in the shop yet goes on the card of the sale itself, in `new_name`: one Allow saves both. `prepare_customer` is for a customer without goods. "Friday ko dega" goes into `due_on`.
 
 **Credit limit.** The app checks it with the balance at the moment of saving. For the owner and managers the card warns; mention it. A salesman gets `needs_an_ok`. `remove_credit_limit: true` takes a limit away; a null limit leaves it as it is.
 

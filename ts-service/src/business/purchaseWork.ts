@@ -3,11 +3,11 @@ import type { PurchaseCancelInput, PurchaseInput, PurchaseReturnInput, SupplierI
 import { isProblem, problem, type Problem } from "./problems.js";
 import { isDay, shortDay } from "./rules/dates.js";
 import { MAX_MONEY, MAX_QTY, money, qty, roundCost, roundMoney, roundQty } from "./rules/money.js";
-import { rateOf, valueOf } from "./rules/per.js";
+import { isTotal, rateOf, TOTAL, valueOf } from "./rules/per.js";
 import { findUnit, unitKey, unitNames } from "./rules/units.js";
-import { goesOut, sizesText, thaansIn, type Take } from "./thaanWork.js";
+import { goesOut, isThaan, rollsOf, sizesText, thaansIn, thaanUnit, type Take } from "./thaanWork.js";
 import { countText, rateText } from "./rules/lineText.js";
-import { clean, moved, NO_DAY, orNull, phoneWarning, spread, squash } from "./salesWork.js";
+import { clean, moved, newPersonLine, NO_DAY, orNull, partyOf, partyPayload, phoneWarning, spread, squash } from "./salesWork.js";
 import { stylePrices } from "./styleWork.js";
 import { MAX_COLOURS, MAX_SIZES, partText, sameWord, tidyColour, tidySize, variantName } from "./rules/variants.js";
 import { weOwe, type Customer, type Product, type Purchase, type Style } from "./store.js";
@@ -15,7 +15,7 @@ import type { Desk, Extra, WorkedOut } from "./workOut.js";
 
 /** The cards of supplier bills, returns to suppliers, suppliers and payments to them. */
 
-const NO_SUPPLIER = problem("not_found", "This supplier is not in the shop.", "Call find_person with kind supplier and use a person_id from its answer. A new supplier is added with prepare_supplier first.");
+const NO_SUPPLIER = problem("not_found", "This supplier is not in the shop.", "Call find_person with kind supplier and use a person_id from its answer. A supplier who is new goes on the card of the bill itself: person_id null and the name in new_name.");
 const NO_PURCHASE = problem("not_found", "There is no purchase with this number.", "Our own number is meant, not the bill number of the supplier. Look for it with list_purchases.");
 /** From this change on a purchase rate is worth a sentence. */
 const JUMP = 0.1;
@@ -157,8 +157,35 @@ function freshPart(item: Item, { grown, part }: { grown: Grown; part: Part }): P
   };
 }
 
+/**
+ * The thaans as they were said become one length for each thaan, and goods that were counted in thaans become gaz when
+ * the product does not know this length. The price stays what was said: "50,000 a thaan" is counted for the thaans.
+ */
+function unrolled(item: Item, units: Product["units"] | null, base_unit: string | null, name: string): Item | Problem {
+  const rolls = item.rolls ?? [];
+  if (rolls.length === 0) return item;
+  const counted = isThaan(item.unit);
+  const per = item.cost_per ?? null;
+  const known = { base_unit: base_unit ?? (!counted ? unitKey(squash(item.unit)) : per !== null && !isThaan(per) && !isTotal(per) ? unitKey(per) : "gaz"), units: units ?? [] };
+  const unit = counted ? null : findUnit(known, item.unit);
+  // the line itself says what is wrong with the unit
+  if (!counted && unit === null) return item;
+  const factor = unit?.contains ?? 1;
+  const thaans = rollsOf(name, rolls, { total: counted ? null : roundQty(item.qty * factor), many: counted ? item.qty : null, factor, units: known, loose: item.loose === true });
+  if (isProblem(thaans)) return thaans;
+  const own = thaanUnit(known);
+  if (counted && own !== null && thaans.every((one) => one === own.contains)) return { ...item, rolls: null };
+  const byThaan = per === null ? counted : isThaan(per);
+  const all = roundQty(thaans.reduce((sum, one) => sum + one, 0));
+  return {
+    ...item, rolls: null, thaans, ...(counted ? { qty: all, unit: known.base_unit } : {}),
+    ...(byThaan && (counted || all === roundQty(item.qty * factor)) ? { cost: roundMoney(item.cost * thaans.length), cost_per: TOTAL } : {}),
+  };
+}
+
 /** A line of the bill, matched to its product and unit. */
-function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonly Line[], style?: { grown: Grown; part: Part }): Line | Problem {
+function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonly Line[], style?: { grown: Grown; part: Part }, thaan: number | null = null): Line | Problem {
+  const own = thaan === null ? undefined : [{ name: "thaan", contains: thaan }];
   if ((item.product_id === null) === (item.new_product === null)) {
     return problem("wrong_product", "Every line needs either a product of the shop or a new one.", "Set exactly one of product_id and new_product.");
   }
@@ -179,7 +206,7 @@ function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonl
     if ("problem" in made) return made;
     const other = before.find((one) => one.product === null && one.key === made.key);
     if (other !== undefined && other.base_unit !== made.base_unit) return problem("unknown_unit", `${made.name} is on the bill in two units.`, "Send both lines in the smaller unit.");
-    line = made;
+    line = own === undefined || made.fresh!.units!.length > 0 ? made : { ...made, fresh: { ...made.fresh!, units: own } };
   } else {
     const name = squash(item.new_product.name).slice(0, 120);
     const unit = unitKey(said);
@@ -192,7 +219,7 @@ function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonl
     const { category, retail, wholesale } = item.new_product;
     line = {
       key, product: null, name, unit, base: count, base_unit: unit,
-      fresh: { base_unit: unit, category: clean(category, 60), retail: priceOf(retail), wholesale: priceOf(wholesale) },
+      fresh: { base_unit: unit, category: clean(category, 60), retail: priceOf(retail), wholesale: priceOf(wholesale), ...(own === undefined ? {} : { units: own }) },
     };
   }
   if (count <= 0 || line.base <= 0 || line.base > MAX_QTY) return problem("wrong_quantity", "This quantity is too small or too large.", "Ask for the quantity again.");
@@ -216,7 +243,9 @@ function lineOf(item: Item, found: ReadonlyMap<string, Product>, before: readonl
 export async function purchase(input: PurchaseInput, desk: Desk): Promise<WorkedOut | Problem> {
   const { currency } = desk;
   if (!isDay(input.date)) return NO_DAY;
-  const seller = await supplierOf(desk, input.person_id);
+  const who = await partyOf(desk, "supplier", input);
+  if (isProblem(who)) return who;
+  const seller = who.party;
   if (seller === null) return NO_SUPPLIER;
   const read = await partsOf(input.items, desk);
   if ("problem" in read) return read;
@@ -224,8 +253,20 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   const ids = [...new Set(read.items.flatMap((item) => item.product_id ?? []))];
   const found = new Map((ids.length === 0 ? [] : await desk.shop.products(ids)).map((item) => [item.id, item]));
   const lines: Line[] = [];
+  const items = new Map<Item, Item>();
+  /** the lengths of the thaans of each new product: one length for all of them is its thaan from now on */
+  const lengths = new Map<string, Set<number>>();
+  const nameOf = (item: Item) => parts.get(item)?.grown.key ?? squash(item.new_product?.name ?? "").toLowerCase();
   for (const item of read.items) {
-    const line = lineOf(item, found, lines, parts.get(item));
+    const sample = item.product_id === null ? parts.get(item)?.grown.old?.rows[0] : found.get(item.product_id);
+    const ready = unrolled(item, sample?.units ?? null, sample?.base_unit ?? null, sample?.name ?? squash(item.new_product?.name ?? ""));
+    if (isProblem(ready)) return ready;
+    items.set(item, ready);
+    if (item.new_product !== null && item.rolls?.length) for (const one of ready.thaans ?? []) lengths.set(nameOf(item), (lengths.get(nameOf(item)) ?? new Set()).add(one));
+  }
+  for (const item of read.items) {
+    const all = lengths.get(nameOf(item));
+    const line = lineOf(items.get(item)!, found, lines, parts.get(item), item.new_product !== null && all?.size === 1 && !isThaan(items.get(item)!.unit) ? [...all][0]! : null);
     if ("problem" in line) return line;
     lines.push(line);
   }
@@ -262,6 +303,8 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   });
 
   const card = emptyCard("Save this supplier bill?", seller.name);
+  card.warnings.push(...who.near);
+  if (seller.fresh !== undefined) card.lines.push(newPersonLine("supplier", seller.fresh));
   const [discounted, expiring] = [lines.some((line) => line.discount > 0), lines.some((line) => line.expiry !== null)];
   card.table = {
     columns: [
@@ -280,6 +323,15 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   if (billNo !== null) card.lines.push({ label: "Bill number", value: billNo });
   card.lines.push({ label: "Day", value: shortDay(input.date) });
   for (const line of lines) if (line.thaans !== null) card.lines.push({ label: `Thaans of ${line.name}`, value: sizesText(line.thaans, line.base_unit) });
+  const told_rates = new Set<string>();
+  for (const line of lines) {
+    const name = line.fresh?.style === undefined ? line.name : grown.get(line.fresh.style)!.name;
+    const { retail = null, wholesale = null } = line.fresh ?? {};
+    const rates = `${retail === null ? "—" : money(retail, currency)} / ${wholesale === null ? "—" : money(wholesale, currency)}`;
+    if ((retail === null && wholesale === null) || told_rates.has(`${name} ${rates}`)) continue;
+    told_rates.add(`${name} ${rates}`);
+    card.lines.push({ label: `Retail / wholesale rate of ${name}`, value: rates });
+  }
   if (extraCost > 0 || tax > 0) card.lines.push({ label: "Goods", value: money(subtotal, currency) });
   if (extraCost > 0) card.lines.push({ label: "Delivery and other costs", value: money(extraCost, currency) });
   if (tax > 0) card.lines.push({ label: "Tax", value: money(tax, currency) });
@@ -289,7 +341,7 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   card.lines.push({ label: `We have to pay ${seller.name}`, value: moved(weOwe(seller), after, currency) });
   card.total = { label: "Total", value: money(total, currency) };
 
-  const { rows: twice } = await desk.shop.purchaseTwice({ person: seller.id, bill_no: billNo, day: input.date, total });
+  const { rows: twice } = seller.fresh !== undefined ? { rows: [] } : await desk.shop.purchaseTwice({ person: seller.id, bill_no: billNo, day: input.date, total });
   for (const other of twice) {
     card.warnings.push(`Maybe saved before: purchase ${other.no} of ${shortDay(other.day)} has the same ${other.same_number ? "bill number" : "total"}.`);
   }
@@ -322,7 +374,7 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
   }
   return {
     payload: {
-      person_id: seller.id, balance: seller.balance, person_rev: seller.rev, bill_no: billNo, date: input.date,
+      ...partyPayload(seller), balance: seller.balance, person_rev: seller.rev, bill_no: billNo, date: input.date,
       ...(grown.size === 0 ? {} : {
         styles: [...grown.values()].map(({ key, old, name, category, sizes, colours }) => ({ key, id: old?.id ?? null, rev: old?.rev ?? null, name, category, sizes, colours })),
       }),
@@ -333,7 +385,8 @@ export async function purchase(input: PurchaseInput, desk: Desk): Promise<Worked
       subtotal, extra_cost: extraCost, tax, total, paid, method, file_id: input.file_id, note: null,
     },
     card,
-    facts: { supplier: seller.name, total, paid, on_credit: roundMoney(total - paid), we_owe_after: after, new_products: fresh.map((line) => line.name) },
+    facts: { supplier: seller.name, total, paid, on_credit: roundMoney(total - paid), we_owe_after: after, new_products: fresh.map((line) => line.name), ...(seller.fresh === undefined ? {} : { new_supplier: seller.name }),
+      ...(lines.some((line, i) => line.thaans === null && read.items[i]!.loose === true) ? { saved_without_thaans: lines.filter((line, i) => line.thaans === null && read.items[i]!.loose === true).map((line) => line.name) } : {}) },
   };
 }
 

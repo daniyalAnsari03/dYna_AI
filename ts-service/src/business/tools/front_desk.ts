@@ -3,6 +3,7 @@ import { defineTool } from "../registry.js";
 import { orderDetails, saleDetails } from "../details.js";
 import { problem } from "../problems.js";
 import { shortDay } from "../rules/dates.js";
+import { roundMoney, roundQty } from "../rules/money.js";
 import { partText } from "../rules/variants.js";
 import { attention, ORDER_NAMES, orderView, overviewTiles, purchaseView, saleView, type View } from "../views.js";
 import { expenseTable } from "../moneyViews.js";
@@ -45,6 +46,36 @@ export const getOverview = defineTool({
       },
       ...view([...sold.tiles, ...overviewTiles(stock, run.mine.shop.currency)], attention(stock)),
     };
+  },
+});
+
+export const getTotal = defineTool({
+  name: "get_total", does: "read", agents: ["front_desk", "sales", "purchase"], short: "work out an amount: quantity times rate, and a total",
+  description:
+    "Works out what quantities at a rate come to, each line and all together. It only calculates: nothing is read from the shop and nothing is saved. " +
+    "Use it whenever the person asks what something comes to ('how much is that', 'kitna banega', 'total kya hua'), also before or beside a card, and give that figure first. " +
+    "Do not use it for figures that stand in the records: bills, balances, reports and stock have their own tools, and a card works out its own total. " +
+    "Take quantity and rate from the person or from a tool answer; when one of them is not known, ask for it. " +
+    "It returns the amount of each line, the sum, and the total after discount and extra cost.",
+  input: {
+    rows: z.array(z.object({
+      what: z.string().min(1).max(120).describe("What it is, in a few words."),
+      qty: z.number().positive().max(999_999_999).describe("The quantity as it was said."),
+      holds: z.number().positive().max(999_999_999).nullable().describe("Only when the rate is for a smaller unit than the quantity: how many of that unit one of the quantity holds, so 24 for 2 cartons of 24 pieces with a rate per piece. Otherwise null."),
+      rate: z.number().min(0).max(999_999_999).describe("The money for one."),
+    })).min(1).max(100).describe("One entry per product or rate."),
+    discount: z.number().min(0).max(999_999_999).nullable().describe("Money taken off all of it; null when there is none."),
+    extra: z.number().min(0).max(999_999_999).nullable().describe("Delivery, tax or another cost on top; null when there is none."),
+  },
+  show: ["none"], roles: ALL, sections: ["sales", "products", "stock", "purchases"], step: 2,
+  example: { say: "what do 12 blue mugs at 450 come to?", input: { rows: [{ what: "blue mugs", qty: 12, holds: null, rate: 450 }], discount: null, extra: null } },
+  busy: "Working it out",
+  async run({ rows, discount, extra }, run) {
+    const lines = rows.map(({ what, qty: count, holds, rate }) => ({ what, quantity: roundQty(count * (holds ?? 1)), rate, amount: roundMoney(count * (holds ?? 1) * rate) }));
+    const sum = roundMoney(lines.reduce((all, line) => all + line.amount, 0));
+    const total = roundMoney(sum - (discount ?? 0) + (extra ?? 0));
+    if (total < 0) return problem("wrong_discount", "The discount is more than all of it.", "Ask for the discount again.");
+    return { data: { currency: run.mine.shop.currency, lines, sum, ...(discount === null ? {} : { discount }), ...(extra === null ? {} : { extra }), total, saved: false } };
   },
 });
 

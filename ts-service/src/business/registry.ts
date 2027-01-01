@@ -15,7 +15,7 @@ import type { Report } from "./reports.js";
 import type { Mentions } from "./mentions.js";
 import { shortHint, type Hints } from "./hints.js";
 import { shortDay } from "./rules/dates.js";
-import { thaanOffer } from "./orderTalk.js";
+import { ORDER, SALE, thaanOffer } from "./orderTalk.js";
 import { thaansSaid } from "./said.js";
 import { clearIn, notSaid, requestOf, ruleOf, saidField, saidSample, settle, withUsual, type Clear, type Known, type Turn } from "./request.js";
 import { shortNow } from "./paper.js";
@@ -203,6 +203,8 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
       const about: Run = { ...base, work: request.texts, job: request.texts };
       const unnamed = () => everyColour(run, name, raw) ?? guessedPart(run, name, raw);
       const { said: words = null, from_quotation = null, ...values } = input;
+      const split = ownCard(name, values, about);
+      if (split !== null) return split;
       const offer = from_quotation === null ? null : await fromOffer(run, from_quotation as number, values);
       if (isProblem(offer)) return offer;
       const settled = await settle(name, offer === null ? ruled : { ...ruled, ask: ruled.ask.filter((key) => key !== "price_kind" && key !== "goods") }, offer === null ? values : offer.rest, words as Record<string, string | null> | null, about, request);
@@ -212,7 +214,7 @@ export function defineTool<S extends z.ZodRawShape>(spec: Reads<S> | Prepares<S>
       if (settled.missing.length > 0) {
         const more = isProblem(wanted) ? wanted : await run.cards.try(kind, wanted as never);
         // a wrong id or tool is for the model to put right, nothing to ask the person
-        if (more !== null && ["wrong_tool", "not_allowed", "not_found"].includes(more.problem)) return more;
+        if (more !== null && ["wrong_tool", "not_allowed", "not_found", "name_taken"].includes(more.problem)) return more;
         // an order that cannot go out needs no answer about its payment
         if (kind === "order_status" && more?.problem === "too_little") return more;
         const clear = more !== null && more.problem !== "same" ? null : { ...await clearIn(run, settled.input), ...(offer === null ? {} : { offer: `${offer.price_kind} and the prices, as they stand in quotation ${String(from_quotation)}` }) };
@@ -285,6 +287,30 @@ async function otherOwner(run: Run, name: string | null): Promise<Problem | null
 
 const SAME_CARD = problem("same_card", "This would be exactly the card that is on the screen already, so no new card was made.",
   "Do not call it again. When something on that card is not what the person wanted, say what in one short sentence and ask for it.");
+
+const ARRIVED = /(?<!\p{L})(?:a+y[aei]\p{L}{0,2}|a+gay?\p{L}{1,2}|aa? ga\p{L}*|came|arrived|received|bought|khar[ei]+d\p{L}*|(?:maal )?mangw?a?y\p{L}*|purchased?|supplied|utha\p{L}*)(?!\p{L})|آیا|آئے|خرید|आया|आए|खरीद/iu;
+const AMOUNT = /\p{N}/u;
+/**
+ * One job, one card: somebody or something new that is needed only for this bill, sale or order stands on its card. A card
+ * of its own would need one more Allow, and the goods could be saved without it. The AI looks once more; when the person
+ * wants only the supplier, customer or product, the same call passes.
+ */
+function ownCard(name: string, values: Record<string, unknown>, run: Run): Problem | null {
+  const plain = (field: string) => (values[field] ?? null) === null;
+  const text = run.work.filter((one) => AMOUNT.test(one.replace(/\+?\d[\d\s-]{8,}/g, ""))).join(" \n ");
+  if (run.corrects || text === "") return null;
+  // the sections and roles of the tool that would take the whole job
+  const may = (tool: string) => ({ prepare_purchase: ["purchases", "owner manager accounts"], prepare_order: ["orders", "owner manager salesman"], prepare_sale: ["sales", "owner manager salesman"] } as Record<string, [Section, string]>)[tool]!
+    .every((one, at) => (at === 0 ? run.mine.shop.sections.includes(one as Section) : one.split(" ").includes(run.mine.me.role)));
+  const [what, tool, how] =
+    name === "prepare_supplier" && plain("person_id") && plain("opening_balance") && ARRIVED.test(text) ? ["supplier", "prepare_purchase", "person_id null and the name in new_name"]
+    : (name === "prepare_product" || name === "prepare_sized_product") && plain("product_id") && plain("style_id") && ARRIVED.test(text) && /(?<!\p{L})(?:supplier|party|sup?pla?yer)(?!\p{L})/iu.test(text) ? ["product", "prepare_purchase", "the product in new_product of its line"]
+    : name === "prepare_customer" && plain("person_id") && plain("opening_balance") && plain("credit_limit") && (ORDER.test(text) || SALE.test(text)) ? ["customer", ORDER.test(text) ? "prepare_order" : "prepare_sale", "person_id null and the name in new_name"]
+    : [null, "", ""];
+  if (what === null || !may(tool) || !run.mentions.once(`one card ${name}`)) return null;
+  return problem("one_card", `The same job also has goods, so a card only for the ${what} would split it in two. No card was made.`,
+    `Put everything on one card: ${tool} with ${how}. Only when the person wants nothing but the ${what} saved now, call this tool again exactly as before.`);
+}
 
 /** The name of a customer, product or worker that this card adds: his job begins where he was named first. */
 function newName(input: Record<string, unknown>): string | null {

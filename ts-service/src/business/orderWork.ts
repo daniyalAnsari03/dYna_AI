@@ -1,14 +1,14 @@
 import type { Short } from "./hints.js";
 import { emptyCard, type Card, type Cell } from "./cards.js";
 import type { AreaInput, SaleInput, OrderInput, OrderStatusInput, QuotationInput, RateListInput } from "./inputs.js";
-import { problem, type Problem } from "./problems.js";
+import { isProblem, problem, type Problem } from "./problems.js";
 import { isDay, shortDay } from "./rules/dates.js";
 import { MAX_MONEY, money, priceRange, qty, roundMoney, roundQty } from "./rules/money.js";
 import { findUnit } from "./rules/units.js";
 import { billRows } from "./rules/billRows.js";
 import { bySize, manyName, warnTogether } from "./rules/variants.js";
 import { countText } from "./rules/lineText.js";
-import { RATE_WORDS, clean, customerOf, NO_DAY, NO_PERSON, orNull, priced, sale, squash } from "./salesWork.js";
+import { RATE_WORDS, clean, customerOf, NO_DAY, NO_PERSON, newPersonLine, orNull, partyOf, partyPayload, type Party, priced, sale, squash } from "./salesWork.js";
 import type { Customer, Order, Product, RateItem, RateList } from "./store.js";
 import { freeOf, isThaan, which, heldText } from "./thaanWork.js";
 import type { Desk, WorkedOut } from "./workOut.js";
@@ -20,7 +20,7 @@ import { noRate, otherKind, rateFor } from "./rules/rates.js";
 const NO_ORDER = problem("not_found", "There is no order with this number.", "Ask for the number, or look for it with list_orders.");
 
 /** What an order and an offer have in common: lines, prices, total. Neither touches stock or balance. */
-async function offer(input: OrderInput | QuotationInput, buyer: Customer | null, forDay: string | null, forLabel: string, card: Card, desk: Desk): Promise<{ payload: Record<string, unknown>; total: number; short: Short[] } | Problem> {
+async function offer(input: OrderInput | QuotationInput, buyer: Party | null, forDay: string | null, forLabel: string, card: Card, desk: Desk): Promise<{ payload: Record<string, unknown>; total: number; short: Short[] } | Problem> {
   const { currency } = desk;
   if (!isDay(input.date) || (forDay !== null && !isDay(forDay))) return NO_DAY;
   if (forDay !== null && forDay < input.date) return problem("wrong_dates", `${shortDay(forDay)} is already over.`, "Ask which day is meant.");
@@ -40,6 +40,7 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
     ({ name, stock, base_unit, with_others, part, short: lack }) => `${name}: ${qty(lack)} ${base_unit} short. ${qty(Math.max(stock, 0))} ${base_unit} are in stock${with_others ? `, ${qty(with_others)} ${base_unit} of them are with another shop` : ""}${part !== undefined && part.held > 0 ? `, and ${qty(part.held)} ${base_unit} are held for other orders (${heldText(part, base_unit)})` : ""}.`,
     (name, parts) => `${name}: not enough in stock for ${parts}.`));
   if (buyer === null) card.lines.push({ label: "Customer", value: "Without a name" });
+  if (buyer?.fresh !== undefined) card.lines.push(newPersonLine("customer", buyer.fresh));
   if (forDay !== null) card.lines.push({ label: forLabel, value: shortDay(forDay) });
   if (rates !== null) card.lines.push({ label: "Special prices", value: rates });
   const note = clean(input.note, 300);
@@ -47,7 +48,7 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
   card.total = { label: "Total", value: money(total, currency) };
   return {
     payload: {
-      person_id: buyer?.id ?? null, date: input.date, for_day: forDay, price_kind: kind, note, total,
+      ...partyPayload(buyer), date: input.date, for_day: forDay, price_kind: kind, note, total,
       items: lines.map((line) => ({
         id: line.product.id, name: line.product.name, qty: line.qty, unit: line.unit, base_qty: line.base, price: line.price, discount: line.discount, net: line.total,
         ...(line.set === undefined ? {} : { set: line.set }),
@@ -58,18 +59,24 @@ async function offer(input: OrderInput | QuotationInput, buyer: Customer | null,
 }
 
 export async function order(input: OrderInput, desk: Desk): Promise<WorkedOut | Problem> {
-  const buyer = await customerOf(desk, input.person_id);
+  const who = await partyOf(desk, "customer", input);
+  if (isProblem(who)) return who;
+  const buyer = who.party;
   if (buyer === null) return NO_PERSON;
   const card = emptyCard("Save this order?", buyer.name);
+  card.warnings.push(...who.near);
   const made = await offer(input, buyer, input.deliver_on, "Wanted on", card, desk);
   if ("problem" in made) return made;
   return { payload: made.payload, card, short: made.short, facts: { customer: buyer.name, price_kind: made.payload.price_kind, total: made.total, wanted_on: input.deliver_on, not_enough_in_stock: made.short.map(({ name, qty: lack, unit }) => `${name}: ${qty(lack)} ${unit} short`), stock_and_balance: "do not change until you give the goods" } };
 }
 
 export async function quotation(input: QuotationInput, desk: Desk): Promise<WorkedOut | Problem> {
-  const buyer = input.person_id === null ? null : await customerOf(desk, input.person_id);
+  const who = await partyOf(desk, "customer", input);
+  if (isProblem(who)) return who;
+  const buyer = who.party;
   if (input.person_id !== null && buyer === null) return NO_PERSON;
   const card = emptyCard("Save this quotation?", buyer?.name ?? null);
+  card.warnings.push(...who.near);
   const made = await offer(input, buyer, input.valid_until, "Valid until", card, desk);
   if ("problem" in made) return made;
   return { payload: made.payload, card, facts: { customer: buyer?.name ?? null, total: made.total, valid_until: input.valid_until, not_enough_in_stock: made.short.map(({ name, qty: lack, unit }) => `${name}: ${qty(lack)} ${unit} short`) } };

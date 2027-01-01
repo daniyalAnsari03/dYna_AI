@@ -9,7 +9,8 @@ import type { Run } from "./registry.js";
 import { datesOf, daysIn } from "./rules/sayDays.js";
 import { shortDay } from "./rules/dates.js";
 import { costPerBase } from "./rules/per.js";
-import { findUnit } from "./rules/units.js";
+import { findUnit, unitKey } from "./rules/units.js";
+import { isCloth, isThaan, thaanUnit } from "./thaanWork.js";
 import { ENGLISH, URDU } from "./rules/speech.js";
 import { apart, kindsIn, priceKind } from "./said.js";
 import type { DraftKind } from "./store.js";
@@ -32,7 +33,7 @@ const TRADE: readonly DraftKind[] = ["sale", "order", "quotation", "given_sold",
 const FAMILIES: readonly (readonly DraftKind[])[] = [TRADE, ["expense", "expenses"], ["prices", "buy_price"]];
 const familyOf = (kind: DraftKind): readonly DraftKind[] => FAMILIES.find((family) => family.includes(kind)) ?? [kind];
 
-type Key = "cost" | "customer" | "supplier" | "person" | "staff" | "goods" | "price_kind" | "day" | "payment" | "method" | "refund" | "settle" | "reason" | "amount" | "limit";
+type Key = "quantity" | "thaans" | "cost" | "customer" | "supplier" | "person" | "staff" | "goods" | "price_kind" | "day" | "payment" | "method" | "refund" | "settle" | "reason" | "amount" | "limit";
 type Leave = { field: string; is: "day" | "number"; /** what stands there when nothing was said */ usual: "null" | "today" };
 /** What the form of a tool says about its values. */
 export type Rule = {
@@ -94,6 +95,8 @@ const WHAT: Record<Key, { words: string; ask: string }> = {
   staff: { words: "which person of the staff", ask: "which person of the staff" },
   person: { words: "which customer or supplier", ask: "which customer or supplier" },
   goods: { words: "which goods, with their colour and size", ask: "which product, and which colour when it has colours" },
+  quantity: { words: "how much or how many", ask: "how much or how many" },
+  thaans: { words: "how many thaans, and how long each one is", ask: "how many thaans there are and how many gaz (or metre) each one has; they may differ, and 'not in thaans' or 'not known' is a fine answer" },
   cost: { words: "the purchase rate, or that it is the same as before", ask: "at which purchase rate" },
   price_kind: { words: "wholesale or retail", ask: "wholesale or retail" },
   day: { words: "the day, or that no day is needed", ask: "for which day; no day, or today, is a fine answer" },
@@ -132,6 +135,8 @@ const YES = /^\W*(?:ji+\W+)?(?:ha+n?|hn+|yes+|yep|ok(?:ay)?|theek|thee?k|thik|ji
 
 /** The app asked something, so the next message can be the answer to it. */
 const ASKS = /[?؟]|(?<!\p{L})(?:bata(?:yen|iye|en|o| den| dein| do)|likh den|tell me|let me know)(?!\p{L})/iu;
+/** The app asked for a name. */
+const ASKS_WHO = /(?<!\p{L})(?:naam|name|kis ?(?:se|ne|ko|ka|ke|supplier|customer|party)|kaun|kon|who|whom|supplier|customer|party)(?!\p{L})|نام|کس|नाम|किस/iu;
 /** "Us ko", "nahi, 6", "haan", "wohi": it goes on with what was before. */
 const GOES_ON = /(?<!\p{L})(?:us ?k[oaie]|is ?k[oaie]|un ?k[oaie]|in ?k[oaie]|usne|isne|him|her|them)(?!\p{L})/iu;
 /** Something is to be done here: a sentence that stands by itself, also right after a question of the app. */
@@ -214,7 +219,9 @@ export async function requestOf(run: Run, rule: Rule, kind: DraftKind, name: str
   const born = name === null ? -1 : turns.findIndex((turn, at) => at >= first && isNew(turn.text));
   if (born >= 0) {
     let from = born;
-    while (from > first && wordsOf(turns[from]!.text).length <= 4 && ASKS.test(turns[from - 1]!.reply) && turns[from - 1]!.cards.length === 0) from -= 1;
+    // the name was the answer to the question "from whom?", with whatever else was missing: the job began before it
+    const goesBack = (at: number) => wordsOf(turns[at]!.text).length <= 4 || (at === born ? ASKS_WHO.test(turns[at - 1]!.reply) || /(?<!\p{L})(?:naam|name)(?!\p{L})/iu.test(turns[at]!.text) : named[at - first] === null);
+    while (from > first && goesBack(from) && ASKS.test(turns[from - 1]!.reply) && turns[from - 1]!.cards.length === 0) from -= 1;
     const own = turns.slice(from);
     return { texts: own.map(({ text }) => text), file: own.some(({ file }) => file), who: null, start: own[0]!.id };
   }
@@ -364,7 +371,7 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
     const { payment, ...rest } = input;
     const paid = rest.paid as number | null;
     const share = (rest.paid_percent ?? null) as number | null;
-    const walkIn = tool === "prepare_sale" && rest.person_id === null;
+    const walkIn = tool === "prepare_sale" && rest.person_id === null && !newPerson(rest);
     // a cancelled order takes no money, and a bill that is only linked has its payment already
     const open = tool === "prepare_order_status" && (rest.status === "cancelled" || (rest.link_sale_no ?? null) !== null);
     const part = (paid !== null && paid > 0) || share !== null;
@@ -429,13 +436,15 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
     if (stop !== null) return stop;
     input[field] = run.today;
   }
+  await arrived(run, request, input, all, need, answers("goods"));
+  if (request.file && !run.corrects) for (const key of ["customer", "supplier"] as const) if (asks(key) && !newPerson(input) && unnamed(tool, input, all)) need(key);
   if (!run.corrects && !request.file) {
     const people = [input.person_id, input.employee_id, ...(Array.isArray(input.person_ids) ? input.person_ids : [])].filter((id): id is string => typeof id === "string");
     // another one was named: that is no question for the person, only the wrong id
     const other = request.who !== null && !back && people.length > 0 && rule.ask.some((key) => ["customer", "supplier", "person", "staff"].includes(key)) && people.every((id) => !personSaid(run, request, id, all, null));
     const stop = other ? doubt(`person ${people.join(" ")}`, problem("other_person", `This job is about ${[...request.who!.names].slice(0, 3).join(", ")}, and the card would be for somebody else. No card was made.`, "Look that name up and call the tool again with the id of that person. When the name fits nobody, say so and ask who is meant. When the person did mean this one, call it again exactly as before.")) : null;
     if (stop !== null) return stop;
-    for (const key of ["customer", "supplier", "person", "staff"] as const) if (asks(key) && !other && people.some((id) => !personSaid(run, request, id, all, quoted(key) ? words![key]! : null))) need(key);
+    for (const key of ["customer", "supplier", "person", "staff"] as const) if (asks(key) && !other && (people.some((id) => !personSaid(run, request, id, all, quoted(key) ? words![key]! : null)) || unnamed(tool, input, all))) need(key);
     if (asks("goods") && Array.isArray(input.items) && (await strangeGoods(run, (input.items as { product_id?: string | null }[]).map((item) => item.product_id), words?.goods ?? null, request.texts)).length > 0 && !answers("goods")) need("goods");
     if (rule.about === "goods" && !back && request.who !== null) {
       // another product was named: only the wrong id, nothing to ask
@@ -490,6 +499,12 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
       "Call the tool again with null there, or with the value that the person did name. It is no reason to ask. When the person did say it, in words that the app did not understand, call it again exactly as before.")) : null;
     if (extra !== null) return extra;
   }
+  // what stands only for the question never comes onto a card: no card is made while something is missing
+  if (missing.length > 0 && "new_name" in input && unnamed(tool, input, all) && !newPerson(input)) input.new_name = NOBODY;
+  if (run.corrects) {
+    const lost = (Array.isArray(input.items) ? input.items as ArrivedLine[] : []).some((line) => "no_thaans" in line && !line.thaans?.length && line.no_thaans !== true && !isThaan(line.unit ?? ""));
+    if (lost && run.openCard?.includes("Thaans of ") && run.mentions.once("thaans of the open card")) return problem("left_out", "The open card has thaans, and the new one has none. No card was made.", `Call the tool again with the thaans of the open card, or with no_thaans true when the person does not want them. The open card says: ${run.openCard}`);
+  }
   if (!run.corrects) {
     const unit = await otherUnit(run, input);
     if (unit !== null) return unit;
@@ -506,7 +521,7 @@ export async function settle(tool: string, rule: Rule, raw: Input, words: Record
     if (stop !== null) return stop;
   }
   // sold or ordered: the tool does not prove it. After the question the answer decides
-  const paper = run.corrects || request.file || missing.length === 0 || run.hints.asksBefore(`paper ${request.start}`) || (tool === "prepare_sale" && input.person_id === null) ? null
+  const paper = run.corrects || request.file || missing.length === 0 || run.hints.asksBefore(`paper ${request.start}`) || (tool === "prepare_sale" && input.person_id === null && !newPerson(input)) ? null
     : paperOf(tool, run, all, missing, { paid: (text) => FULL.test(text) || CREDIT.test(text) });
   if (isProblem(paper)) {
     const stop = doubt("early", paper);
@@ -570,15 +585,76 @@ async function otherUnit(run: Run, input: Input): Promise<Problem | null> {
   return null;
 }
 
+/** Stands for a name, or for goods, that nobody said yet; only to see what else is missing. */
+const NOBODY = "—";
+const newPerson = (input: Input): boolean => typeof input.new_name === "string" && input.new_name.trim() !== "" && input.new_name !== NOBODY;
+/** Nobody is on the card: neither somebody of the shop nor a new name that the person really said. A sale and an offer may be without a name. */
+function unnamed(tool: string, input: Input, all: readonly string[]): boolean {
+  if (tool === "prepare_goods_given" || !("new_name" in input) || (input.person_id ?? null) !== null) return false;
+  if (!newPerson(input)) return tool !== "prepare_sale" && tool !== "prepare_quotation";
+  const parts = wordsOf(input.new_name as string).map(plain).filter((part) => part.length >= 2);
+  return !all.some((text) => /[\u0600-\u06FF\u0900-\u097F]{2}/.test(text) || wordsOf(text).map(plain).some((word) => parts.some((part) => close(part, word))));
+}
+
+type ArrivedLine = {
+  product_id?: string | null; new_product?: { name: string } | null; qty?: number | null; unit?: string;
+  thaans?: { count: number | null; length: number | null }[] | null; no_thaans?: boolean | null;
+};
+/** "Khula hai", "no thaans", "pata nahi": the goods lie in no thaan, or nobody knows it. */
+const NO_THAANS = /(?<!\p{L})(?:khul[aei]\p{L}*|loose|(?:no|without|bina|not in|bagh?air)\s+(?:\p{L}+\s+)?(?:tha+n\p{L}*|than|rolls?)|(?:tha+n\p{L}*|than|rolls?)\s+(?:\p{L}+\s+)?(?:nahi+n?|nhi|nai|not|unknown|chh?or\p{L}*|rehne)|(?:nahi+n?|nhi)\s+(?:pata|pta|ma?a?lu+m)|(?:pata|pta|ma?a?lu+m)\s+(?:nahi+n?|nhi|nai)|don'?t know|not known|no idea)(?!\p{L})|تھان نہیں|معلوم نہیں|पता नहीं/iu;
+const ABOUT_THAANS = /(?<!\p{L})(?:tha+n\p{L}*|than|rolls?)(?!\p{L})|تھان|थान/iu;
+/**
+ * Goods that come in: which ones, how much, and for cloth how it lies in thaans. Only the tools that bring goods in have
+ * these fields, so every other tool stays as it is. What follows from the rest is worked out and never asked.
+ */
+async function arrived(run: Run, request: Request, input: Input, all: readonly string[], need: (key: Key) => void, answered: boolean): Promise<void> {
+  const lines = (Array.isArray(input.items) ? input.items : []) as ArrivedLine[];
+  if (!lines.some((line) => "no_thaans" in line)) return;
+  const saved = await run.shop.products([...new Set(lines.flatMap((line) => line.product_id ?? []))]);
+  // on a paper, and on a card that is only corrected, nothing has to be said in words
+  const free = request.file || run.corrects;
+  const numbers = free || all.some((text) => /\p{N}/u.test(text));
+  input.items = lines.map((sent) => {
+    const line = { ...sent }, unit = line.unit ?? "";
+    if ((line.product_id ?? null) === null && (line.new_product ?? null) === null) {
+      if (!answered) need("goods");
+      line.new_product = { category: null, retail: null, wholesale: null, name: NOBODY } as ArrivedLine["new_product"];
+    }
+    let rolls = line.thaans?.length ? line.thaans : null;
+    // a length or a number that nobody said is a guess
+    if (!free && rolls !== null && !rolls.every(({ count: many, length }) => [many, length].some((value) => value !== null && count(all, value)))) rolls = null;
+    if ((line.qty ?? null) === null && rolls !== null && rolls.every((one) => one.count !== null && (isThaan(unit) || one.length !== null))) {
+      line.qty = rolls.reduce((sum, one) => sum + one.count! * (isThaan(unit) ? 1 : one.length!), 0);
+    }
+    const unknown = (line.qty ?? null) === null || (!numbers && !count(all, line.qty!));
+    if (unknown) need("quantity");
+    const product = saved.find((row) => row.id === line.product_id);
+    const kept = product ?? { base_unit: unitKey(unit), units: [] };
+    // "4 thaan" of goods whose thaan has a known length says it already
+    const settled = isThaan(unit) && thaanUnit(kept) !== null;
+    const none = line.no_thaans === true && (NO_THAANS.test(all.join(" \n ")) || ABOUT_THAANS.test(run.asked) || run.hints.asksBefore(`thaans ${request.start}`));
+    if (!run.corrects && isCloth(kept) && rolls === null && !settled && !none) { need("thaans"); run.hints.wasAsked(`thaans ${request.start}`); }
+    // without the quantity nothing can be compared yet
+    return { ...line, qty: line.qty ?? 1, thaans: unknown ? null : rolls, no_thaans: none || (run.corrects && line.no_thaans === true) || (rolls !== null && line.no_thaans === true) };
+  });
+}
+
 /** What is settled for this job already, so that nobody asks for it again. */
 export async function clearIn(run: Run, input: Input): Promise<Clear> {
-  const person = typeof input.person_id === "string" ? run.named.get(input.person_id) ?? null : null;
-  const lines = (Array.isArray(input.items) ? input.items : Array.isArray(input.back) ? input.back : []) as { product_id?: string | null; qty?: number; unit?: string }[];
+  const person = typeof input.person_id === "string" ? run.named.get(input.person_id) ?? null : newPerson(input) ? input.new_name as string : null;
+  const lines = (Array.isArray(input.items) ? input.items : Array.isArray(input.back) ? input.back : []) as { product_id?: string | null; new_product?: { name: string } | null; qty?: number; unit?: string }[];
   const ids = [...new Set(lines.map((line) => line.product_id).filter((id): id is string => typeof id === "string"))];
   const names = ids.length === 0 ? [] : await run.shop.products(ids);
-  const goods = lines.flatMap((line) => { const row = names.find((one) => one.id === line.product_id); return row === undefined ? [] : [[line.qty, line.unit, row.name].filter((part) => part !== undefined && part !== null).join(" ")]; });
+  const goods = lines.flatMap((line) => { const row = names.find((one) => one.id === line.product_id); return row === undefined ? (line.new_product == null || line.new_product.name === NOBODY ? [] : [`${line.qty} ${line.unit} ${line.new_product.name}`]) : [[line.qty, line.unit, row.name].filter((part) => part !== undefined && part !== null).join(" ")]; });
   const ofBill = typeof input.sale_no === "number" ? await onlyBill(run, input.sale_no, ids) : null;
-  return { person: person ?? ofBill?.person ?? null, bill: ofBill?.no ?? null, goods };
+  return { person: person ?? ofBill?.person ?? null, bill: ofBill?.no ?? null, goods, fresh: await freshIn(run, input, lines) };
+}
+/** Who and what is new in the shop with this card: said at once, and not only when the card comes. */
+async function freshIn(run: Run, input: Input, lines: readonly { new_product?: { name: string } | null }[]): Promise<string[]> {
+  const kind = lines.some((line) => "new_product" in line) ? "supplier" : "customer";
+  const name = newPerson(input) ? (input.new_name as string).trim() : null;
+  const there = name !== null && (await run.shop.findPeople(kind, name, 5)).rows.some((row) => row.name.toLowerCase() === name.toLowerCase());
+  return [...(name === null || there ? [] : [`the ${kind} ${name}`]), ...new Set(lines.flatMap((line) => (line.new_product == null || line.new_product.name === NOBODY ? [] : [`the product ${line.new_product.name}`])))];
 }
 /** The bill is found when its number was said, or when it is the only one of this customer with these goods. Of several, the person chooses. */
 async function onlyBill(run: Run, no: number, ids: readonly string[]): Promise<{ no: number; person: string | null } | null> {
@@ -593,7 +669,7 @@ async function onlyBill(run: Run, no: number, ids: readonly string[]): Promise<{
   const others = await Promise.all(bills.map((row) => run.shop.sale(row.no).catch(() => null)));
   return others.some((one) => one === null || ids.every((id) => one.items.some((item) => item.product_id === id))) ? null : found;
 }
-export type Clear = { person: string | null; bill: number | null; goods: string[]; /** what a price offer settles */ offer?: string };
+export type Clear = { person: string | null; bill: number | null; goods: string[]; /** who and what the shop does not have yet */ fresh?: string[]; /** what a price offer settles */ offer?: string };
 const ASKS_BILL = /(?<!\p{L})(?:kis|kaun ?s[aei]|konsa|kon ?s[aei]|which|what)\s+(?:\p{L}+\s+)?(?:bill|sale|purchase)(?!\p{L})|(?<!\p{L})(?:bill|sale)\s*(?:ka |ki )?(?:number|no\.?|num)(?!\p{L})[^.!]*[?؟]/iu;
 /** The answer asks for the bill although it is found: the shopkeeper would have to look for a number that the app has. */
 export const asksKnownBill = (answer: string, clear: Clear | null): boolean => clear !== null && clear.bill !== null && ASKS_BILL.test(answer);
@@ -605,4 +681,4 @@ async function nobodyOn(run: Run, input: Input): Promise<boolean> {
 }
 
 export const notSaid = (missing: readonly string[], more: Problem | null, clear: Clear | null = null, short: string | null = null): Problem => problem("not_said", `The person did not say in this request: ${missing.join("; ")}. No card was made, and you must not choose.`,
-  `Ask for ${missing.length === 1 ? "exactly this" : "all of these together"} in ONE short question, in their language, and for nothing that was said already.${clear === null || (clear.person === null && clear.bill === null && clear.goods.length === 0 && clear.offer === undefined) ? "" : ` Settled, so never ask for it: ${[clear.bill === null ? null : `bill ${clear.bill}`, clear.person, clear.goods.join(", ") || null, clear.offer ?? null].filter((part) => part !== null).join("; ")}.`}${more === null || more.problem === "same" ? "" : ` The card also needs this, so put it into the same question: ${more.say} ${more.next}`}${short === null ? "" : ` The stock is not enough: ${short} Say how much is there and free in one short line before the question; it is no reason to stop.`} When the person did say it in this request, in words that the app did not understand, copy these words into said and call the tool once more.`);
+  `Ask for ${missing.length === 1 ? "exactly this" : "all of these together"} in ONE short question, in their language, and for nothing that was said already.${clear === null || (clear.person === null && clear.bill === null && clear.goods.length === 0 && clear.offer === undefined) ? "" : ` Settled, so never ask for it: ${[clear.bill === null ? null : `bill ${clear.bill}`, clear.person, clear.goods.join(", ") || null, clear.offer ?? null].filter((part) => part !== null).join("; ")}.`}${clear?.fresh?.length ? ` New in the shop: ${clear.fresh.join(" and ")}. Say so in a few words of the same message; it is added with the same card and needs no card of its own.` : ""}${more === null || more.problem === "same" ? "" : ` The card also needs this, so put it into the same question: ${more.say} ${more.next}`}${short === null ? "" : ` The stock is not enough: ${short} Say how much is there and free in one short line before the question; it is no reason to stop.`} When the person did say it in this request, in words that the app did not understand, copy these words into said and call the tool once more.`);

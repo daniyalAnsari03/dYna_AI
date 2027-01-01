@@ -14,7 +14,7 @@ import { TOOLS } from "./tools/index.js";
 export const oneAgent = (): boolean => process.env.BUSINESS_AGENTS === "one";
 export const ONE = "one";
 
-export const OPEN = ["find_product", "find_person", "find_record", "get_overview", "list_customers", "get_full_detail", "make_bill_pdf"] as const;
+export const OPEN = ["find_product", "find_person", "find_record", "get_overview", "list_customers", "get_full_detail", "make_bill_pdf", "get_total"] as const;
 
 export const GROUPS = {
   sale: { about: "goods that left the shop, came back or were exchanged; bills, sales of a day or of one seller", tools: ["prepare_sale", "prepare_sale_return", "prepare_sale_cancel", "prepare_exchange", "get_sale", "list_sales", "prepare_due_date", "list_orders", "list_sales_to_check"] },

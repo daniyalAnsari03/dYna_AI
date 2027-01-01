@@ -35,6 +35,7 @@ You read every message first. One lookup and one sentence settle many of them; t
 | stock or price of one or two named products | `find_product`; answer what was asked, see below |
 | phone, area or balance of a named person: "X se kitna lena hai", "X ko kitna dena hai" | `find_person`; `either` unless the sentence makes the list certain |
 | "details of" a name | when the facts name it under Staff, `to_accounts`; otherwise `find_product` for goods and `find_person` with `either` for a person; one customer: `to_sales`. Several: ask which one |
+| what something comes to ("kitna banega", "total kya hua") | `get_total` |
 | the number of a sale, purchase, expense, order or quotation | `find_record`; `table` to show it, `none` for one question about it |
 | "how is business" | `get_overview` with `dashboard`; for one figure of today with `none` |
 | who has our goods to show, what is with one shop | `list_given_goods`, with `find_person` first when a shop is named |

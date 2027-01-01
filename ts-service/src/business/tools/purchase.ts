@@ -6,7 +6,7 @@ import { checkBill as checked } from "../billCheck.js";
 import { ledgerWord, purchaseTable, SUPPLIER_WORDS, supplierLedgerTable } from "../views.js";
 import { problem } from "../problems.js";
 import { choiceOf } from "../said.js";
-import { NOTHING_SAVED, BOOKS, fromStock, HEADS, maybeMoney, method, money, note, page, paymentAmount, per, personId, productId, qty, range, unit } from "./fields.js";
+import { newPersonFields, NOTHING_SAVED, BOOKS, fromStock, HEADS, maybeMoney, method, money, note, page, paymentAmount, per, personId, productId, qty, range, unit } from "./fields.js";
 import { colourWord, sizeWord } from "./goods.js";
 import { daysOf, WRONG_DAYS } from "./reading.js";
 import { remember, supplierForModel } from "./shared.js";
@@ -126,12 +126,16 @@ export const getSupplierLedger = defineTool({
 
 const purchaseLine = {
   product_id: Id.nullable().describe("The product from find_product; null when it is a new product."),
-  qty, unit,
+  qty: qty.nullable().describe("How many of the unit named beside it, as it was said; never convert it. null when it was not said, or when only the thaans were said: the app adds them up."), unit,
   cost: maybeMoney("The purchase rate as it was said or written, before the discount of the line. null when the person did not say it for this bill: the rate of the records is the one of last time, never fill it in. The app then tells you what to ask."),
   cost_per: per("this purchase rate"),
   discount: maybeMoney("Discount of this line as an amount of money; null when there is none."),
   expiry: Day.nullable().describe("Expiry date of these goods; null when none is written."),
-  thaans: z.array(z.number().positive().max(1_000_000)).max(500).nullable().describe("Only when the thaans of this line differ: one number per thaan in base units, 25, 25, 18. null when they are equal or nothing was said."),
+  thaans: z.array(z.object({
+    count: z.number().int().positive().max(500).nullable().describe("How many thaans have this length; null when only the length was said: the app works it out from the quantity."),
+    length: z.number().positive().max(1_000_000).nullable().describe("How long one of them is, in the unit of the quantity, or in gaz when the quantity is in thaan; null when only their number was said."),
+  })).max(60).nullable().describe("Only for cloth: how these goods lie in thaans, one entry per length, exactly as it was said, per colour line. '3 of 100 and 2 of 75' is two entries, 'each thaan is 40' is one entry with count null. null when nothing was said about it: the app then tells you to ask. Goods that are not kept by length have none."),
+  no_thaans: z.boolean().nullable().describe("true only when the person said that the cloth is not in thaans or that they do not know; beside thaans it means that the rest lies loose. Otherwise null."),
 };
 const newProduct = {
   name: z.string().min(1).max(120).describe("Name of the new product."),
@@ -148,13 +152,13 @@ export const preparePurchase = defineTool({
     `Prepares the card of a supplier bill. It adds the goods to the stock at this purchase rate. ${NOTHING_SAVED}` +
     "Use it when goods come in from a supplier, for cash or on credit. " +
     "Do not use it for rent, electricity or tea; those are expenses. " +
-    "Call find_person and find_product first, and check_bill for a photo. A product that is not in the shop yet goes on the same card as new_product. " +
+    "Call find_person and find_product first, and check_bill for a photo. One arrival is one card: a supplier who is not in the shop yet goes on it with new_name, a product with new_product, and the thaans with their lengths. Never make cards for them before it. " +
     "It returns the total, what we owe after it, and warns when this bill seems to be entered already.",
   input: {
-    person_id: personId,
+    person_id: Id.nullable().describe("The supplier from find_person; null for a new one, and when nobody named the supplier."), ...newPersonFields("supplier"),
     bill_no: z.string().max(40).nullable().describe("The number on the supplier's bill; null when there is none."),
     date: Day.describe("The day on the bill; today when there is none."),
-    items: purchaseItems(z.object(newProduct), "Only when product_id is null. Exactly one of the two is set."),
+    items: purchaseItems(z.object(newProduct), "Only when product_id is null. One of the two is set; both are null when no product was said."),
     extra_cost: maybeMoney("Delivery or loading that the supplier charged; null when there is none."),
     tax: maybeMoney("Tax on the bill; null when there is none."),
     payment: paymentAmount, paid: maybeMoney("Only with payment part: the money paid now. Otherwise null."),
@@ -165,15 +169,15 @@ export const preparePurchase = defineTool({
   example: {
     say: "24 blue mugs came from Example Wholesale at 320, not paid yet", words: { supplier: "Example Wholesale", goods: "24 blue mugs", payment: "not paid yet" },
     input: {
-      person_id: S, bill_no: null, date: "2026-01-15",
-      items: [{ product_id: P, new_product: null, qty: 24, unit: "piece", cost: 320, cost_per: null, discount: null, expiry: null, thaans: null }],
+      person_id: S, new_name: null, new_phone: null, bill_no: null, date: "2026-01-15",
+      items: [{ product_id: P, new_product: null, qty: 24, unit: "piece", cost: 320, cost_per: null, discount: null, expiry: null, thaans: null, no_thaans: null }],
       extra_cost: null, tax: null, payment: "on_credit", paid: null, method: null, file_id: null,
     },
   },
   busy: "Making the card",
   card: "purchase",
   toInput: (input) => (input.items.some((item) => item.cost === null) ? problem("no_rate", "A line has no purchase rate.", "Send the rate of every line. When it was not said or cannot be read, ask for it.")
-    : { ...input, items: input.items.map((item) => ({ ...item, cost: item.cost! })) }),
+    : { ...input, items: input.items.map(({ thaans, no_thaans, ...item }) => ({ ...item, qty: item.qty!, cost: item.cost!, rolls: thaans, loose: no_thaans === true })) }),
   sizes: {
     text: "Every size and colour is a line of its own. When it is in the shop, send its product_id from sizes_and_colours. When this size or colour is new, or the whole product is, send new_product with the name of the whole product and the size and colour: " +
       "it joins the product with this name, or starts it. A line that says only '12 pieces, S to XXL' does not say how many of each size: ask, never split it yourself.",
@@ -183,13 +187,13 @@ export const preparePurchase = defineTool({
         name: z.string().min(1).max(120).describe("Name of the new product. With a size or colour: the name of the whole product without them, also when that product is in the shop already."),
         size: sizeWord.nullable().describe("The size of this line exactly as it is written, such as XL or 38; null when the goods have no sizes. XL is not XXL."),
         colour: colourWord.nullable().describe("The colour of this line; null when the goods have no colours."),
-      }), "Only when product_id is null: a new product, or a size or colour that a product does not have yet. Exactly one of the two is set."),
+      }), "Only when product_id is null: a new product, or a size or colour that a product does not have yet. One of the two is set; both are null when no product was said."),
     },
     example: {
       say: "6 example suits in green, size L, came from Example Wholesale at 1200, on credit", words: { supplier: "Example Wholesale", goods: "example suits in green, size L", payment: "on credit" },
       input: {
-        person_id: S, bill_no: null, date: "2026-01-15",
-        items: [{ product_id: null, new_product: { name: "Example suit", category: null, retail: null, wholesale: null, size: "L", colour: "Green" }, qty: 6, unit: "piece", cost: 1200, cost_per: null, discount: null, expiry: null, thaans: null }],
+        person_id: S, new_name: null, new_phone: null, bill_no: null, date: "2026-01-15",
+        items: [{ product_id: null, new_product: { name: "Example suit", category: null, retail: null, wholesale: null, size: "L", colour: "Green" }, qty: 6, unit: "piece", cost: 1200, cost_per: null, discount: null, expiry: null, thaans: null, no_thaans: null }],
         extra_cost: null, tax: null, payment: "on_credit", paid: null, method: null, file_id: null,
       },
     },
